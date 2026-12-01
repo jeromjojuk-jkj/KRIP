@@ -494,3 +494,16 @@ dialog.modal::backdrop { background: rgba(20, 10, 35, .55); }
 }
 .ftr-small { font-size: 12.5px !important; }
 .ftr-small a { color: var(--muted); }
+
+/* ---------- Catalogue ---------- */
+.pimg { background: #fff; border: 1px solid var(--line); }
+.pimg > img { object-fit: contain; padding: 8px; }
+.prow small { font-size: 12px; color: var(--muted); font-weight: 600; margin-left: -4px; }
+.stepper.wide span { min-width: 46px; font-size: 12.5px; }
+.line-r .stepper.wide span { min-width: 42px; }
+.tile-img img { object-fit: contain; background: #fff; }
+.more-wrap { display: flex; justify-content: center; margin: 22px 0 6px; }
+.more-wrap:empty { display: none; }
+.credits-note { margin-top: 16px; }
+.credits-note a { color: var(--purple); }
+.tile-emoji { position: absolute; inset: 0; display: grid; place-items: center; font-size: clamp(34px, 4vw, 48px); }

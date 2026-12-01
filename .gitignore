@@ -1,0 +1,5 @@
+# Store spreadsheets with cost prices and other private data. Never commit or publish.
+private/
+
+# Local tooling
+node_modules/

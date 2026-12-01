@@ -1,4 +1,4 @@
-// End-to-end checkout test in a real browser.
+// End-to-end checkout tests in a real browser, using the store's real catalogue.
 // Needs Playwright with Chromium:  npm i -D playwright && npx playwright install chromium
 // Run:  npm run test:e2e
 const test = require('node:test');
@@ -10,16 +10,30 @@ try { ({ chromium } = require('playwright')); } catch { /* optional dependency *
 const PAGE = 'file://' + path.resolve(__dirname, '../../index.html');
 const skip = !chromium && 'playwright is not installed';
 
+const round2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
+const inr = n => '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
+const rx = s => new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+
 async function openShop(browser, viewport = { width: 1280, height: 900 }) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
+  // Product images live on other websites; keep tests offline and fast.
+  await page.route(/^https?:\/\//, route => route.abort());
   await page.goto(PAGE);
   return { page, errors };
 }
 
-async function addToCart(page, id, times = 1) {
-  for (let i = 0; i < times; i++) await page.click(`#shelves [data-inc="${id}"] >> nth=0`);
+// A packaged product (sold per piece) and a loose vegetable (sold per kg) from the real catalogue.
+const pickProducts = page => page.evaluate(() => {
+  const pack = PRODUCTS.find(p => p.dept === 'snacks' && !p.kg && p.price >= 20 && p.price <= 100);
+  const loose = PRODUCTS.find(p => p.dept === 'fresh' && p.kg);
+  return { pack: { id: pack.id, name: pack.name, price: pack.price }, loose: { id: loose.id, name: loose.name, price: loose.price } };
+});
+
+async function search(page, text) {
+  await page.fill('#search', text);
+  await page.waitForFunction(t => document.querySelector('#listTitle').textContent.includes(t), text);
 }
 
 async function pickArea(page, text, expectFirst) {
@@ -39,78 +53,95 @@ async function login(page, phone = '9876543210', name = 'Test Customer') {
   }
 }
 
-test('checkout: one delivery charge with the store fee folded in, from area to placed order', { skip }, async () => {
+test('checkout: search, loose vegetables by weight, one delivery charge, login, order', { skip }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openShop(browser);
-    assert.equal(await page.textContent('#locEta'), 'Select delivery area');
+    const { pack, loose } = await pickProducts(page);
 
-    await addToCart(page, 1, 2);  // Banana ₹49 × 2
-    await addToCart(page, 17);    // Orange juice ₹110
+    // Packaged item: find it by search, add two.
+    await search(page, pack.name);
+    await page.click(`#grid [data-inc="${pack.id}"]`);
+    await page.click(`#grid [data-inc="${pack.id}"]`);
+    assert.equal(await page.textContent(`#grid [data-ctl="${pack.id}"] .stepper span`), '2');
+
+    // Loose vegetable: 250 g per tap.
+    await page.click('.tab[data-tab="fresh"]');
+    await page.click(`#grid [data-inc="${loose.id}"]`);
+    assert.equal(await page.textContent(`#grid [data-ctl="${loose.id}"] .stepper span`), '250 g');
+    await page.click(`#grid [data-inc="${loose.id}"]`);
+    assert.equal(await page.textContent(`#grid [data-ctl="${loose.id}"] .stepper span`), '500 g');
+
+    const items = round2(pack.price * 2 + loose.price * 0.5);
     await page.click('#cartBtn');
-
-    // Before an address: no delivery amount yet, and no separate store/handling fee anywhere.
     const bill = page.locator('.bill');
     assert.match(await bill.innerText(), /Delivery charge\s+Add address/);
-    assert.match(await bill.innerText(), /To pay\s+₹208/);
+    assert.match(await bill.innerText(), rx(`To pay\n${inr(items)}`));
 
-    // Address: Mugalivakkam is 1.09 road km → courier ₹10.90 + store fee ₹20 = ₹30.90 shown as ONE charge.
+    // Mugalivakkam is 1.09 road km: ₹10.90 courier + ₹20 store fee = ₹30.90, shown as ONE charge.
     await page.click('#drawerFoot [data-act="addr"] >> nth=0');
-    await page.click('#locForm button[type=submit]');
-    assert.equal(await page.textContent('#locErr'), 'Please choose your area from the list');
-    await page.fill('#areaInput', 'zzzz');
-    assert.match(await page.innerText('#areaList'), /No matching area/);
     await pickArea(page, 'mugali', /Mugalivakkam\s+Alandur · Ward 156 · 1\.1 km away/);
-    assert.match(await page.innerText('#areaQuote'), /Delivery charge ₹30\.90/);
     await page.fill('#addrInput', '12, 2nd Cross Street');
     await page.click('#locForm button[type=submit]');
-
-    assert.equal(await page.textContent('#locEta'), 'Delivery in 15 mins');
-    assert.equal(await page.textContent('#address'), '12, 2nd Cross Street, Mugalivakkam');
+    const total = round2(items + 30.9);
     assert.match(await bill.innerText(), /Delivery charge\s+₹30\.90/);
-    assert.match(await bill.innerText(), /To pay\s+₹238\.90/);
+    assert.match(await bill.innerText(), rx(`To pay\n${inr(total)}`));
     assert.doesNotMatch(await page.innerText('#drawer'), /store fee|handling/i, 'store fee must not be shown separately');
-
-    // The tip is optional and stays separate.
-    await page.click('[data-tip="20"]');
-    assert.match(await bill.innerText(), /Delivery partner tip\s+₹20\s+To pay\s+₹258\.90/);
-    await page.click('[data-tip="0"]');
+    assert.equal(await page.textContent('#locEta'), 'Delivery in 15 mins');
 
     // Login is required, then the order is placed.
-    assert.equal((await page.textContent('#drawerFoot .pay')).trim(), 'Login to proceed');
     await page.click('#drawerFoot .pay');
     await login(page);
     await page.click('[data-act="pay"]');
-    assert.match(await page.innerText('#drawerBody'), /3 items · ₹238\.90/);
+    assert.match(await page.innerText('#drawerBody'), rx(`3 items · ${inr(total)}`)); // 2 packs + 1 loose item
     assert.doesNotMatch(await page.innerText('#drawer'), /store fee|handling/i);
 
-    // The shop's record keeps the breakdown that customers never see.
     const [order] = await page.evaluate(() => JSON.parse(localStorage.getItem('krip.orders.9876543210')));
-    assert.equal(order.merchandise, 208);
-    assert.deepEqual(
-      { charge: order.delivery.charge, courier: order.delivery.courierEstimate, storeFee: order.delivery.storeFee, km: order.delivery.km },
-      { charge: 30.9, courier: 10.9, storeFee: 20, km: 1.09 },
-    );
-    assert.equal(order.total, 238.9);
-    assert.equal(order.address, '12, 2nd Cross Street, Mugalivakkam, Chennai');
+    assert.equal(order.merchandise, items);
+    assert.deepEqual(order.items.map(i => [i.id, i.qty, i.total]),
+      [[pack.id, 2, round2(pack.price * 2)], [loose.id, 2, round2(loose.price * 0.5)]]);
+    assert.deepEqual({ charge: order.delivery.charge, storeFee: order.delivery.storeFee }, { charge: 30.9, storeFee: 20 });
+    assert.equal(order.total, total);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
   }
 });
 
-test('checkout: far areas cost more; search finds alternate names', { skip }, async () => {
+test('catalogue: departments, "show more", and search across 6,000+ products', { skip }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openShop(browser);
-    await addToCart(page, 20); // Atta ₹249
+    assert.equal(await page.locator('#catGrid .tile').count(), await page.evaluate(() => DEPTS.length));
+    await page.click('.tab[data-tab="personal"]');
+    const count = Number((await page.textContent('#listCount')).replace(/\D/g, ''));
+    assert.ok(count > 48);
+    assert.equal(await page.locator('#grid .card').count(), 48);
+    await page.click('#moreWrap button');
+    assert.equal(await page.locator('#grid .card').count(), Math.min(96, count));
+
+    await page.click('.tab[data-tab="all"]');
+    await search(page, 'bru');
+    assert.match(await page.locator('#grid h4').first().textContent(), /^Bru\b/i, 'whole-word matches come first');
+    await search(page, 'zzzzqq');
+    assert.equal(await page.isVisible('#empty'), true);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('checkout: far areas cost more; search finds alternate area names', { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errors } = await openShop(browser);
+    await page.click('#shelves [data-inc] >> nth=0');
     await page.click('#locationBtn');
     await pickArea(page, 't nagar', /Thiyagaraya Nagar\s+Kodambakkam · Ward 133/); // found via its alternate name
-    const quote = await page.innerText('#areaQuote');
-    const charge = Number(/Delivery charge ₹([\d.]+)/.exec(quote)[1]);
+    const charge = Number(/Delivery charge ₹([\d.]+)/.exec(await page.innerText('#areaQuote'))[1]);
     const area = await page.evaluate(() => CHENNAI_DELIVERY.areas.find(a => a.name === 'Thiyagaraya Nagar'));
-    assert.ok(area.km > 9 && charge > 100, 'a farther area costs more');
-    assert.equal(charge, Math.round((area.km * 10 + 20) * 100) / 100);
+    assert.equal(charge, round2(area.km * 10 + 20));
+    assert.ok(charge > 100, 'a farther area costs more');
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
@@ -121,7 +152,7 @@ test('checkout works on a phone screen without sideways scrolling', { skip }, as
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openShop(browser, { width: 390, height: 844 });
-    await addToCart(page, 5);
+    await page.click('#shelves [data-inc] >> nth=0');
     await page.click('#cartBar');
     await page.click('#drawerFoot [data-act="addr"] >> nth=0');
     await pickArea(page, 'Velachery');

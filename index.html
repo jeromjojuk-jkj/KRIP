@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>KRIP · Groceries delivered in minutes</title>
-  <meta name="description" content="KRIP — quick commerce: groceries, snacks and daily essentials delivered in minutes." />
+  <title>KRIP · Madhuram Super Market online</title>
+  <meta name="description" content="Order groceries, vegetables and daily essentials from Madhuram Super Market, Manapakkam, Chennai." />
   <meta name="theme-color" content="#4b1489" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%234b1489'/%3E%3Cpath d='M13 3 5 14h5.5l-1 7 8-11H12l1-7z' fill='%23ffd23f'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -58,41 +58,41 @@
         <div class="banners" id="banners">
           <div class="slide slide-1">
             <div class="slide-copy">
-              <p class="kicker">KRIP NOW</p>
-              <h1>Groceries delivered<br />in minutes</h1>
-              <p>Fruits, dairy, snacks and daily essentials — packed in 2 minutes and at your door before you know it.</p>
-              <button class="btn-light" type="button" data-act="shop">Order now</button>
+              <p class="kicker">MADHURAM SUPER MARKET · MANAPAKKAM</p>
+              <h1>Your neighbourhood<br />supermarket, online</h1>
+              <p>Over <span id="productCount">6,000</span> groceries, vegetables and daily essentials, delivered to your door.</p>
+              <button class="btn-light" type="button" data-act="shop">Start shopping</button>
             </div>
             <div class="slide-art">
-              <img src="assets/products/1.jpg" alt="" data-emoji="🍌" />
-              <img src="assets/products/9.jpg" alt="" data-emoji="🥚" />
-              <img src="assets/products/12.jpg" alt="" data-emoji="🥔" />
+              <img src="assets/banners/bananas.jpg" alt="" data-emoji="🍌" />
+              <img src="assets/banners/eggs.jpg" alt="" data-emoji="🥚" />
+              <img src="assets/banners/chips.jpg" alt="" data-emoji="🥔" />
             </div>
           </div>
           <div class="slide slide-2">
             <div class="slide-copy">
-              <p class="kicker">FRESH EVERY MORNING</p>
-              <h2>Fruits &amp; vegetables<br />up to 30% off</h2>
-              <p>Hand-picked produce from local farms, delivered fresh.</p>
-              <button class="btn-light" type="button" data-tab="fruits">Shop fresh</button>
+              <p class="kicker">FRESH</p>
+              <h2>Fruits &amp; vegetables<br />by weight</h2>
+              <p>Pick exactly how much you need, 250 g at a time.</p>
+              <button class="btn-light" type="button" data-tab="fresh">Shop fresh</button>
             </div>
             <div class="slide-art">
-              <img src="assets/products/5.jpg" alt="" data-emoji="🍓" />
-              <img src="assets/products/6.jpg" alt="" data-emoji="🥑" />
-              <img src="assets/products/2.jpg" alt="" data-emoji="🍎" />
+              <img src="assets/banners/strawberry.jpg" alt="" data-emoji="🍓" />
+              <img src="assets/banners/avocado.jpg" alt="" data-emoji="🥑" />
+              <img src="assets/banners/apple.jpg" alt="" data-emoji="🍎" />
             </div>
           </div>
           <div class="slide slide-3">
             <div class="slide-copy">
-              <p class="kicker">OPEN 24×7</p>
-              <h2>Midnight munchies,<br />sorted</h2>
-              <p>Chips, ice cream and cold drinks from ₹20 — any time of night.</p>
+              <p class="kicker">SNACK TIME</p>
+              <h2>Snacks, drinks<br />&amp; treats</h2>
+              <p>Chips, biscuits, chocolates and cold drinks for every craving.</p>
               <button class="btn-light" type="button" data-tab="snacks">Shop snacks</button>
             </div>
             <div class="slide-art">
-              <img src="assets/products/13.jpg" alt="" data-emoji="🍿" />
-              <img src="assets/products/27.jpg" alt="" data-emoji="🍨" />
-              <img src="assets/products/16.jpg" alt="" data-emoji="🥤" />
+              <img src="assets/banners/popcorn.jpg" alt="" data-emoji="🍿" />
+              <img src="assets/banners/cola.jpg" alt="" data-emoji="🥤" />
+              <img src="assets/banners/peanuts.jpg" alt="" data-emoji="🥜" />
             </div>
           </div>
         </div>
@@ -118,6 +118,7 @@
         </select>
       </div>
       <div class="grid" id="grid"></div>
+      <div class="more-wrap" id="moreWrap"></div>
       <div class="empty" id="empty" hidden>
         <div>🔍</div>
         <h3>No results found</h3>
@@ -141,7 +142,7 @@
       </div>
       <div>
         <h4>About this demo</h4>
-        <p>KRIP is a demo storefront. No real orders, payments or SMS messages are processed.</p>
+        <p>This storefront is still in testing. No real orders, payments or SMS messages are processed yet.</p>
         <button class="link-btn" type="button" data-act="credits">Photo credits</button>
         <p class="ftr-small">Area names and map points © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.</p>
       </div>
@@ -256,7 +257,8 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="assets/products/credits.js"></script>
+  <script src="assets/banners/credits.js"></script>
+  <script src="data/products.js"></script>
   <script src="data/chennai-areas.js"></script>
   <script src="pricing.js"></script>
   <script src="app.js"></script>

@@ -1,60 +1,17 @@
-// KRIP — quick commerce demo. Front-end only: the cart, login and orders live in localStorage.
-// Login is simulated (the OTP is shown on screen, no SMS is sent); a real store needs a backend.
+// KRIP — quick-commerce storefront for Madhuram Super Market. Front-end only: the cart, login and orders live in
+// localStorage. Login is simulated (the OTP is shown on screen, no SMS is sent); a real store needs a backend.
 
-const CATEGORIES = [
-  { id: 'fruits',  name: 'Fruits & Vegetables',   short: 'Fresh',         emoji: '🥦', hero: 5,  tint: '#eaf6e3' },
-  { id: 'dairy',   name: 'Dairy, Bread & Eggs',   short: 'Dairy & Bread', emoji: '🥛', hero: 9,  tint: '#fdf4dc' },
-  { id: 'snacks',  name: 'Snacks & Munchies',     short: 'Snacks',        emoji: '🍿', hero: 12, tint: '#fde9e7' },
-  { id: 'drinks',  name: 'Cold Drinks & Juices',  short: 'Drinks',        emoji: '🥤', hero: 17, tint: '#e4f0fd' },
-  { id: 'staples', name: 'Atta, Rice & Dal',      short: 'Staples',       emoji: '🌾', hero: 21, tint: '#f5eee2' },
-  { id: 'instant', name: 'Instant & Frozen Food', short: 'Instant Food',  emoji: '🍜', hero: 23, tint: '#fff0e1' },
-  { id: 'sweets',  name: 'Sweet Cravings',        short: 'Sweets',        emoji: '🍫', hero: 27, tint: '#f8e8f4' },
-  { id: 'care',    name: 'Personal Care',         short: 'Personal Care', emoji: '🧴', hero: 29, tint: '#ede9fc' },
-  { id: 'home',    name: 'Cleaning Essentials',   short: 'Home',          emoji: '🧽', hero: 34, tint: '#e3f5f2' },
-];
-
-// [id, name, unit, price, mrp, category, emoji fallback]
-const PRODUCTS = [
-  [1, 'Banana Robusta', '6 pcs (approx 1kg)', 49, 65, 'fruits', '🍌'],
-  [2, 'Shimla Apple', '4 pcs (approx 600g)', 129, 160, 'fruits', '🍎'],
-  [3, 'Fresh Tomato', '500 g', 24, 32, 'fruits', '🍅'],
-  [4, 'Onion', '1 kg', 39, 50, 'fruits', '🧅'],
-  [5, 'Strawberry Box', '200 g', 99, 140, 'fruits', '🍓'],
-  [6, 'Avocado Hass', '1 pc', 119, 149, 'fruits', '🥑'],
-  [7, 'Toned Milk', '500 ml', 28, 28, 'dairy', '🥛'],
-  [8, 'Brown Bread', '400 g', 45, 50, 'dairy', '🍞'],
-  [9, 'Farm Eggs', '6 pcs', 54, 66, 'dairy', '🥚'],
-  [10, 'Salted Butter', '100 g', 58, 60, 'dairy', '🧈'],
-  [11, 'Cheese Slices', '10 slices', 140, 165, 'dairy', '🧀'],
-  [12, 'Masala Chips', '52 g', 20, 20, 'snacks', '🥔'],
-  [13, 'Butter Popcorn', '90 g', 45, 55, 'snacks', '🍿'],
-  [14, 'Salted Peanuts', '200 g', 60, 75, 'snacks', '🥜'],
-  [15, 'Cream Biscuits', '120 g', 30, 35, 'snacks', '🍪'],
-  [16, 'Cola Can', '300 ml', 40, 40, 'drinks', '🥤'],
-  [17, 'Orange Juice', '1 L', 110, 135, 'drinks', '🧃'],
-  [18, 'Cold Coffee', '200 ml', 55, 65, 'drinks', '🧋'],
-  [19, 'Coconut Water', '200 ml', 49, 60, 'drinks', '🥥'],
-  [20, 'Whole Wheat Atta', '5 kg', 249, 310, 'staples', '🌾'],
-  [21, 'Basmati Rice', '1 kg', 139, 185, 'staples', '🍚'],
-  [22, 'Toor Dal', '1 kg', 165, 199, 'staples', '🫘'],
-  [23, 'Instant Noodles', 'Pack of 4', 56, 60, 'instant', '🍜'],
-  [24, 'Frozen Pizza', '300 g', 179, 220, 'instant', '🍕'],
-  [25, 'Ready-to-eat Curry', '300 g', 95, 120, 'instant', '🍛'],
-  [26, 'Milk Chocolate', '50 g', 50, 50, 'sweets', '🍫'],
-  [27, 'Vanilla Ice Cream', '700 ml', 199, 260, 'sweets', '🍨'],
-  [28, 'Gummy Bears', '100 g', 65, 80, 'sweets', '🍬'],
-  [29, 'Herbal Shampoo', '180 ml', 145, 190, 'care', '🧴'],
-  [30, 'Toothpaste', '150 g', 89, 105, 'care', '🪥'],
-  [31, 'Hand Wash Refill', '750 ml', 99, 135, 'care', '🧼'],
-  [32, 'Dishwash Liquid', '500 ml', 105, 125, 'home', '🧽'],
-  [33, 'Floor Cleaner', '1 L', 179, 219, 'home', '🧹'],
-  [34, 'Tissue Roll', 'Pack of 4', 120, 160, 'home', '🧻'],
-].map(([id, name, unit, price, mrp, cat, emoji]) =>
-  ({ id, name, unit, price, mrp, cat, emoji, img: `assets/products/${id}.jpg` }));
-
+// The catalogue is built from the store's spreadsheets by tools/build_products.py (data/products.js).
+const CATALOG = window.KRIP_CATALOG || { departments: [], products: [] };
+const DEPTS = CATALOG.departments;                 // { id, name, short, emoji, tint }
+const deptById = Object.fromEntries(DEPTS.map(d => [d.id, d]));
+const KG_STEP = 0.25;                              // loose items sold per kg are added 250 g at a time
+const PRODUCTS = CATALOG.products.map(([id, name, d, price, mrp, size, img, kg]) => ({
+  id: String(id), name, dept: DEPTS[d].id, emoji: DEPTS[d].emoji, price, mrp: mrp || price, size, img,
+  kg: !!kg, step: kg ? KG_STEP : 1, max: kg ? 20 : 10, // up to 5 kg, or 10 packs, of one item
+}));
 const byId = Object.fromEntries(PRODUCTS.map(p => [p.id, p]));
-const catById = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
-const MAX_QTY = 10;
+const PAGE = 48;                                   // products per "page" in category and search results
 
 // Delivery areas and pricing come from data/Chennai_Delivery_Estimates.xlsx (built by tools/build_areas.py).
 const DELIVERY = window.CHENNAI_DELIVERY || { store: {}, pricingDefaults: {}, areas: [] };
@@ -73,16 +30,27 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const inr = n => '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const pct = p => Math.round((1 - p.price / p.mrp) * 100);
-const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-const photo = (p, alt = p.name) => `<img src="${p.img}" alt="${esc(alt)}" loading="lazy" data-emoji="${p.emoji}">`;
+const pct = p => (p.mrp > p.price ? Math.round((1 - p.price / p.mrp) * 100) : 0);
+const plural = (n, w) => `${n.toLocaleString('en-IN')} ${w}${n === 1 ? '' : 's'}`;
+const norm = v => String(v || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim();
+const fmtKg = kg => (kg < 1 ? `${Math.round(kg * 1000)} g` : `${+kg.toFixed(2)} kg`);
+const qtyText = (p, q) => (p.kg ? fmtKg(q * p.step) : String(q));
+const lineTotal = (p, q, price = p.price) => KripPricing.round2(price * q * p.step);
+// Product images are links from the store's product list; most live on other websites. If one fails to load,
+// the department emoji is shown instead (see the 'error' listener below).
+const photo = (p, alt = p.name) => (p.img
+  ? `<img src="${esc(p.img)}" alt="${esc(alt)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-emoji="${p.emoji}">`
+  : `<span class="emoji-fallback" role="img" aria-label="${esc(alt)}">${p.emoji}</span>`);
+PRODUCTS.forEach(p => { p.key = ' ' + norm(p.name) + ' '; });
 const ICON = {
   bolt: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg>',
   pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>',
 };
 
 // ---------- State ----------
-let cart = store.get('krip.cart', {});        // { productId: qty }
+let cart = store.get('krip.cart', {});        // { productId: qty } — qty is packs, or 250 g steps for loose items
+let cartOrder = store.get('krip.cartOrder', []); // product ids in the order they were added (object keys that look
+                                                 // like numbers are always listed in numeric order, not insertion order)
 let area = areaById.get(store.get('krip.area', null)) || null;          // chosen Chennai locality
 let addrLine = store.get('krip.addrLine', store.get('krip.addr', ''));  // house / street (older versions kept one free-text address)
 let users = store.get('krip.users', {});      // { phone: { name, email, joined } }
@@ -106,9 +74,11 @@ const zoneLabel = a => (a.insideGcc ? `${a.zone} · Ward ${a.ward}` : 'Near Chen
 // ---------- Products ----------
 function control(p) {
   const q = cart[p.id] || 0;
+  const id = esc(p.id);
+  const unit = p.kg ? '250 g' : 'one';
   return q
-    ? `<div class="stepper"><button type="button" data-dec="${p.id}" aria-label="Remove one ${esc(p.name)}">−</button><span>${q}</span><button type="button" data-inc="${p.id}" aria-label="Add one more ${esc(p.name)}">+</button></div>`
-    : `<button type="button" class="add" data-inc="${p.id}" aria-label="Add ${esc(p.name)} to cart">ADD</button>`;
+    ? `<div class="stepper${p.kg ? ' wide' : ''}"><button type="button" data-dec="${id}" aria-label="Remove ${unit} of ${esc(p.name)}">−</button><span>${qtyText(p, q)}</span><button type="button" data-inc="${id}" aria-label="Add ${unit} more of ${esc(p.name)}">+</button></div>`
+    : `<button type="button" class="add" data-inc="${id}" aria-label="Add ${esc(p.name)} to cart">ADD</button>`;
 }
 
 function card(p) {
@@ -118,53 +88,92 @@ function card(p) {
       <div class="pimg">
         ${photo(p)}
         ${off > 0 ? `<span class="off">${off}% OFF</span>` : ''}
-        <div class="ctl" data-ctl="${p.id}">${control(p)}</div>
+        <div class="ctl" data-ctl="${esc(p.id)}">${control(p)}</div>
       </div>
       <div class="pinfo">
-        <div class="prow"><b>${inr(p.price)}</b>${p.mrp > p.price ? `<s>${inr(p.mrp)}</s>` : ''}</div>
-        <h4>${p.name}</h4>
-        <div class="unit">${p.unit}</div>
+        <div class="prow"><b>${inr(p.price)}</b>${p.kg ? '<small>/kg</small>' : ''}${p.mrp > p.price ? `<s>${inr(p.mrp)}</s>` : ''}</div>
+        <h4>${esc(p.name)}</h4>
+        <div class="unit">${esc(p.size)}</div>
       </div>
     </article>`;
 }
 
 function renderTabs() {
-  $('#tabs').innerHTML = [{ id: 'all', short: 'All' }, ...CATEGORIES]
-    .map(c => `<button type="button" class="tab" data-tab="${c.id}">${c.short}</button>`).join('');
-  $('#ftrCats').innerHTML = CATEGORIES
-    .map(c => `<button type="button" data-tab="${c.id}">${c.name}</button>`).join('');
+  $('#tabs').innerHTML = [{ id: 'all', short: 'All' }, ...DEPTS]
+    .map(d => `<button type="button" class="tab" data-tab="${d.id}">${esc(d.short)}</button>`).join('');
+  $('#ftrCats').innerHTML = DEPTS.map(d => `<button type="button" data-tab="${d.id}">${esc(d.name)}</button>`).join('');
 }
 
 function renderHome() {
-  $('#catGrid').innerHTML = CATEGORIES.map(c => `
-    <button type="button" class="tile" data-tab="${c.id}" style="--tint:${c.tint}">
-      <span class="tile-img">${photo(byId[c.hero], '')}</span>
-      <span class="tile-name">${c.name}</span>
+  const byDept = Object.fromEntries(DEPTS.map(d => [d.id, []]));
+  PRODUCTS.forEach(p => byDept[p.dept].push(p)); // catalogue order: products with photos first
+
+  $('#catGrid').innerHTML = DEPTS.map(d => `
+    <button type="button" class="tile" data-tab="${d.id}" style="--tint:${d.tint}">
+      <span class="tile-img"><span class="tile-emoji" aria-hidden="true">${d.emoji}</span></span>
+      <span class="tile-name">${esc(d.name)}</span>
     </button>`).join('');
 
-  const shelf = (title, list, tabId) => `
+  const shelf = (title, list, tabId, total) => `
     <section class="shelf">
-      <div class="shelf-head"><h2>${title}</h2>${tabId ? `<button type="button" class="see-all" data-tab="${tabId}">See all ›</button>` : ''}</div>
+      <div class="shelf-head"><h2>${esc(title)}</h2>${tabId ? `<button type="button" class="see-all" data-tab="${tabId}">See all (${total.toLocaleString('en-IN')}) ›</button>` : ''}</div>
       <div class="rail">${list.map(card).join('')}</div>
     </section>`;
-  const deals = [...PRODUCTS].sort((a, b) => pct(b) - pct(a)).slice(0, 10);
-  $('#shelves').innerHTML = shelf('Top deals for you', deals) +
-    CATEGORIES.map(c => shelf(c.name, PRODUCTS.filter(p => p.cat === c.id), c.id)).join('');
+  const deals = PRODUCTS.filter(p => p.img && pct(p) >= 10).sort((a, b) => pct(b) - pct(a)).slice(0, 12);
+  $('#shelves').innerHTML = (deals.length ? shelf('Top deals for you', deals) : '') +
+    DEPTS.map(d => shelf(d.name, byDept[d.id].slice(0, 12), d.id, byDept[d.id].length)).join('');
+  const count = $('#productCount');
+  if (count && PRODUCTS.length >= 1000) count.textContent = `${(Math.floor(PRODUCTS.length / 1000) * 1000).toLocaleString('en-IN')}`;
 }
 
-function renderListing() {
-  const q = query.trim().toLowerCase();
-  const list = PRODUCTS.filter(p => (tab === 'all' || p.cat === tab) &&
-    (!q || p.name.toLowerCase().includes(q) || catById[p.cat].name.toLowerCase().includes(q)));
-  if (sortBy === 'low') list.sort((a, b) => a.price - b.price);
-  if (sortBy === 'high') list.sort((a, b) => b.price - a.price);
-  if (sortBy === 'off') list.sort((a, b) => pct(b) - pct(a));
+// Search: every word must appear. Ranking: the query as whole word(s) → name starts with it → a word starts
+// with it → anywhere; ties keep catalogue order (products with photos first).
+function searchProducts(text) {
+  const q = norm(text);
+  const words = q.split(' ');
+  const hits = [];
+  PRODUCTS.forEach((p, i) => {
+    if (!words.every(w => p.key.includes(w))) return;
+    const rank = p.key.includes(` ${q} `) ? 0 : p.key.startsWith(' ' + q) ? 1 : p.key.includes(' ' + q) ? 2 : 3;
+    hits.push([rank, i, p]);
+  });
+  return hits.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(h => h[2]);
+}
 
-  const where = tab === 'all' ? '' : ` in ${catById[tab].short}`;
-  $('#listTitle').textContent = q ? `Results for “${query.trim()}”${where}` : catById[tab].name;
+let listed = [];  // products in the current category / search listing
+let shown = 0;    // how many of them are on screen
+
+function renderListing() {
+  const q = query.trim();
+  let list = q ? searchProducts(q) : PRODUCTS;
+  if (tab !== 'all') list = list.filter(p => p.dept === tab);
+  if (sortBy !== 'rel') {
+    list = [...list];
+    if (sortBy === 'low') list.sort((a, b) => a.price - b.price);
+    if (sortBy === 'high') list.sort((a, b) => b.price - a.price);
+    if (sortBy === 'off') list.sort((a, b) => pct(b) - pct(a));
+  }
+  listed = list;
+  shown = Math.min(PAGE, list.length);
+  const where = tab === 'all' ? '' : ` in ${deptById[tab].short}`;
+  $('#listTitle').textContent = q ? `Results for “${q}”${where}` : deptById[tab].name;
   $('#listCount').textContent = plural(list.length, 'item');
-  $('#grid').innerHTML = list.map(card).join('');
+  $('#grid').innerHTML = list.slice(0, shown).map(card).join('');
   $('#empty').hidden = list.length > 0;
+  renderMore();
+}
+
+function renderMore() {
+  const left = listed.length - shown;
+  $('#moreWrap').innerHTML = left > 0
+    ? `<button type="button" class="btn-ghost" data-act="more">Show more · ${left.toLocaleString('en-IN')} left</button>` : '';
+}
+
+function showMore() {
+  const next = listed.slice(shown, shown + PAGE);
+  $('#grid').insertAdjacentHTML('beforeend', next.map(card).join(''));
+  shown += next.length;
+  renderMore();
 }
 
 function renderView() {
@@ -184,10 +193,11 @@ function setTab(id) {
 
 // ---------- Cart ----------
 function totals() {
-  const items = Object.entries(cart).map(([id, qty]) => ({ p: byId[id], qty })).filter(x => x.p);
-  const count = items.reduce((s, x) => s + x.qty, 0);
-  const subtotal = items.reduce((s, x) => s + x.p.price * x.qty, 0);
-  const mrp = items.reduce((s, x) => s + x.p.mrp * x.qty, 0);
+  const ids = [...cartOrder.filter(id => cart[id]), ...Object.keys(cart).filter(id => !cartOrder.includes(id))];
+  const items = ids.map(id => ({ p: byId[id], qty: cart[id] })).filter(x => x.p && x.qty > 0);
+  const count = items.reduce((s, x) => s + (x.p.kg ? 1 : x.qty), 0); // a loose item counts once, whatever it weighs
+  const subtotal = KripPricing.round2(items.reduce((s, x) => s + lineTotal(x.p, x.qty), 0));
+  const mrp = KripPricing.round2(items.reduce((s, x) => s + lineTotal(x.p, x.qty, x.p.mrp), 0));
   // One delivery charge = courier estimate + store fee (or ₹0 under the owner's free-delivery rule).
   const quote = count && area ? KripPricing.deliveryQuote({ km: area.km, merchandise: subtotal }, PRICING) : null;
   const delivery = quote ? quote.deliveryCharge : 0;
@@ -196,12 +206,20 @@ function totals() {
 }
 
 function change(id, delta) {
+  const p = byId[id];
+  if (!p) return;
   const q = (cart[id] || 0) + delta;
-  if (q > MAX_QTY) return toast(`You can add up to ${MAX_QTY} of this item`);
+  if (q > p.max) return toast(`You can add up to ${qtyText(p, p.max)} of this item`);
   if (q <= 0) delete cart[id];
   else cart[id] = q;
-  store.set('krip.cart', cart);
+  saveCart();
   renderAll();
+}
+
+function saveCart() {
+  cartOrder = [...cartOrder.filter(id => cart[id]), ...Object.keys(cart).filter(id => !cartOrder.includes(id))];
+  store.set('krip.cart', cart);
+  store.set('krip.cartOrder', cartOrder);
 }
 
 function refreshControls() {
@@ -280,10 +298,10 @@ function renderCart() {
       ${t.items.map(({ p, qty }) => `
         <div class="line">
           <div class="mini">${photo(p)}</div>
-          <div class="info"><p>${p.name}</p><small>${p.unit}</small></div>
+          <div class="info"><p>${esc(p.name)}</p><small>${p.kg ? `${inr(p.price)}/kg` : esc(p.size)}</small></div>
           <div class="line-r">
-            <div class="ctl" data-ctl="${p.id}">${control(p)}</div>
-            <div class="lp"><b>${inr(p.price * qty)}</b>${p.mrp > p.price ? `<s>${inr(p.mrp * qty)}</s>` : ''}</div>
+            <div class="ctl" data-ctl="${esc(p.id)}">${control(p)}</div>
+            <div class="lp"><b>${inr(lineTotal(p, qty))}</b>${p.mrp > p.price ? `<s>${inr(lineTotal(p, qty, p.mrp))}</s>` : ''}</div>
           </div>
         </div>`).join('')}
       <button type="button" class="add-more" data-act="close">+ Add more items</button>
@@ -329,7 +347,7 @@ function placeOrder() {
   const order = {
     id: 'KR' + Date.now().toString().slice(-8),
     at: Date.now(),
-    items: t.items.map(({ p, qty }) => ({ id: p.id, qty, price: p.price })),
+    items: t.items.map(({ p, qty }) => ({ id: p.id, qty, price: p.price, total: lineTotal(p, qty) })),
     count: t.count,
     merchandise: t.subtotal,
     // Customers see delivery.charge only; the breakdown is for the shop's records.
@@ -346,7 +364,7 @@ function placeOrder() {
 
   cart = {};
   tip = 0;
-  store.set('krip.cart', cart);
+  saveCart();
   renderCartSummary();
   refreshControls();
 
@@ -418,8 +436,8 @@ function renderOrders() {
 function reorder(id) {
   const o = store.get(ordersKey(), []).find(x => x.id === id);
   if (!o) return;
-  o.items.forEach(i => { if (byId[i.id]) cart[i.id] = Math.min(MAX_QTY, (cart[i.id] || 0) + i.qty); });
-  store.set('krip.cart', cart);
+  o.items.forEach(i => { if (byId[i.id]) cart[i.id] = Math.min(byId[i.id].max, (cart[i.id] || 0) + i.qty); });
+  saveCart();
   renderAll();
   openDrawer('cart');
   toast('Items added to your cart');
@@ -605,7 +623,6 @@ let pickedArea = null; // area chosen in the open dialog; saved on submit
 let areaMatches = [];
 let areaActive = -1;
 
-const norm = v => String(v || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim();
 const SEARCH_INDEX = AREAS.map(a => ({ a, key: norm(`${a.name} ${a.alt || ''}`) }));
 
 function searchAreas(text) {
@@ -750,16 +767,18 @@ $('#locForm').addEventListener('submit', e => {
 // ---------- Photo credits ----------
 function openCredits() {
   const credits = window.PHOTO_CREDITS || {};
-  const rows = PRODUCTS.filter(p => credits[p.id]).map(p => {
-    const c = credits[p.id];
+  const rows = Object.entries(credits).map(([file, c]) => {
     const license = c.license_url ? `<a href="${esc(c.license_url)}" target="_blank" rel="noopener">${esc(c.license)}</a>` : esc(c.license);
-    return `<li>${photo(p, '')}<div><b>${p.name}</b><small>
+    return `<li><img src="assets/banners/${esc(file)}" alt="" loading="lazy"><div><b>${esc(c.label || file)}</b><small>
       <a href="${esc(c.page)}" target="_blank" rel="noopener">${esc(c.title.replace(/^File:/, ''))}</a>
       by ${esc(c.author || 'unknown author')} · ${license}</small></div></li>`;
   }).join('');
-  $('#creditsBody').innerHTML = rows
-    ? `<p class="muted-sm">Product photos come from Wikimedia Commons and are used under the licenses listed below.</p><ul class="credit-list">${rows}</ul>`
-    : '<p class="muted-sm">No photo credits available.</p>';
+  $('#creditsBody').innerHTML = `
+    <p class="muted-sm">Banner photos come from Wikimedia Commons and are used under the licenses below.</p>
+    <ul class="credit-list">${rows}</ul>
+    <p class="muted-sm credits-note">Product images are shown from the links in the store's product list and belong to their owners.
+      Some come from <a href="https://world.openfoodfacts.org/" target="_blank" rel="noopener">Open Food Facts</a> (CC BY-SA).
+      Area names © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.</p>`;
   $('#creditsDialog').showModal();
 }
 
@@ -790,7 +809,7 @@ function initCarousel() {
 }
 
 // ---------- Rotating search hint ----------
-const HINTS = ['milk', 'bread', 'chips', 'bananas', 'ice cream', 'atta', 'eggs', 'coffee'];
+const HINTS = ['atta', 'onion', 'shampoo', 'biscuits', 'tea', 'rice', 'soap', 'chocolate', 'oil', 'dal'];
 let hintIdx = 0;
 setInterval(() => {
   const s = $('#search');
@@ -835,6 +854,7 @@ function act(name, el) {
     case 'resend': sendOtp(); otpBoxes[0].focus(); break;
     case 'credits': openCredits(); break;
     case 'geo': useMyLocation(); break;
+    case 'more': showMore(); break;
     case 'shop': $('#shopByCat').scrollIntoView({ behavior: 'smooth' }); break;
   }
 }
@@ -844,8 +864,8 @@ document.addEventListener('click', e => {
   const t = e.target.closest('button, a');
   if (!t) return;
   const d = t.dataset;
-  if (d.inc) change(+d.inc, 1);
-  else if (d.dec) change(+d.dec, -1);
+  if (d.inc) change(d.inc, 1);
+  else if (d.dec) change(d.dec, -1);
   else if (d.tab) {
     e.preventDefault();
     closeDrawer();
@@ -871,7 +891,11 @@ document.addEventListener('keydown', e => {
   closeMenu();
   if (!document.querySelector('dialog[open]')) closeDrawer();
 });
-$('#search').addEventListener('input', e => { query = e.target.value; renderView(); });
+let searchTimer;
+$('#search').addEventListener('input', e => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { query = e.target.value; renderView(); }, 120); // wait for a pause in typing
+});
 $('#sort').addEventListener('change', e => { sortBy = e.target.value; renderListing(); });
 
 // ---------- Init ----------
