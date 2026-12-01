@@ -3,51 +3,113 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>KRIP · Groceries in 10 minutes</title>
-  <meta name="description" content="KRIP — quick commerce: groceries, snacks and essentials delivered in minutes." />
+  <title>KRIP · Groceries delivered in minutes</title>
+  <meta name="description" content="KRIP — quick commerce: groceries, snacks and daily essentials delivered in minutes." />
+  <meta name="theme-color" content="#4b1489" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%234b1489'/%3E%3Cpath d='M13 3 5 14h5.5l-1 7 8-11H12l1-7z' fill='%23ffd23f'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="wrap topbar-inner">
-      <a href="#" class="logo" aria-label="KRIP home">KR<span>I</span>P</a>
-      <button class="location" id="locationBtn" type="button">
-        <strong>Delivery in <span id="eta">9</span> minutes</strong>
-        <small id="address">Set your location ▾</small>
+  <header class="hdr">
+    <div class="wrap hdr-row">
+      <a href="#" class="logo" id="logo" aria-label="KRIP home">
+        <span class="logo-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg></span>
+        <span class="logo-text">KRIP</span>
+      </a>
+
+      <button class="loc" id="locationBtn" type="button" aria-label="Change delivery location">
+        <span class="loc-eta">Delivery in <span id="eta">9</span> mins</span>
+        <span class="loc-addr"><span id="address">Select your location</span><svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5z"/></svg></span>
       </button>
-      <label class="search">
+
+      <label class="search" for="search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2a8 8 0 0 1 6.32 12.9l5.39 5.4-1.41 1.4-5.4-5.38A8 8 0 1 1 10 2zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/></svg>
-        <input id="search" type="search" placeholder='Search "milk", "chips", "bread"…' autocomplete="off" />
+        <input id="search" type="search" placeholder='Search for "milk"' autocomplete="off" aria-label="Search products" />
       </label>
-      <button class="cart-btn" id="cartBtn" type="button">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 4l.6 3H21l-2 8H7.4L4.4 2H1v2h4.2z"/></svg>
-        <span id="cartLabel">My Cart</span>
+
+      <div class="acct">
+        <button class="hdr-btn" id="accountBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Log in">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-3.3 0-9 1.7-9 5v2h18v-2c0-3.3-5.7-5-9-5z"/></svg>
+          <span id="accountLabel">Login</span>
+        </button>
+        <div class="acct-menu" id="acctMenu" hidden>
+          <div class="acct-hi"><b id="acctName"></b><small id="acctPhone"></small></div>
+          <button type="button" data-act="orders">My Orders</button>
+          <button type="button" data-act="addr">Saved Address</button>
+          <button type="button" data-act="logout">Log Out</button>
+        </div>
+      </div>
+
+      <button class="cart-btn" id="cartBtn" type="button" aria-label="Open cart">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42a.25.25 0 0 1-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1 1 0 0 0 20 4H5.21l-.94-2H1zm16 16c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+        <span class="cart-text">Cart</span>
+        <span class="cart-count" id="cartCount" hidden>0</span>
       </button>
     </div>
+    <nav class="wrap tabs" id="tabs" aria-label="Categories"></nav>
   </header>
 
   <main class="wrap">
-    <section class="hero">
-      <div class="hero-main">
-        <p class="eyebrow">⚡ Open 24×7 · Free delivery over ₹199</p>
-        <h1>Everything you need,<br />at your door in minutes.</h1>
-        <p class="hero-sub">Fresh fruits, dairy, snacks and daily essentials — packed in 2 minutes, delivered from a store near you.</p>
-        <button class="btn-primary" type="button" onclick="document.getElementById('shop').scrollIntoView({behavior:'smooth'})">Shop now</button>
+    <section id="home">
+      <div class="carousel">
+        <div class="banners" id="banners">
+          <div class="slide slide-1">
+            <div class="slide-copy">
+              <p class="kicker">KRIP NOW</p>
+              <h1>Groceries delivered<br />in minutes</h1>
+              <p>Fruits, dairy, snacks and daily essentials — packed in 2 minutes and at your door before you know it.</p>
+              <button class="btn-light" type="button" data-act="shop">Order now</button>
+            </div>
+            <div class="slide-art">
+              <img src="assets/products/1.jpg" alt="" data-emoji="🍌" />
+              <img src="assets/products/9.jpg" alt="" data-emoji="🥚" />
+              <img src="assets/products/12.jpg" alt="" data-emoji="🥔" />
+            </div>
+          </div>
+          <div class="slide slide-2">
+            <div class="slide-copy">
+              <p class="kicker">FRESH EVERY MORNING</p>
+              <h2>Fruits &amp; vegetables<br />up to 30% off</h2>
+              <p>Hand-picked produce from local farms, delivered fresh.</p>
+              <button class="btn-light" type="button" data-tab="fruits">Shop fresh</button>
+            </div>
+            <div class="slide-art">
+              <img src="assets/products/5.jpg" alt="" data-emoji="🍓" />
+              <img src="assets/products/6.jpg" alt="" data-emoji="🥑" />
+              <img src="assets/products/2.jpg" alt="" data-emoji="🍎" />
+            </div>
+          </div>
+          <div class="slide slide-3">
+            <div class="slide-copy">
+              <p class="kicker">OPEN 24×7</p>
+              <h2>Midnight munchies,<br />sorted</h2>
+              <p>Chips, ice cream and cold drinks from ₹20 — any time of night.</p>
+              <button class="btn-light" type="button" data-tab="snacks">Shop snacks</button>
+            </div>
+            <div class="slide-art">
+              <img src="assets/products/13.jpg" alt="" data-emoji="🍿" />
+              <img src="assets/products/27.jpg" alt="" data-emoji="🍨" />
+              <img src="assets/products/16.jpg" alt="" data-emoji="🥤" />
+            </div>
+          </div>
+        </div>
+        <div class="dots" id="dots"></div>
       </div>
-      <div class="hero-cards">
-        <div class="promo promo-a"><b>Fresh Fruits</b><span>Up to 30% off</span><i>🍓</i></div>
-        <div class="promo promo-b"><b>Midnight Munchies</b><span>Snacks from ₹10</span><i>🍿</i></div>
-        <div class="promo promo-c"><b>Dairy & Breakfast</b><span>Farm fresh daily</span><i>🥛</i></div>
-      </div>
+
+      <h2 class="sec-title" id="shopByCat">Shop by category</h2>
+      <div class="cat-grid" id="catGrid"></div>
+      <div id="shelves"></div>
     </section>
 
-    <nav class="cats" id="cats" aria-label="Categories"></nav>
-
-    <section id="shop">
-      <div class="shop-head">
-        <h2 id="shopTitle">All products</h2>
+    <section id="listing" hidden>
+      <div class="list-head">
+        <div>
+          <h2 id="listTitle">All products</h2>
+          <small id="listCount"></small>
+        </div>
         <select id="sort" aria-label="Sort products">
           <option value="rel">Relevance</option>
           <option value="low">Price: low to high</option>
@@ -56,46 +118,131 @@
         </select>
       </div>
       <div class="grid" id="grid"></div>
-      <p class="empty" id="empty" hidden>No products match your search. Try something else 🔍</p>
+      <div class="empty" id="empty" hidden>
+        <div>🔍</div>
+        <h3>No results found</h3>
+        <p>Try searching for something else.</p>
+      </div>
     </section>
   </main>
 
-  <footer class="footer">
-    <div class="wrap">
-      <p><b>KRIP</b> — quick commerce demo. Prices in INR. No real orders are placed.</p>
+  <footer class="ftr">
+    <div class="wrap ftr-grid">
+      <div>
+        <a href="#" class="logo" aria-label="KRIP home" data-tab="all">
+          <span class="logo-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg></span>
+          <span class="logo-text">KRIP</span>
+        </a>
+        <p>Groceries and daily essentials, delivered in minutes.</p>
+      </div>
+      <div>
+        <h4>Categories</h4>
+        <div class="ftr-links" id="ftrCats"></div>
+      </div>
+      <div>
+        <h4>About this demo</h4>
+        <p>KRIP is a demo storefront. No real orders, payments or SMS messages are processed.</p>
+        <button class="link-btn" type="button" data-act="credits">Photo credits</button>
+      </div>
     </div>
   </footer>
 
   <!-- Floating cart bar (mobile) -->
   <button class="cart-bar" id="cartBar" type="button" hidden>
-    <span id="cartBarInfo">0 items · ₹0</span>
-    <span>View cart →</span>
+    <span class="cb-thumbs" id="cbThumbs"></span>
+    <span class="cb-text"><b>View cart</b><small id="cbInfo"></small></span>
+    <span class="cb-go" aria-hidden="true">›</span>
   </button>
 
-  <!-- Cart drawer -->
+  <!-- Cart / orders drawer -->
   <div class="overlay" id="overlay" hidden></div>
-  <aside class="drawer" id="drawer" aria-label="Cart" aria-hidden="true">
+  <aside class="drawer" id="drawer" aria-hidden="true" aria-labelledby="drawerTitle">
     <div class="drawer-head">
-      <h3>My Cart</h3>
-      <button class="icon-btn" id="closeDrawer" type="button" aria-label="Close cart">✕</button>
+      <button class="icon-btn" type="button" data-act="close" aria-label="Close">✕</button>
+      <h3 id="drawerTitle">Your Cart</h3>
     </div>
     <div class="drawer-body" id="drawerBody"></div>
+    <div class="drawer-foot" id="drawerFoot"></div>
   </aside>
 
-  <!-- Location modal -->
-  <dialog id="locDialog">
-    <form method="dialog" class="loc-form">
+  <!-- Login -->
+  <dialog id="loginDialog" class="modal login" aria-labelledby="loginTitle">
+    <div class="login-top">
+      <button class="icon-btn modal-x" type="button" data-act="close-dialog" aria-label="Close">✕</button>
+      <span class="logo">
+        <span class="logo-mark light"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg></span>
+        <span class="logo-text">KRIP</span>
+      </span>
+      <p>Groceries in minutes. Log in to place your order.</p>
+    </div>
+    <div class="login-body">
+      <form id="stepPhone" class="login-step" novalidate>
+        <h3 id="loginTitle">Log in or Sign up</h3>
+        <div class="phone-field">
+          <span>+91</span>
+          <input id="phoneInput" inputmode="numeric" maxlength="10" placeholder="Enter mobile number" autocomplete="tel-national" aria-label="Mobile number" />
+        </div>
+        <p class="field-err" id="phoneErr" role="alert"></p>
+        <button class="btn-pink block" type="submit">Continue</button>
+        <p class="fine">By continuing, you agree to KRIP's Terms of Service and Privacy Policy.</p>
+      </form>
+
+      <form id="stepOtp" class="login-step" hidden novalidate>
+        <button type="button" class="back-link" data-act="otp-back">‹ Change number</button>
+        <h3>OTP Verification</h3>
+        <p class="sub">Enter the 4-digit code sent to <b id="otpPhone"></b></p>
+        <div class="otp-boxes" id="otpBoxes">
+          <input inputmode="numeric" maxlength="1" aria-label="OTP digit 1" autocomplete="one-time-code" />
+          <input inputmode="numeric" maxlength="1" aria-label="OTP digit 2" />
+          <input inputmode="numeric" maxlength="1" aria-label="OTP digit 3" />
+          <input inputmode="numeric" maxlength="1" aria-label="OTP digit 4" />
+        </div>
+        <p class="field-err" id="otpErr" role="alert"></p>
+        <div class="demo-otp">Demo mode — no SMS is sent. Your code is <b id="demoOtp"></b></div>
+        <p class="resend">
+          <span id="resendWrap">Resend OTP in <b id="resendSec">30</b>s</span>
+          <button type="button" class="link-btn" id="resendBtn" data-act="resend" hidden>Resend OTP</button>
+        </p>
+      </form>
+
+      <form id="stepName" class="login-step" hidden novalidate>
+        <h3>Welcome to KRIP!</h3>
+        <p class="sub">Tell us your name to finish setting up your account.</p>
+        <input id="nameInput" class="text-input" placeholder="Full name" autocomplete="name" aria-label="Full name" />
+        <input id="emailInput" class="text-input" type="email" placeholder="Email (optional)" autocomplete="email" aria-label="Email" />
+        <p class="field-err" id="nameErr" role="alert"></p>
+        <button class="btn-pink block" type="submit">Get started</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Location -->
+  <dialog id="locDialog" class="modal">
+    <div class="modal-head">
       <h3>Where should we deliver?</h3>
-      <input id="addrInput" placeholder="e.g. 12, MG Road, Bengaluru" required />
+      <button class="icon-btn" type="button" data-act="close-dialog" aria-label="Close">✕</button>
+    </div>
+    <form method="dialog" class="loc-form">
+      <input id="addrInput" class="text-input" placeholder="House no., street, area, city" required aria-label="Delivery address" />
       <div class="loc-actions">
         <button value="cancel" formnovalidate class="btn-ghost">Cancel</button>
-        <button value="ok" class="btn-primary">Save address</button>
+        <button value="ok" class="btn-pink">Save address</button>
       </div>
     </form>
   </dialog>
 
+  <!-- Photo credits -->
+  <dialog id="creditsDialog" class="modal credits">
+    <div class="modal-head">
+      <h3>Photo credits</h3>
+      <button class="icon-btn" type="button" data-act="close-dialog" aria-label="Close">✕</button>
+    </div>
+    <div class="credits-body" id="creditsBody"></div>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <script src="assets/products/credits.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

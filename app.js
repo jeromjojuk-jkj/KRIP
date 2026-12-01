@@ -1,19 +1,19 @@
-// KRIP — quick commerce demo. Pure client-side; cart persists in localStorage.
+// KRIP — quick commerce demo. Front-end only: the cart, login and orders live in localStorage.
+// Login is simulated (the OTP is shown on screen, no SMS is sent); a real store needs a backend.
 
 const CATEGORIES = [
-  { id: 'all', name: 'All', emoji: '🛒' },
-  { id: 'fruits', name: 'Fruits & Veggies', emoji: '🥦' },
-  { id: 'dairy', name: 'Dairy, Bread & Eggs', emoji: '🥛' },
-  { id: 'snacks', name: 'Snacks & Munchies', emoji: '🍿' },
-  { id: 'drinks', name: 'Cold Drinks & Juices', emoji: '🥤' },
-  { id: 'staples', name: 'Atta, Rice & Dal', emoji: '🌾' },
-  { id: 'instant', name: 'Instant Food', emoji: '🍜' },
-  { id: 'sweets', name: 'Sweet Cravings', emoji: '🍫' },
-  { id: 'care', name: 'Personal Care', emoji: '🧴' },
-  { id: 'home', name: 'Cleaning Essentials', emoji: '🧽' },
+  { id: 'fruits',  name: 'Fruits & Vegetables',   short: 'Fresh',         emoji: '🥦', hero: 5,  tint: '#eaf6e3' },
+  { id: 'dairy',   name: 'Dairy, Bread & Eggs',   short: 'Dairy & Bread', emoji: '🥛', hero: 9,  tint: '#fdf4dc' },
+  { id: 'snacks',  name: 'Snacks & Munchies',     short: 'Snacks',        emoji: '🍿', hero: 12, tint: '#fde9e7' },
+  { id: 'drinks',  name: 'Cold Drinks & Juices',  short: 'Drinks',        emoji: '🥤', hero: 17, tint: '#e4f0fd' },
+  { id: 'staples', name: 'Atta, Rice & Dal',      short: 'Staples',       emoji: '🌾', hero: 21, tint: '#f5eee2' },
+  { id: 'instant', name: 'Instant & Frozen Food', short: 'Instant Food',  emoji: '🍜', hero: 23, tint: '#fff0e1' },
+  { id: 'sweets',  name: 'Sweet Cravings',        short: 'Sweets',        emoji: '🍫', hero: 27, tint: '#f8e8f4' },
+  { id: 'care',    name: 'Personal Care',         short: 'Personal Care', emoji: '🧴', hero: 29, tint: '#ede9fc' },
+  { id: 'home',    name: 'Cleaning Essentials',   short: 'Home',          emoji: '🧽', hero: 34, tint: '#e3f5f2' },
 ];
 
-// [id, name, unit, price, mrp, category, emoji]
+// [id, name, unit, price, mrp, category, emoji fallback]
 const PRODUCTS = [
   [1, 'Banana Robusta', '6 pcs (approx 1kg)', 49, 65, 'fruits', '🍌'],
   [2, 'Shimla Apple', '4 pcs (approx 600g)', 129, 160, 'fruits', '🍎'],
@@ -49,142 +49,162 @@ const PRODUCTS = [
   [32, 'Dishwash Liquid', '500 ml', 105, 125, 'home', '🧽'],
   [33, 'Floor Cleaner', '1 L', 179, 219, 'home', '🧹'],
   [34, 'Tissue Roll', 'Pack of 4', 120, 160, 'home', '🧻'],
-].map(([id, name, unit, price, mrp, cat, emoji]) => ({ id, name, unit, price, mrp, cat, emoji }));
+].map(([id, name, unit, price, mrp, cat, emoji]) =>
+  ({ id, name, unit, price, mrp, cat, emoji, img: `assets/products/${id}.jpg` }));
 
 const byId = Object.fromEntries(PRODUCTS.map(p => [p.id, p]));
+const catById = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
 const FREE_DELIVERY_AT = 199;
 const DELIVERY_FEE = 25;
 const HANDLING_FEE = 4;
+const MAX_QTY = 10;
 
-// ---------- State ----------
+// ---------- Helpers ----------
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
-let cart = store.get('krip.cart', {});           // { productId: qty }
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const inr = n => '₹' + n.toLocaleString('en-IN');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pct = p => Math.round((1 - p.price / p.mrp) * 100);
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const photo = (p, alt = p.name) => `<img src="${p.img}" alt="${esc(alt)}" loading="lazy" data-emoji="${p.emoji}">`;
+const ICON = {
+  bolt: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>',
+};
+
+// ---------- State ----------
+let cart = store.get('krip.cart', {});        // { productId: qty }
 let address = store.get('krip.addr', '');
-let activeCat = 'all';
+let users = store.get('krip.users', {});      // { phone: { name, email, joined } }
+let session = store.get('krip.session', null); // logged-in phone number
+let tab = 'all';
 let query = '';
 let sortBy = 'rel';
 let tip = 0;
+let drawerMode = 'cart';                      // cart | orders | track
+let pendingCheckout = false;
 
-const $ = s => document.querySelector(s);
-const inr = n => '₹' + n.toLocaleString('en-IN');
+const user = () => (session && users[session] ? { phone: session, ...users[session] } : null);
+const ordersKey = () => 'krip.orders.' + session;
+const fmtPhone = p => `+91 ${p.slice(0, 5)} ${p.slice(5)}`;
+const eta = () => (address ? 7 + (address.length % 6) : 9);
 
-// ---------- Rendering ----------
-function renderCats() {
-  $('#cats').innerHTML = CATEGORIES.map(c => `
-    <button class="cat ${c.id === activeCat ? 'active' : ''}" data-cat="${c.id}" type="button">
-      <span class="emoji">${c.emoji}</span><span class="name">${c.name}</span>
-    </button>`).join('');
-}
-
+// ---------- Products ----------
 function control(p) {
   const q = cart[p.id] || 0;
   return q
-    ? `<div class="stepper"><button data-dec="${p.id}" aria-label="Remove one">−</button><span>${q}</span><button data-inc="${p.id}" aria-label="Add one">+</button></div>`
-    : `<button class="add" data-inc="${p.id}">ADD</button>`;
+    ? `<div class="stepper"><button type="button" data-dec="${p.id}" aria-label="Remove one ${esc(p.name)}">−</button><span>${q}</span><button type="button" data-inc="${p.id}" aria-label="Add one more ${esc(p.name)}">+</button></div>`
+    : `<button type="button" class="add" data-inc="${p.id}" aria-label="Add ${esc(p.name)} to cart">ADD</button>`;
 }
 
-function renderGrid() {
-  const q = query.trim().toLowerCase();
-  let list = PRODUCTS.filter(p =>
-    (activeCat === 'all' || p.cat === activeCat) &&
-    (!q || p.name.toLowerCase().includes(q) || p.cat.includes(q)));
-  if (sortBy === 'low') list = [...list].sort((a, b) => a.price - b.price);
-  if (sortBy === 'high') list = [...list].sort((a, b) => b.price - a.price);
-  if (sortBy === 'off') list = [...list].sort((a, b) => (1 - b.price / b.mrp) - (1 - a.price / a.mrp));
-
-  const cat = CATEGORIES.find(c => c.id === activeCat);
-  $('#shopTitle').textContent = q ? `Results for “${query.trim()}”` : (activeCat === 'all' ? 'All products' : cat.name);
-  $('#empty').hidden = list.length > 0;
-  $('#grid').innerHTML = list.map(p => {
-    const off = Math.round((1 - p.price / p.mrp) * 100);
-    return `
-      <article class="card">
-        ${off > 0 ? `<span class="badge">${off}% OFF</span>` : ''}
-        <div class="thumb">${p.emoji}</div>
-        <span class="timer">⏱ ${8 + (p.id % 5)} MINS</span>
+function card(p) {
+  const off = pct(p);
+  return `
+    <article class="card">
+      <div class="pimg">
+        ${photo(p)}
+        ${off > 0 ? `<span class="off">${off}% OFF</span>` : ''}
+        <div class="ctl" data-ctl="${p.id}">${control(p)}</div>
+      </div>
+      <div class="pinfo">
+        <div class="prow"><b>${inr(p.price)}</b>${p.mrp > p.price ? `<s>${inr(p.mrp)}</s>` : ''}</div>
         <h4>${p.name}</h4>
         <div class="unit">${p.unit}</div>
-        <div class="card-foot">
-          <div class="price"><b>${inr(p.price)}</b>${p.mrp > p.price ? `<s>${inr(p.mrp)}</s>` : ''}</div>
-          <div data-ctl="${p.id}">${control(p)}</div>
-        </div>
-      </article>`;
-  }).join('');
+      </div>
+    </article>`;
 }
 
+function renderTabs() {
+  $('#tabs').innerHTML = [{ id: 'all', short: 'All' }, ...CATEGORIES]
+    .map(c => `<button type="button" class="tab" data-tab="${c.id}">${c.short}</button>`).join('');
+  $('#ftrCats').innerHTML = CATEGORIES
+    .map(c => `<button type="button" data-tab="${c.id}">${c.name}</button>`).join('');
+}
+
+function renderHome() {
+  $('#catGrid').innerHTML = CATEGORIES.map(c => `
+    <button type="button" class="tile" data-tab="${c.id}" style="--tint:${c.tint}">
+      <span class="tile-img">${photo(byId[c.hero], '')}</span>
+      <span class="tile-name">${c.name}</span>
+    </button>`).join('');
+
+  const shelf = (title, list, tabId) => `
+    <section class="shelf">
+      <div class="shelf-head"><h2>${title}</h2>${tabId ? `<button type="button" class="see-all" data-tab="${tabId}">See all ›</button>` : ''}</div>
+      <div class="rail">${list.map(card).join('')}</div>
+    </section>`;
+  const deals = [...PRODUCTS].sort((a, b) => pct(b) - pct(a)).slice(0, 10);
+  $('#shelves').innerHTML = shelf('Top deals for you', deals) +
+    CATEGORIES.map(c => shelf(c.name, PRODUCTS.filter(p => p.cat === c.id), c.id)).join('');
+}
+
+function renderListing() {
+  const q = query.trim().toLowerCase();
+  const list = PRODUCTS.filter(p => (tab === 'all' || p.cat === tab) &&
+    (!q || p.name.toLowerCase().includes(q) || catById[p.cat].name.toLowerCase().includes(q)));
+  if (sortBy === 'low') list.sort((a, b) => a.price - b.price);
+  if (sortBy === 'high') list.sort((a, b) => b.price - a.price);
+  if (sortBy === 'off') list.sort((a, b) => pct(b) - pct(a));
+
+  const where = tab === 'all' ? '' : ` in ${catById[tab].short}`;
+  $('#listTitle').textContent = q ? `Results for “${query.trim()}”${where}` : catById[tab].name;
+  $('#listCount').textContent = plural(list.length, 'item');
+  $('#grid').innerHTML = list.map(card).join('');
+  $('#empty').hidden = list.length > 0;
+}
+
+function renderView() {
+  const listing = !!query.trim() || tab !== 'all';
+  $('#home').hidden = listing;
+  $('#listing').hidden = !listing;
+  if (listing) renderListing();
+  $$('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+}
+
+function setTab(id) {
+  tab = id;
+  renderView();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  $(`.tab[data-tab="${id}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+}
+
+// ---------- Cart ----------
 function totals() {
   const items = Object.entries(cart).map(([id, qty]) => ({ p: byId[id], qty })).filter(x => x.p);
   const count = items.reduce((s, x) => s + x.qty, 0);
   const subtotal = items.reduce((s, x) => s + x.p.price * x.qty, 0);
   const mrp = items.reduce((s, x) => s + x.p.mrp * x.qty, 0);
-  const delivery = subtotal >= FREE_DELIVERY_AT || !count ? 0 : DELIVERY_FEE;
+  const freeDelivery = subtotal >= FREE_DELIVERY_AT;
+  const delivery = !count || freeDelivery ? 0 : DELIVERY_FEE;
   const handling = count ? HANDLING_FEE : 0;
-  return { items, count, subtotal, mrp, delivery, handling, total: subtotal + delivery + handling + (count ? tip : 0) };
+  const tipAmt = count ? tip : 0;
+  return { items, count, subtotal, mrp, freeDelivery, delivery, handling, tip: tipAmt, total: subtotal + delivery + handling + tipAmt };
+}
+
+function change(id, delta) {
+  const q = (cart[id] || 0) + delta;
+  if (q > MAX_QTY) return toast(`You can add up to ${MAX_QTY} of this item`);
+  if (q <= 0) delete cart[id];
+  else cart[id] = q;
+  store.set('krip.cart', cart);
+  renderAll();
+}
+
+function refreshControls() {
+  $$('[data-ctl]').forEach(el => { el.innerHTML = control(byId[el.dataset.ctl]); });
 }
 
 function renderCartSummary() {
   const t = totals();
-  $('#cartLabel').innerHTML = t.count ? `${t.count} item${t.count > 1 ? 's' : ''}<br>${inr(t.subtotal)}` : 'My Cart';
+  $('#cartCount').hidden = !t.count;
+  $('#cartCount').textContent = t.count;
   $('#cartBar').hidden = !t.count;
-  $('#cartBarInfo').textContent = `${t.count} item${t.count > 1 ? 's' : ''} · ${inr(t.total)}`;
-}
-
-function renderDrawer() {
-  const t = totals();
-  const body = $('#drawerBody');
-  const footer = document.querySelector('.checkout');
-  if (footer) footer.remove();
-
-  if (!t.count) {
-    body.innerHTML = `<div class="empty-cart box"><div>🛍️</div><h3>Your cart is empty</h3>
-      <p style="color:var(--muted)">Add items to get them delivered in minutes.</p>
-      <button class="btn-primary" id="browse" type="button">Browse products</button></div>`;
-    return;
-  }
-
-  const saved = t.mrp - t.subtotal;
-  const need = FREE_DELIVERY_AT - t.subtotal;
-  body.innerHTML = `
-    <div class="box eta-box"><span class="clock">⏱️</span>
-      <div><b>Delivery in ${$('#eta').textContent} minutes</b><small>Shipment of ${t.count} item${t.count > 1 ? 's' : ''}</small></div></div>
-    <div class="box">
-      ${t.items.map(({ p, qty }) => `
-        <div class="line">
-          <div class="mini">${p.emoji}</div>
-          <div class="info"><p>${p.name}</p><small>${p.unit}</small></div>
-          <div data-ctl="${p.id}">${control(p)}</div>
-          <div class="lp">${inr(p.price * qty)}${p.mrp > p.price ? `<br><s style="color:var(--muted);font-weight:400;font-size:12px">${inr(p.mrp * qty)}</s>` : ''}</div>
-        </div>`).join('')}
-    </div>
-    <div class="box bill">
-      <h4>Bill details</h4>
-      <div class="bill-row"><span>Items total</span><span>${saved ? `<s style="color:var(--muted)">${inr(t.mrp)}</s> ` : ''}${inr(t.subtotal)}</span></div>
-      <div class="bill-row"><span>Delivery charge</span><span>${t.delivery ? inr(t.delivery) : `<span class="free">FREE</span>`}</span></div>
-      <div class="bill-row"><span>Handling charge</span><span>${inr(t.handling)}</span></div>
-      ${tip ? `<div class="bill-row"><span>Delivery partner tip</span><span>${inr(tip)}</span></div>` : ''}
-      <div class="bill-row total"><span>Grand total</span><span>${inr(t.total)}</span></div>
-      ${need > 0 ? `<div class="hint">Add items worth ${inr(need)} more for FREE delivery</div>` : ''}
-      ${saved ? `<div class="hint" style="color:var(--brand);background:#eaf7ed">🎉 You're saving ${inr(saved)} on this order</div>` : ''}
-    </div>
-    <div class="box">
-      <b>Tip your delivery partner</b>
-      <div class="tips">${[0, 10, 20, 30, 50].map(v => `<button class="tip ${tip === v ? 'on' : ''}" data-tip="${v}" type="button">${v ? '₹' + v : 'No tip'}</button>`).join('')}</div>
-    </div>
-    <div class="box"><b>Delivering to</b><br><small style="color:var(--muted)">${address || 'No address set — '}<a href="#" id="changeAddr">${address ? 'Change' : 'Add address'}</a></small></div>`;
-
-  const btn = document.createElement('button');
-  btn.className = 'checkout';
-  btn.type = 'button';
-  btn.id = 'placeOrder';
-  btn.innerHTML = `<span>${inr(t.total)}<small>TOTAL</small></span><span>Place order →</span>`;
-  $('#drawer').appendChild(btn);
-}
-
-function refreshControls() {
-  document.querySelectorAll('[data-ctl]').forEach(el => { el.innerHTML = control(byId[el.dataset.ctl]); });
+  $('#cbThumbs').innerHTML = t.items.slice(0, 3).map(({ p }) => `<span>${photo(p, '')}</span>`).join('');
+  $('#cbInfo').textContent = `${plural(t.count, 'item')} · ${inr(t.total)}`;
 }
 
 function renderAll() {
@@ -193,81 +213,435 @@ function renderAll() {
   if ($('#drawer').classList.contains('open')) renderDrawer();
 }
 
-// ---------- Cart actions ----------
-function change(id, delta) {
-  const q = (cart[id] || 0) + delta;
-  if (q <= 0) delete cart[id];
-  else if (q > 10) return toast('Max 10 per item');
-  else cart[id] = q;
-  if (delta > 0 && q === 1) toast(`${byId[id].name} added`);
-  store.set('krip.cart', cart);
-  renderAll();
-}
-
-function openDrawer() {
+// ---------- Drawer ----------
+function openDrawer(mode = 'cart') {
+  drawerMode = mode;
   renderDrawer();
   $('#drawer').classList.add('open');
   $('#drawer').setAttribute('aria-hidden', 'false');
   $('#overlay').hidden = false;
-  document.body.style.overflow = 'hidden';
+  document.body.classList.add('lock');
 }
+
 function closeDrawer() {
   $('#drawer').classList.remove('open');
   $('#drawer').setAttribute('aria-hidden', 'true');
   $('#overlay').hidden = true;
-  document.body.style.overflow = '';
+  document.body.classList.remove('lock');
+}
+
+function renderDrawer() {
+  if (drawerMode === 'orders') renderOrders();
+  else if (drawerMode === 'cart') renderCart();
+  // 'track' is drawn once by placeOrder and animates itself
+}
+
+function renderCart() {
+  $('#drawerTitle').textContent = 'Your Cart';
+  const t = totals();
+  const body = $('#drawerBody');
+  const foot = $('#drawerFoot');
+
+  if (!t.count) {
+    body.innerHTML = `
+      <div class="empty-cart">
+        <div class="ec-icon">🛒</div>
+        <h3>Your cart is empty</h3>
+        <p>Add items from the store to get them delivered in minutes.</p>
+        <button type="button" class="btn-pink" data-act="close">Start shopping</button>
+      </div>`;
+    foot.innerHTML = '';
+    return;
+  }
+
+  const saved = t.mrp - t.subtotal + (t.freeDelivery ? DELIVERY_FEE : 0);
+  const need = FREE_DELIVERY_AT - t.subtotal;
+  body.innerHTML = `
+    ${saved > 0 ? `<div class="saved-strip">🎉 You're saving <b>${inr(saved)}</b> on this order</div>` : ''}
+    <div class="box">
+      <div class="eta-row">
+        <span class="eta-ic">${ICON.bolt}</span>
+        <div><b>Delivery in ${eta()} mins</b><small>Shipment of ${plural(t.count, 'item')}</small></div>
+      </div>
+      ${t.items.map(({ p, qty }) => `
+        <div class="line">
+          <div class="mini">${photo(p)}</div>
+          <div class="info"><p>${p.name}</p><small>${p.unit}</small></div>
+          <div class="line-r">
+            <div class="ctl" data-ctl="${p.id}">${control(p)}</div>
+            <div class="lp"><b>${inr(p.price * qty)}</b>${p.mrp > p.price ? `<s>${inr(p.mrp * qty)}</s>` : ''}</div>
+          </div>
+        </div>`).join('')}
+      <button type="button" class="add-more" data-act="close">+ Add more items</button>
+    </div>
+    ${need > 0 ? `
+      <div class="hint">Add items worth <b>${inr(need)}</b> more to get <b>FREE delivery</b>
+        <div class="meter"><i style="width:${Math.min(100, (t.subtotal / FREE_DELIVERY_AT) * 100)}%"></i></div>
+      </div>` : ''}
+    <div class="box">
+      <h4>Tip your delivery partner</h4>
+      <div class="tips">${[0, 10, 20, 30, 50].map(v =>
+        `<button type="button" class="tip ${tip === v ? 'on' : ''}" data-tip="${v}">${v ? '₹' + v : 'No tip'}</button>`).join('')}</div>
+    </div>
+    <div class="box bill">
+      <h4>Bill summary</h4>
+      <div class="bill-row"><span>Item total</span><span>${t.mrp > t.subtotal ? `<s>${inr(t.mrp)}</s>` : ''}${inr(t.subtotal)}</span></div>
+      <div class="bill-row"><span>Handling charge</span><span>${inr(t.handling)}</span></div>
+      <div class="bill-row"><span>Delivery fee</span><span>${t.delivery ? inr(t.delivery) : `<s>${inr(DELIVERY_FEE)}</s><span class="free">FREE</span>`}</span></div>
+      ${t.tip ? `<div class="bill-row"><span>Delivery partner tip</span><span>${inr(t.tip)}</span></div>` : ''}
+      <div class="bill-row total"><span>To pay</span><span>${inr(t.total)}</span></div>
+    </div>`;
+
+  let btn;
+  if (!user()) btn = `<button type="button" class="btn-pink pay center" data-act="login-checkout">Login to proceed</button>`;
+  else if (!address) btn = `<button type="button" class="btn-pink pay center" data-act="addr">Add delivery address</button>`;
+  else btn = `<button type="button" class="btn-pink pay" data-act="pay"><span>${inr(t.total)}<small>TOTAL</small></span><span>Place order ›</span></button>`;
+
+  foot.innerHTML = `
+    <div class="deliver-to">${ICON.pin}
+      <div><small>Delivering to</small><p>${address ? esc(address) : 'No address selected'}</p></div>
+      <button type="button" class="link-btn" data-act="addr">${address ? 'Change' : 'Add'}</button>
+    </div>
+    ${btn}`;
 }
 
 function placeOrder() {
-  if (!address) { askAddress(); return toast('Please add a delivery address'); }
+  if (!user()) return startLogin(true);
+  if (!address) return askAddress();
   const t = totals();
-  const orderId = 'KR' + Date.now().toString().slice(-7);
-  cart = {}; tip = 0; store.set('krip.cart', cart);
-  renderCartSummary(); refreshControls();
-  document.querySelector('.checkout')?.remove();
+  if (!t.count) return;
 
-  const steps = ['Order confirmed', 'Packing your items', 'Rider picked up order', 'Arriving at your door', 'Delivered 🎉'];
+  const order = {
+    id: 'KR' + Date.now().toString().slice(-8),
+    at: Date.now(),
+    items: t.items.map(({ p, qty }) => ({ id: p.id, qty, price: p.price })),
+    count: t.count,
+    total: t.total,
+    address,
+  };
+  store.set(ordersKey(), [order, ...store.get(ordersKey(), [])].slice(0, 50));
+
+  cart = {};
+  tip = 0;
+  store.set('krip.cart', cart);
+  renderCartSummary();
+  refreshControls();
+
+  drawerMode = 'track';
+  const steps = ['Order confirmed', 'Packing your items', 'Rider picked up your order', 'Arriving at your door', 'Delivered 🎉'];
+  $('#drawerTitle').textContent = 'Order placed';
   $('#drawerBody').innerHTML = `
     <div class="box track">
-      <div class="big">🛵</div>
-      <h3 style="margin:6px 0">Order #${orderId}</h3>
-      <small style="color:var(--muted)">${t.count} items · ${inr(t.total)} · Cash on delivery</small>
+      <div class="track-hero">🛵</div>
+      <h3>Order #${order.id}</h3>
+      <small>${plural(order.count, 'item')} · ${inr(order.total)} · Cash on delivery</small>
       <div class="progress"><i id="prog"></i></div>
       <ul class="steps" id="steps">${steps.map(s => `<li><span class="dot">✓</span>${s}</li>`).join('')}</ul>
     </div>
-    <button class="btn-ghost" id="browse" type="button">Continue shopping</button>`;
+    <div class="box"><div class="deliver-to">${ICON.pin}<div><small>Delivering to</small><p>${esc(order.address)}</p></div></div></div>`;
+  $('#drawerFoot').innerHTML = `
+    <button type="button" class="btn-ghost block" data-act="orders">View my orders</button>
+    <button type="button" class="btn-pink block" data-act="close">Continue shopping</button>`;
 
   let i = 0;
   const tick = () => {
-    const lis = document.querySelectorAll('#steps li');
+    if (drawerMode !== 'track') return;
+    const lis = $$('#steps li');
     if (!lis.length) return;
     lis.forEach((li, k) => { li.className = k < i ? 'done' : k === i ? 'now' : ''; });
-    const prog = $('#prog'); if (prog) prog.style.width = (i / (steps.length - 1)) * 100 + '%';
+    $('#prog').style.width = (i / (steps.length - 1)) * 100 + '%';
     if (i === steps.length - 1) { lis[i].className = 'done'; return; }
-    i++; setTimeout(tick, 1800);
+    i++;
+    setTimeout(tick, 1800);
   };
   tick();
 }
 
-// ---------- Location ----------
-function renderAddress() {
-  $('#address').textContent = address ? address + ' ▾' : 'Set your location ▾';
-  $('#eta').textContent = address ? 8 + (address.length % 6) : 9;
+function renderOrders() {
+  $('#drawerTitle').textContent = 'My Orders';
+  $('#drawerFoot').innerHTML = '';
+  const list = session ? store.get(ordersKey(), []) : [];
+  if (!list.length) {
+    $('#drawerBody').innerHTML = `
+      <div class="empty-cart">
+        <div class="ec-icon">📦</div>
+        <h3>No orders yet</h3>
+        <p>Your past orders will show up here.</p>
+        <button type="button" class="btn-pink" data-act="close">Start shopping</button>
+      </div>`;
+    return;
+  }
+  $('#drawerBody').innerHTML = list.map(o => {
+    const items = o.items.filter(i => byId[i.id]);
+    const when = new Date(o.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return `
+      <div class="box order">
+        <div class="order-top">
+          <div><b>Order #${esc(o.id)}</b><small>${when}</small></div>
+          <span class="status">Delivered</span>
+        </div>
+        <div class="order-thumbs">
+          ${items.slice(0, 5).map(i => `<span>${photo(byId[i.id])}</span>`).join('')}
+          ${items.length > 5 ? `<span>+${items.length - 5}</span>` : ''}
+        </div>
+        <div class="order-bot">
+          <span>${plural(o.count, 'item')} · <b>${inr(o.total)}</b></span>
+          <button type="button" class="btn-outline-pink" data-reorder="${esc(o.id)}">Reorder</button>
+        </div>
+      </div>`;
+  }).join('');
 }
+
+function reorder(id) {
+  const o = store.get(ordersKey(), []).find(x => x.id === id);
+  if (!o) return;
+  o.items.forEach(i => { if (byId[i.id]) cart[i.id] = Math.min(MAX_QTY, (cart[i.id] || 0) + i.qty); });
+  store.set('krip.cart', cart);
+  renderAll();
+  openDrawer('cart');
+  toast('Items added to your cart');
+}
+
+// ---------- Login (simulated OTP) ----------
+const loginDlg = $('#loginDialog');
+const otpBoxes = $$('#otpBoxes input');
+let otpCode = null;
+let otpFor = null;
+let resendTimer = null;
+
+function showStep(id) {
+  ['stepPhone', 'stepOtp', 'stepName'].forEach(s => { $('#' + s).hidden = s !== id; });
+}
+
+function startLogin(forCheckout = false) {
+  pendingCheckout = forCheckout;
+  closeMenu();
+  showStep('stepPhone');
+  $('#phoneInput').value = '';
+  $('#phoneErr').textContent = '';
+  if (!loginDlg.open) loginDlg.showModal();
+  $('#phoneInput').focus();
+}
+
+function sendOtp() {
+  otpCode = String(Math.floor(1000 + Math.random() * 9000));
+  $('#demoOtp').textContent = otpCode;
+  otpBoxes.forEach(b => { b.value = ''; });
+  $('#otpErr').textContent = '';
+  let s = 30;
+  $('#resendSec').textContent = s;
+  $('#resendWrap').hidden = false;
+  $('#resendBtn').hidden = true;
+  clearInterval(resendTimer);
+  resendTimer = setInterval(() => {
+    s -= 1;
+    $('#resendSec').textContent = s;
+    if (s <= 0) {
+      clearInterval(resendTimer);
+      $('#resendWrap').hidden = true;
+      $('#resendBtn').hidden = false;
+    }
+  }, 1000);
+}
+
+$('#phoneInput').addEventListener('input', e => {
+  e.target.value = e.target.value.replace(/\D/g, '').slice(0, 10);
+  $('#phoneErr').textContent = '';
+});
+
+$('#stepPhone').addEventListener('submit', e => {
+  e.preventDefault();
+  const phone = $('#phoneInput').value;
+  if (!/^[6-9]\d{9}$/.test(phone)) {
+    $('#phoneErr').textContent = 'Please enter a valid 10-digit mobile number';
+    return;
+  }
+  otpFor = phone;
+  $('#otpPhone').textContent = fmtPhone(phone);
+  showStep('stepOtp');
+  sendOtp();
+  otpBoxes[0].focus();
+});
+
+otpBoxes.forEach((box, i) => {
+  box.addEventListener('input', () => {
+    box.value = box.value.replace(/\D/g, '').slice(-1);
+    $('#otpErr').textContent = '';
+    if (box.value && i < otpBoxes.length - 1) otpBoxes[i + 1].focus();
+    checkOtp();
+  });
+  box.addEventListener('keydown', e => {
+    if (e.key === 'Backspace' && !box.value && i > 0) {
+      e.preventDefault();
+      otpBoxes[i - 1].value = '';
+      otpBoxes[i - 1].focus();
+    }
+  });
+  box.addEventListener('paste', e => {
+    const digits = (e.clipboardData?.getData('text') || '').replace(/\D/g, '').slice(0, otpBoxes.length);
+    if (!digits) return;
+    e.preventDefault();
+    otpBoxes.forEach((b, k) => { b.value = digits[k] || ''; });
+    otpBoxes[Math.min(digits.length, otpBoxes.length) - 1].focus();
+    checkOtp();
+  });
+});
+$('#stepOtp').addEventListener('submit', e => { e.preventDefault(); checkOtp(); });
+
+function checkOtp() {
+  const entered = otpBoxes.map(b => b.value).join('');
+  if (entered.length < otpBoxes.length) return;
+  if (entered !== otpCode) {
+    $('#otpErr').textContent = 'Incorrect OTP. Please try again.';
+    const row = $('#otpBoxes');
+    row.classList.remove('shake');
+    void row.offsetWidth; // restart the animation
+    row.classList.add('shake');
+    otpBoxes.forEach(b => { b.value = ''; });
+    otpBoxes[0].focus();
+    return;
+  }
+  clearInterval(resendTimer);
+  if (users[otpFor]) {
+    finishLogin(otpFor);
+  } else {
+    showStep('stepName');
+    $('#nameInput').value = '';
+    $('#emailInput').value = '';
+    $('#nameErr').textContent = '';
+    $('#nameInput').focus();
+  }
+}
+
+$('#stepName').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('#nameInput').value.trim().replace(/\s+/g, ' ');
+  const email = $('#emailInput').value.trim();
+  if (name.length < 2) { $('#nameErr').textContent = 'Please enter your name'; return; }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { $('#nameErr').textContent = 'Please enter a valid email, or leave it blank'; return; }
+  users[otpFor] = { name, email, joined: Date.now() };
+  store.set('krip.users', users);
+  finishLogin(otpFor);
+});
+
+function finishLogin(phone) {
+  session = phone;
+  store.set('krip.session', session);
+  otpCode = null;
+  const resume = pendingCheckout;
+  loginDlg.close();
+  renderHeader();
+  toast(`Welcome, ${users[phone].name.split(' ')[0]}! You're logged in`);
+  if (resume) openDrawer('cart');
+  else if ($('#drawer').classList.contains('open')) renderDrawer();
+}
+
+loginDlg.addEventListener('close', () => {
+  clearInterval(resendTimer);
+  pendingCheckout = false;
+});
+
+function logout() {
+  session = null;
+  store.set('krip.session', null);
+  closeMenu();
+  renderHeader();
+  if ($('#drawer').classList.contains('open')) {
+    if (drawerMode === 'orders') closeDrawer();
+    else renderDrawer();
+  }
+  toast('You have been logged out');
+}
+
+// ---------- Header & account menu ----------
+function renderHeader() {
+  const u = user();
+  $('#accountLabel').textContent = u ? u.name.split(' ')[0] : 'Login';
+  $('#accountBtn').setAttribute('aria-label', u ? 'Account menu' : 'Log in');
+  if (u) {
+    $('#acctName').textContent = `Hi, ${u.name}`;
+    $('#acctPhone').textContent = fmtPhone(u.phone);
+  }
+  $('#address').textContent = address || 'Select your location';
+  $('#eta').textContent = eta();
+}
+
+function toggleMenu() {
+  const m = $('#acctMenu');
+  m.hidden = !m.hidden;
+  $('#accountBtn').setAttribute('aria-expanded', String(!m.hidden));
+}
+function closeMenu() {
+  $('#acctMenu').hidden = true;
+  $('#accountBtn').setAttribute('aria-expanded', 'false');
+}
+
+// ---------- Address ----------
 function askAddress() {
-  const d = $('#locDialog');
+  closeMenu();
   $('#addrInput').value = address;
-  d.showModal();
+  $('#locDialog').showModal();
 }
 $('#locDialog').addEventListener('close', () => {
-  if ($('#locDialog').returnValue === 'ok') {
-    address = $('#addrInput').value.trim();
-    store.set('krip.addr', address);
-    renderAddress();
-    toast('Address saved');
-    if ($('#drawer').classList.contains('open')) renderDrawer();
-  }
+  if ($('#locDialog').returnValue !== 'ok') return;
+  address = $('#addrInput').value.trim();
+  store.set('krip.addr', address);
+  renderHeader();
+  toast('Delivery address saved');
+  if ($('#drawer').classList.contains('open')) renderDrawer();
 });
+
+// ---------- Photo credits ----------
+function openCredits() {
+  const credits = window.PHOTO_CREDITS || {};
+  const rows = PRODUCTS.filter(p => credits[p.id]).map(p => {
+    const c = credits[p.id];
+    const license = c.license_url ? `<a href="${esc(c.license_url)}" target="_blank" rel="noopener">${esc(c.license)}</a>` : esc(c.license);
+    return `<li>${photo(p, '')}<div><b>${p.name}</b><small>
+      <a href="${esc(c.page)}" target="_blank" rel="noopener">${esc(c.title.replace(/^File:/, ''))}</a>
+      by ${esc(c.author || 'unknown author')} · ${license}</small></div></li>`;
+  }).join('');
+  $('#creditsBody').innerHTML = rows
+    ? `<p class="muted-sm">Product photos come from Wikimedia Commons and are used under the licenses listed below.</p><ul class="credit-list">${rows}</ul>`
+    : '<p class="muted-sm">No photo credits available.</p>';
+  $('#creditsDialog').showModal();
+}
+
+// ---------- Banner carousel ----------
+function initCarousel() {
+  const banners = $('#banners');
+  const slides = $$('.slide', banners);
+  const dots = $('#dots');
+  let idx = 0;
+  let paused = false;
+  dots.innerHTML = slides.map((_, i) => `<button type="button" data-dot="${i}" aria-label="Show banner ${i + 1}"></button>`).join('');
+  const mark = () => $$('button', dots).forEach((d, k) => d.classList.toggle('on', k === idx));
+  window.goSlide = i => {
+    idx = (i + slides.length) % slides.length;
+    banners.scrollTo({ left: idx * banners.clientWidth, behavior: 'smooth' });
+    mark();
+  };
+  banners.addEventListener('scroll', () => {
+    const i = Math.round(banners.scrollLeft / banners.clientWidth);
+    if (i !== idx) { idx = i; mark(); }
+  }, { passive: true });
+  banners.addEventListener('pointerenter', () => { paused = true; });
+  banners.addEventListener('pointerleave', () => { paused = false; });
+  mark();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    setInterval(() => { if (!paused && !document.hidden && !$('#home').hidden) window.goSlide(idx + 1); }, 5000);
+  }
+}
+
+// ---------- Rotating search hint ----------
+const HINTS = ['milk', 'bread', 'chips', 'bananas', 'ice cream', 'atta', 'eggs', 'coffee'];
+let hintIdx = 0;
+setInterval(() => {
+  const s = $('#search');
+  if (document.activeElement === s || s.value) return;
+  hintIdx = (hintIdx + 1) % HINTS.length;
+  s.placeholder = `Search for "${HINTS[hintIdx]}"`;
+}, 2500);
 
 // ---------- Toast ----------
 let toastTimer;
@@ -276,33 +650,77 @@ function toast(msg) {
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 1600);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
 }
 
 // ---------- Events ----------
+// Swap any product photo that fails to load for its emoji.
+document.addEventListener('error', e => {
+  const img = e.target;
+  if (img.tagName !== 'IMG' || !img.dataset.emoji) return;
+  const span = document.createElement('span');
+  span.className = 'emoji-fallback';
+  span.textContent = img.dataset.emoji;
+  span.setAttribute('role', 'img');
+  span.setAttribute('aria-label', img.alt || '');
+  img.replaceWith(span);
+}, true);
+
+function act(name, el) {
+  switch (name) {
+    case 'close': closeDrawer(); break;
+    case 'close-dialog': el.closest('dialog')?.close(); break;
+    case 'login-checkout': startLogin(true); break;
+    case 'pay': placeOrder(); break;
+    case 'addr': askAddress(); break;
+    case 'orders': closeMenu(); openDrawer('orders'); break;
+    case 'logout': logout(); break;
+    case 'otp-back': clearInterval(resendTimer); showStep('stepPhone'); $('#phoneInput').focus(); break;
+    case 'resend': sendOtp(); otpBoxes[0].focus(); break;
+    case 'credits': openCredits(); break;
+    case 'shop': $('#shopByCat').scrollIntoView({ behavior: 'smooth' }); break;
+  }
+}
+
 document.addEventListener('click', e => {
+  if (!e.target.closest('.acct')) closeMenu();
   const t = e.target.closest('button, a');
   if (!t) return;
-  if (t.dataset.inc) change(+t.dataset.inc, 1);
-  else if (t.dataset.dec) change(+t.dataset.dec, -1);
-  else if (t.dataset.cat) {
-    activeCat = t.dataset.cat; renderCats(); renderGrid();
-    $('#shop').scrollIntoView({ behavior: 'smooth' });
+  const d = t.dataset;
+  if (d.inc) change(+d.inc, 1);
+  else if (d.dec) change(+d.dec, -1);
+  else if (d.tab) {
+    e.preventDefault();
+    closeDrawer();
+    query = '';
+    $('#search').value = '';
+    setTab(d.tab);
   }
-  else if (t.dataset.tip !== undefined) { tip = +t.dataset.tip; renderDrawer(); renderCartSummary(); }
-  else if (t.id === 'cartBtn' || t.id === 'cartBar') openDrawer();
-  else if (t.id === 'closeDrawer' || t.id === 'browse') closeDrawer();
-  else if (t.id === 'placeOrder') placeOrder();
+  else if (d.dot) window.goSlide(+d.dot);
+  else if (d.tip !== undefined) { tip = +d.tip; renderAll(); }
+  else if (d.reorder) reorder(d.reorder);
+  else if (d.act) act(d.act, t);
+  else if (t.id === 'cartBtn' || t.id === 'cartBar') openDrawer('cart');
+  else if (t.id === 'accountBtn') (user() ? toggleMenu() : startLogin());
   else if (t.id === 'locationBtn') askAddress();
-  else if (t.id === 'changeAddr') { e.preventDefault(); askAddress(); }
+  else if (t.id === 'logo') { e.preventDefault(); query = ''; $('#search').value = ''; setTab('all'); }
 });
+
+// Clicking the dimmed backdrop closes a dialog.
+$$('dialog').forEach(dlg => dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); }));
 $('#overlay').addEventListener('click', closeDrawer);
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
-$('#search').addEventListener('input', e => { query = e.target.value; renderGrid(); });
-$('#sort').addEventListener('change', e => { sortBy = e.target.value; renderGrid(); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  closeMenu();
+  if (!document.querySelector('dialog[open]')) closeDrawer();
+});
+$('#search').addEventListener('input', e => { query = e.target.value; renderView(); });
+$('#sort').addEventListener('change', e => { sortBy = e.target.value; renderListing(); });
 
 // ---------- Init ----------
-renderCats();
-renderGrid();
-renderAddress();
+renderTabs();
+renderHome();
+renderView();
+renderHeader();
 renderCartSummary();
+initCarousel();
