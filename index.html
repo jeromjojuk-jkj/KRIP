@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>KRIP · Groceries in 10 minutes</title>
+  <meta name="description" content="KRIP — quick commerce: groceries, snacks and essentials delivered in minutes." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a href="#" class="logo" aria-label="KRIP home">KR<span>I</span>P</a>
+      <button class="location" id="locationBtn" type="button">
+        <strong>Delivery in <span id="eta">9</span> minutes</strong>
+        <small id="address">Set your location ▾</small>
+      </button>
+      <label class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2a8 8 0 0 1 6.32 12.9l5.39 5.4-1.41 1.4-5.4-5.38A8 8 0 1 1 10 2zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/></svg>
+        <input id="search" type="search" placeholder='Search "milk", "chips", "bread"…' autocomplete="off" />
+      </label>
+      <button class="cart-btn" id="cartBtn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 4l.6 3H21l-2 8H7.4L4.4 2H1v2h4.2z"/></svg>
+        <span id="cartLabel">My Cart</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div class="hero-main">
+        <p class="eyebrow">⚡ Open 24×7 · Free delivery over ₹199</p>
+        <h1>Everything you need,<br />at your door in minutes.</h1>
+        <p class="hero-sub">Fresh fruits, dairy, snacks and daily essentials — packed in 2 minutes, delivered from a store near you.</p>
+        <button class="btn-primary" type="button" onclick="document.getElementById('shop').scrollIntoView({behavior:'smooth'})">Shop now</button>
+      </div>
+      <div class="hero-cards">
+        <div class="promo promo-a"><b>Fresh Fruits</b><span>Up to 30% off</span><i>🍓</i></div>
+        <div class="promo promo-b"><b>Midnight Munchies</b><span>Snacks from ₹10</span><i>🍿</i></div>
+        <div class="promo promo-c"><b>Dairy & Breakfast</b><span>Farm fresh daily</span><i>🥛</i></div>
+      </div>
+    </section>
+
+    <nav class="cats" id="cats" aria-label="Categories"></nav>
+
+    <section id="shop">
+      <div class="shop-head">
+        <h2 id="shopTitle">All products</h2>
+        <select id="sort" aria-label="Sort products">
+          <option value="rel">Relevance</option>
+          <option value="low">Price: low to high</option>
+          <option value="high">Price: high to low</option>
+          <option value="off">Biggest discount</option>
+        </select>
+      </div>
+      <div class="grid" id="grid"></div>
+      <p class="empty" id="empty" hidden>No products match your search. Try something else 🔍</p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <p><b>KRIP</b> — quick commerce demo. Prices in INR. No real orders are placed.</p>
+    </div>
+  </footer>
+
+  <!-- Floating cart bar (mobile) -->
+  <button class="cart-bar" id="cartBar" type="button" hidden>
+    <span id="cartBarInfo">0 items · ₹0</span>
+    <span>View cart →</span>
+  </button>
+
+  <!-- Cart drawer -->
+  <div class="overlay" id="overlay" hidden></div>
+  <aside class="drawer" id="drawer" aria-label="Cart" aria-hidden="true">
+    <div class="drawer-head">
+      <h3>My Cart</h3>
+      <button class="icon-btn" id="closeDrawer" type="button" aria-label="Close cart">✕</button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
+
+  <!-- Location modal -->
+  <dialog id="locDialog">
+    <form method="dialog" class="loc-form">
+      <h3>Where should we deliver?</h3>
+      <input id="addrInput" placeholder="e.g. 12, MG Road, Bengaluru" required />
+      <div class="loc-actions">
+        <button value="cancel" formnovalidate class="btn-ghost">Cancel</button>
+        <button value="ok" class="btn-primary">Save address</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
