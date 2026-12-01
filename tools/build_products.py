@@ -290,6 +290,15 @@ def main():
             'img': img, 'kg': 1 if sold_by_kg else 0, 'storeCat': r.get('cat', ''), 'why': why,
         })
 
+    # Same name under different codes (often different prices) confuses customers.
+    by_name = {}
+    for p in products:
+        by_name.setdefault(p['name'].lower(), []).append(p)
+    for same in by_name.values():
+        if len(same) > 1:
+            detail = '; '.join(f"code {p['code']} at {p['price']:g}" for p in same)
+            issues.extend((p['code'], p['name'], 'Same name as another product', detail) for p in same)
+
     # Order within each department: products with photos first, then by name.
     order = {d: i for i, d in enumerate(DEPT_IDS)}
     products.sort(key=lambda p: (order[p['dept']], not p['img'], p['name'].lower()))
