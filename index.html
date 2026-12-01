@@ -20,9 +20,9 @@
         <span class="logo-text">KRIP</span>
       </a>
 
-      <button class="loc" id="locationBtn" type="button" aria-label="Change delivery location">
-        <span class="loc-eta">Delivery in <span id="eta">9</span> mins</span>
-        <span class="loc-addr"><span id="address">Select your location</span><svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5z"/></svg></span>
+      <button class="loc" id="locationBtn" type="button" aria-label="Change delivery address">
+        <span class="loc-eta" id="locEta">Select delivery area</span>
+        <span class="loc-addr"><span id="address">Chennai</span><svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5z"/></svg></span>
       </button>
 
       <label class="search" for="search">
@@ -143,6 +143,7 @@
         <h4>About this demo</h4>
         <p>KRIP is a demo storefront. No real orders, payments or SMS messages are processed.</p>
         <button class="link-btn" type="button" data-act="credits">Photo credits</button>
+        <p class="ftr-small">Area names and map points © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.</p>
       </div>
     </div>
   </footer>
@@ -216,17 +217,30 @@
     </div>
   </dialog>
 
-  <!-- Location -->
-  <dialog id="locDialog" class="modal">
+  <!-- Delivery address -->
+  <dialog id="locDialog" class="modal" aria-labelledby="locTitle">
     <div class="modal-head">
-      <h3>Where should we deliver?</h3>
+      <h3 id="locTitle">Delivery address</h3>
       <button class="icon-btn" type="button" data-act="close-dialog" aria-label="Close">✕</button>
     </div>
-    <form method="dialog" class="loc-form">
-      <input id="addrInput" class="text-input" placeholder="House no., street, area, city" required aria-label="Delivery address" />
+    <form id="locForm" class="loc-form" novalidate>
+      <label class="fld-label" for="areaInput">Area in Chennai</label>
+      <div class="area-search">
+        <input id="areaInput" class="text-input" placeholder="Search your area, e.g. Velachery" autocomplete="off"
+               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="areaList" />
+        <ul id="areaList" class="area-list" role="listbox" hidden></ul>
+      </div>
+      <button type="button" class="geo-btn" data-act="geo">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.94 3A9 9 0 0 0 13 3.06V1h-2v2.06A9 9 0 0 0 3.06 11H1v2h2.06A9 9 0 0 0 11 20.94V23h2v-2.06A9 9 0 0 0 20.94 13H23v-2h-2.06zM12 19a7 7 0 1 1 0-14 7 7 0 0 1 0 14z"/></svg>
+        <span id="geoText">Use my current location</span>
+      </button>
+      <div class="area-quote" id="areaQuote" hidden></div>
+      <label class="fld-label" for="addrInput">House / flat no., street, landmark</label>
+      <input id="addrInput" class="text-input" placeholder="e.g. 12, 2nd Cross Street, near the temple" autocomplete="street-address" />
+      <p class="field-err" id="locErr" role="alert"></p>
       <div class="loc-actions">
-        <button value="cancel" formnovalidate class="btn-ghost">Cancel</button>
-        <button value="ok" class="btn-pink">Save address</button>
+        <button type="button" class="btn-ghost" data-act="close-dialog">Cancel</button>
+        <button type="submit" class="btn-pink">Save address</button>
       </div>
     </form>
   </dialog>
@@ -243,6 +257,8 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="assets/products/credits.js"></script>
+  <script src="data/chennai-areas.js"></script>
+  <script src="pricing.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

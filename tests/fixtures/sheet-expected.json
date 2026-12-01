@@ -1,0 +1,6544 @@
+{
+ "quoteCalculator": {
+  "inputs": {
+   "km": 10,
+   "merchandise": 600,
+   "liveCourierQuote": null,
+   "ratePerKm": 10,
+   "storeFee": 20,
+   "freeDeliveryThreshold": null,
+   "courierMinimum": null
+  },
+  "qualifies": false,
+  "courierEstimate": 100,
+  "columns": {
+   "paid": {
+    "courier": 100,
+    "storeFee": 20,
+    "discount": 0,
+    "deliveryPayable": 120,
+    "orderTotal": 720,
+    "courierCostToStore": 100,
+    "contribution": 20
+   },
+   "free": {
+    "courier": 100,
+    "storeFee": 20,
+    "discount": 120,
+    "deliveryPayable": 0,
+    "orderTotal": 600,
+    "courierCostToStore": 100,
+    "contribution": -100
+   },
+   "configured": {
+    "courier": 100,
+    "storeFee": 20,
+    "discount": 0,
+    "deliveryPayable": 120,
+    "orderTotal": 720,
+    "courierCostToStore": 100,
+    "contribution": 20
+   }
+  }
+ },
+ "areas": [
+  {
+   "id": "node/294073596",
+   "km": 0.41,
+   "courier": 4.1,
+   "storeFee": 20,
+   "paidDelivery": 24.1,
+   "afterOffer": 24.1
+  },
+  {
+   "id": "way/234104189",
+   "km": 0.67,
+   "courier": 6.7,
+   "storeFee": 20,
+   "paidDelivery": 26.7,
+   "afterOffer": 26.7
+  },
+  {
+   "id": "node/294073614",
+   "km": 1.09,
+   "courier": 10.9,
+   "storeFee": 20,
+   "paidDelivery": 30.9,
+   "afterOffer": 30.9
+  },
+  {
+   "id": "relation/7888807",
+   "km": 1.84,
+   "courier": 18.4,
+   "storeFee": 20,
+   "paidDelivery": 38.4,
+   "afterOffer": 38.4
+  },
+  {
+   "id": "node/294073575",
+   "km": 2.1,
+   "courier": 21,
+   "storeFee": 20,
+   "paidDelivery": 41,
+   "afterOffer": 41
+  },
+  {
+   "id": "node/4487976273",
+   "km": 2.84,
+   "courier": 28.4,
+   "storeFee": 20,
+   "paidDelivery": 48.4,
+   "afterOffer": 48.4
+  },
+  {
+   "id": "node/294073618",
+   "km": 3.07,
+   "courier": 30.7,
+   "storeFee": 20,
+   "paidDelivery": 50.7,
+   "afterOffer": 50.7
+  },
+  {
+   "id": "node/290747585",
+   "km": 3.08,
+   "courier": 30.8,
+   "storeFee": 20,
+   "paidDelivery": 50.8,
+   "afterOffer": 50.8
+  },
+  {
+   "id": "node/294073620",
+   "km": 3.11,
+   "courier": 31.1,
+   "storeFee": 20,
+   "paidDelivery": 51.1,
+   "afterOffer": 51.1
+  },
+  {
+   "id": "node/4486584002",
+   "km": 3.25,
+   "courier": 32.5,
+   "storeFee": 20,
+   "paidDelivery": 52.5,
+   "afterOffer": 52.5
+  },
+  {
+   "id": "node/4487976272",
+   "km": 3.32,
+   "courier": 33.2,
+   "storeFee": 20,
+   "paidDelivery": 53.2,
+   "afterOffer": 53.2
+  },
+  {
+   "id": "node/4486583995",
+   "km": 3.34,
+   "courier": 33.4,
+   "storeFee": 20,
+   "paidDelivery": 53.4,
+   "afterOffer": 53.4
+  },
+  {
+   "id": "node/4487976268",
+   "km": 3.39,
+   "courier": 33.9,
+   "storeFee": 20,
+   "paidDelivery": 53.9,
+   "afterOffer": 53.9
+  },
+  {
+   "id": "node/4487976271",
+   "km": 3.45,
+   "courier": 34.5,
+   "storeFee": 20,
+   "paidDelivery": 54.5,
+   "afterOffer": 54.5
+  },
+  {
+   "id": "node/4487976269",
+   "km": 3.54,
+   "courier": 35.4,
+   "storeFee": 20,
+   "paidDelivery": 55.4,
+   "afterOffer": 55.4
+  },
+  {
+   "id": "node/290747272",
+   "km": 3.77,
+   "courier": 37.7,
+   "storeFee": 20,
+   "paidDelivery": 57.7,
+   "afterOffer": 57.7
+  },
+  {
+   "id": "node/4489923166",
+   "km": 3.78,
+   "courier": 37.8,
+   "storeFee": 20,
+   "paidDelivery": 57.8,
+   "afterOffer": 57.8
+  },
+  {
+   "id": "node/4487976270",
+   "km": 3.86,
+   "courier": 38.6,
+   "storeFee": 20,
+   "paidDelivery": 58.6,
+   "afterOffer": 58.6
+  },
+  {
+   "id": "node/364873652",
+   "km": 3.87,
+   "courier": 38.7,
+   "storeFee": 20,
+   "paidDelivery": 58.7,
+   "afterOffer": 58.7
+  },
+  {
+   "id": "node/4489923167",
+   "km": 3.95,
+   "courier": 39.5,
+   "storeFee": 20,
+   "paidDelivery": 59.5,
+   "afterOffer": 59.5
+  },
+  {
+   "id": "node/5344512054",
+   "km": 3.96,
+   "courier": 39.6,
+   "storeFee": 20,
+   "paidDelivery": 59.6,
+   "afterOffer": 59.6
+  },
+  {
+   "id": "node/367789091",
+   "km": 4.18,
+   "courier": 41.8,
+   "storeFee": 20,
+   "paidDelivery": 61.8,
+   "afterOffer": 61.8
+  },
+  {
+   "id": "node/389903336",
+   "km": 4.2,
+   "courier": 42,
+   "storeFee": 20,
+   "paidDelivery": 62,
+   "afterOffer": 62
+  },
+  {
+   "id": "node/243327790",
+   "km": 4.31,
+   "courier": 43.1,
+   "storeFee": 20,
+   "paidDelivery": 63.1,
+   "afterOffer": 63.1
+  },
+  {
+   "id": "node/364280369",
+   "km": 4.36,
+   "courier": 43.6,
+   "storeFee": 20,
+   "paidDelivery": 63.6,
+   "afterOffer": 63.6
+  },
+  {
+   "id": "node/389877090",
+   "km": 4.45,
+   "courier": 44.5,
+   "storeFee": 20,
+   "paidDelivery": 64.5,
+   "afterOffer": 64.5
+  },
+  {
+   "id": "node/290741766",
+   "km": 4.47,
+   "courier": 44.7,
+   "storeFee": 20,
+   "paidDelivery": 64.7,
+   "afterOffer": 64.7
+  },
+  {
+   "id": "node/366460967",
+   "km": 4.58,
+   "courier": 45.8,
+   "storeFee": 20,
+   "paidDelivery": 65.8,
+   "afterOffer": 65.8
+  },
+  {
+   "id": "node/364278256",
+   "km": 4.6,
+   "courier": 46,
+   "storeFee": 20,
+   "paidDelivery": 66,
+   "afterOffer": 66
+  },
+  {
+   "id": "node/369149434",
+   "km": 4.63,
+   "courier": 46.3,
+   "storeFee": 20,
+   "paidDelivery": 66.3,
+   "afterOffer": 66.3
+  },
+  {
+   "id": "node/365784585",
+   "km": 4.64,
+   "courier": 46.4,
+   "storeFee": 20,
+   "paidDelivery": 66.4,
+   "afterOffer": 66.4
+  },
+  {
+   "id": "node/4489923165",
+   "km": 4.66,
+   "courier": 46.6,
+   "storeFee": 20,
+   "paidDelivery": 66.6,
+   "afterOffer": 66.6
+  },
+  {
+   "id": "node/389787266",
+   "km": 4.71,
+   "courier": 47.1,
+   "storeFee": 20,
+   "paidDelivery": 67.1,
+   "afterOffer": 67.1
+  },
+  {
+   "id": "node/389903335",
+   "km": 4.81,
+   "courier": 48.1,
+   "storeFee": 20,
+   "paidDelivery": 68.1,
+   "afterOffer": 68.1
+  },
+  {
+   "id": "node/389877088",
+   "km": 4.81,
+   "courier": 48.1,
+   "storeFee": 20,
+   "paidDelivery": 68.1,
+   "afterOffer": 68.1
+  },
+  {
+   "id": "node/14069995115",
+   "km": 4.87,
+   "courier": 48.7,
+   "storeFee": 20,
+   "paidDelivery": 68.7,
+   "afterOffer": 68.7
+  },
+  {
+   "id": "node/369932290",
+   "km": 4.89,
+   "courier": 48.9,
+   "storeFee": 20,
+   "paidDelivery": 68.9,
+   "afterOffer": 68.9
+  },
+  {
+   "id": "node/389903333",
+   "km": 5.05,
+   "courier": 50.5,
+   "storeFee": 20,
+   "paidDelivery": 70.5,
+   "afterOffer": 70.5
+  },
+  {
+   "id": "node/14211387567",
+   "km": 5.22,
+   "courier": 52.2,
+   "storeFee": 20,
+   "paidDelivery": 72.2,
+   "afterOffer": 72.2
+  },
+  {
+   "id": "node/14197390558",
+   "km": 5.27,
+   "courier": 52.7,
+   "storeFee": 20,
+   "paidDelivery": 72.7,
+   "afterOffer": 72.7
+  },
+  {
+   "id": "node/12255709754",
+   "km": 5.28,
+   "courier": 52.8,
+   "storeFee": 20,
+   "paidDelivery": 72.8,
+   "afterOffer": 72.8
+  },
+  {
+   "id": "node/389787310",
+   "km": 5.3,
+   "courier": 53,
+   "storeFee": 20,
+   "paidDelivery": 73,
+   "afterOffer": 73
+  },
+  {
+   "id": "node/290741806",
+   "km": 5.33,
+   "courier": 53.3,
+   "storeFee": 20,
+   "paidDelivery": 73.3,
+   "afterOffer": 73.3
+  },
+  {
+   "id": "way/1410857207",
+   "km": 5.48,
+   "courier": 54.8,
+   "storeFee": 20,
+   "paidDelivery": 74.8,
+   "afterOffer": 74.8
+  },
+  {
+   "id": "node/300218898",
+   "km": 5.6,
+   "courier": 56,
+   "storeFee": 20,
+   "paidDelivery": 76,
+   "afterOffer": 76
+  },
+  {
+   "id": "node/1446805944",
+   "km": 5.68,
+   "courier": 56.8,
+   "storeFee": 20,
+   "paidDelivery": 76.8,
+   "afterOffer": 76.8
+  },
+  {
+   "id": "node/14185672306",
+   "km": 6.02,
+   "courier": 60.2,
+   "storeFee": 20,
+   "paidDelivery": 80.2,
+   "afterOffer": 80.2
+  },
+  {
+   "id": "node/290752888",
+   "km": 6.36,
+   "courier": 63.6,
+   "storeFee": 20,
+   "paidDelivery": 83.6,
+   "afterOffer": 83.6
+  },
+  {
+   "id": "node/14197390559",
+   "km": 6.45,
+   "courier": 64.5,
+   "storeFee": 20,
+   "paidDelivery": 84.5,
+   "afterOffer": 84.5
+  },
+  {
+   "id": "node/301699453",
+   "km": 6.5,
+   "courier": 65,
+   "storeFee": 20,
+   "paidDelivery": 85,
+   "afterOffer": 85
+  },
+  {
+   "id": "node/14185672305",
+   "km": 6.58,
+   "courier": 65.8,
+   "storeFee": 20,
+   "paidDelivery": 85.8,
+   "afterOffer": 85.8
+  },
+  {
+   "id": "node/256031797",
+   "km": 6.59,
+   "courier": 65.9,
+   "storeFee": 20,
+   "paidDelivery": 85.9,
+   "afterOffer": 85.9
+  },
+  {
+   "id": "node/249497723",
+   "km": 6.61,
+   "courier": 66.1,
+   "storeFee": 20,
+   "paidDelivery": 86.1,
+   "afterOffer": 86.1
+  },
+  {
+   "id": "node/389903332",
+   "km": 6.65,
+   "courier": 66.5,
+   "storeFee": 20,
+   "paidDelivery": 86.5,
+   "afterOffer": 86.5
+  },
+  {
+   "id": "node/389948937",
+   "km": 6.66,
+   "courier": 66.6,
+   "storeFee": 20,
+   "paidDelivery": 86.6,
+   "afterOffer": 86.6
+  },
+  {
+   "id": "node/294073619",
+   "km": 6.74,
+   "courier": 67.4,
+   "storeFee": 20,
+   "paidDelivery": 87.4,
+   "afterOffer": 87.4
+  },
+  {
+   "id": "node/361000031",
+   "km": 6.74,
+   "courier": 67.4,
+   "storeFee": 20,
+   "paidDelivery": 87.4,
+   "afterOffer": 87.4
+  },
+  {
+   "id": "node/14197390562",
+   "km": 6.76,
+   "courier": 67.6,
+   "storeFee": 20,
+   "paidDelivery": 87.6,
+   "afterOffer": 87.6
+  },
+  {
+   "id": "node/247689098",
+   "km": 6.81,
+   "courier": 68.1,
+   "storeFee": 20,
+   "paidDelivery": 88.1,
+   "afterOffer": 88.1
+  },
+  {
+   "id": "node/978454693",
+   "km": 6.84,
+   "courier": 68.4,
+   "storeFee": 20,
+   "paidDelivery": 88.4,
+   "afterOffer": 88.4
+  },
+  {
+   "id": "node/389847168",
+   "km": 6.9,
+   "courier": 69,
+   "storeFee": 20,
+   "paidDelivery": 89,
+   "afterOffer": 89
+  },
+  {
+   "id": "node/12899837948",
+   "km": 6.95,
+   "courier": 69.5,
+   "storeFee": 20,
+   "paidDelivery": 89.5,
+   "afterOffer": 89.5
+  },
+  {
+   "id": "node/247689106",
+   "km": 7.02,
+   "courier": 70.2,
+   "storeFee": 20,
+   "paidDelivery": 90.2,
+   "afterOffer": 90.2
+  },
+  {
+   "id": "node/389847165",
+   "km": 7.03,
+   "courier": 70.3,
+   "storeFee": 20,
+   "paidDelivery": 90.3,
+   "afterOffer": 90.3
+  },
+  {
+   "id": "node/1780106324",
+   "km": 7.03,
+   "courier": 70.3,
+   "storeFee": 20,
+   "paidDelivery": 90.3,
+   "afterOffer": 90.3
+  },
+  {
+   "id": "node/294073678",
+   "km": 7.09,
+   "courier": 70.9,
+   "storeFee": 20,
+   "paidDelivery": 90.9,
+   "afterOffer": 90.9
+  },
+  {
+   "id": "node/14206547784",
+   "km": 7.1,
+   "courier": 71,
+   "storeFee": 20,
+   "paidDelivery": 91,
+   "afterOffer": 91
+  },
+  {
+   "id": "node/389877057",
+   "km": 7.12,
+   "courier": 71.2,
+   "storeFee": 20,
+   "paidDelivery": 91.2,
+   "afterOffer": 91.2
+  },
+  {
+   "id": "node/294073565",
+   "km": 7.13,
+   "courier": 71.3,
+   "storeFee": 20,
+   "paidDelivery": 91.3,
+   "afterOffer": 91.3
+  },
+  {
+   "id": "node/304287902",
+   "km": 7.2,
+   "courier": 72,
+   "storeFee": 20,
+   "paidDelivery": 92,
+   "afterOffer": 92
+  },
+  {
+   "id": "node/294073647",
+   "km": 7.21,
+   "courier": 72.1,
+   "storeFee": 20,
+   "paidDelivery": 92.1,
+   "afterOffer": 92.1
+  },
+  {
+   "id": "node/269767377",
+   "km": 7.23,
+   "courier": 72.3,
+   "storeFee": 20,
+   "paidDelivery": 92.3,
+   "afterOffer": 92.3
+  },
+  {
+   "id": "node/401769776",
+   "km": 7.34,
+   "courier": 73.4,
+   "storeFee": 20,
+   "paidDelivery": 93.4,
+   "afterOffer": 93.4
+  },
+  {
+   "id": "node/2241055790",
+   "km": 7.34,
+   "courier": 73.4,
+   "storeFee": 20,
+   "paidDelivery": 93.4,
+   "afterOffer": 93.4
+  },
+  {
+   "id": "node/248420921",
+   "km": 7.36,
+   "courier": 73.6,
+   "storeFee": 20,
+   "paidDelivery": 93.6,
+   "afterOffer": 93.6
+  },
+  {
+   "id": "node/401769766",
+   "km": 7.38,
+   "courier": 73.8,
+   "storeFee": 20,
+   "paidDelivery": 93.8,
+   "afterOffer": 93.8
+  },
+  {
+   "id": "node/310911805",
+   "km": 7.43,
+   "courier": 74.3,
+   "storeFee": 20,
+   "paidDelivery": 94.3,
+   "afterOffer": 94.3
+  },
+  {
+   "id": "node/3187965968",
+   "km": 7.44,
+   "courier": 74.4,
+   "storeFee": 20,
+   "paidDelivery": 94.4,
+   "afterOffer": 94.4
+  },
+  {
+   "id": "node/290728853",
+   "km": 7.53,
+   "courier": 75.3,
+   "storeFee": 20,
+   "paidDelivery": 95.3,
+   "afterOffer": 95.3
+  },
+  {
+   "id": "node/249497729",
+   "km": 7.55,
+   "courier": 75.5,
+   "storeFee": 20,
+   "paidDelivery": 95.5,
+   "afterOffer": 95.5
+  },
+  {
+   "id": "node/256035567",
+   "km": 7.61,
+   "courier": 76.1,
+   "storeFee": 20,
+   "paidDelivery": 96.1,
+   "afterOffer": 96.1
+  },
+  {
+   "id": "node/14252002009",
+   "km": 7.64,
+   "courier": 76.4,
+   "storeFee": 20,
+   "paidDelivery": 96.4,
+   "afterOffer": 96.4
+  },
+  {
+   "id": "node/12557371740",
+   "km": 7.8,
+   "courier": 78,
+   "storeFee": 20,
+   "paidDelivery": 98,
+   "afterOffer": 98
+  },
+  {
+   "id": "node/14185672304",
+   "km": 7.86,
+   "courier": 78.6,
+   "storeFee": 20,
+   "paidDelivery": 98.6,
+   "afterOffer": 98.6
+  },
+  {
+   "id": "node/256035579",
+   "km": 7.96,
+   "courier": 79.6,
+   "storeFee": 20,
+   "paidDelivery": 99.6,
+   "afterOffer": 99.6
+  },
+  {
+   "id": "node/14074374538",
+   "km": 7.98,
+   "courier": 79.8,
+   "storeFee": 20,
+   "paidDelivery": 99.8,
+   "afterOffer": 99.8
+  },
+  {
+   "id": "node/250319617",
+   "km": 8.03,
+   "courier": 80.3,
+   "storeFee": 20,
+   "paidDelivery": 100.3,
+   "afterOffer": 100.3
+  },
+  {
+   "id": "node/300469486",
+   "km": 8.1,
+   "courier": 81,
+   "storeFee": 20,
+   "paidDelivery": 101,
+   "afterOffer": 101
+  },
+  {
+   "id": "node/294073623",
+   "km": 8.11,
+   "courier": 81.1,
+   "storeFee": 20,
+   "paidDelivery": 101.1,
+   "afterOffer": 101.1
+  },
+  {
+   "id": "node/294073683",
+   "km": 8.12,
+   "courier": 81.2,
+   "storeFee": 20,
+   "paidDelivery": 101.2,
+   "afterOffer": 101.2
+  },
+  {
+   "id": "node/8688165341",
+   "km": 8.13,
+   "courier": 81.3,
+   "storeFee": 20,
+   "paidDelivery": 101.3,
+   "afterOffer": 101.3
+  },
+  {
+   "id": "node/256202991",
+   "km": 8.15,
+   "courier": 81.5,
+   "storeFee": 20,
+   "paidDelivery": 101.5,
+   "afterOffer": 101.5
+  },
+  {
+   "id": "node/3187965967",
+   "km": 8.19,
+   "courier": 81.9,
+   "storeFee": 20,
+   "paidDelivery": 101.9,
+   "afterOffer": 101.9
+  },
+  {
+   "id": "node/294073645",
+   "km": 8.3,
+   "courier": 83,
+   "storeFee": 20,
+   "paidDelivery": 103,
+   "afterOffer": 103
+  },
+  {
+   "id": "node/250319611",
+   "km": 8.35,
+   "courier": 83.5,
+   "storeFee": 20,
+   "paidDelivery": 103.5,
+   "afterOffer": 103.5
+  },
+  {
+   "id": "node/310910972",
+   "km": 8.4,
+   "courier": 84,
+   "storeFee": 20,
+   "paidDelivery": 104,
+   "afterOffer": 104
+  },
+  {
+   "id": "node/14052117841",
+   "km": 8.52,
+   "courier": 85.2,
+   "storeFee": 20,
+   "paidDelivery": 105.2,
+   "afterOffer": 105.2
+  },
+  {
+   "id": "node/3187965965",
+   "km": 8.57,
+   "courier": 85.7,
+   "storeFee": 20,
+   "paidDelivery": 105.7,
+   "afterOffer": 105.7
+  },
+  {
+   "id": "node/247689032",
+   "km": 8.63,
+   "courier": 86.3,
+   "storeFee": 20,
+   "paidDelivery": 106.3,
+   "afterOffer": 106.3
+  },
+  {
+   "id": "node/338406849",
+   "km": 8.66,
+   "courier": 86.6,
+   "storeFee": 20,
+   "paidDelivery": 106.6,
+   "afterOffer": 106.6
+  },
+  {
+   "id": "node/401786624",
+   "km": 8.66,
+   "courier": 86.6,
+   "storeFee": 20,
+   "paidDelivery": 106.6,
+   "afterOffer": 106.6
+  },
+  {
+   "id": "node/14197390560",
+   "km": 8.68,
+   "courier": 86.8,
+   "storeFee": 20,
+   "paidDelivery": 106.8,
+   "afterOffer": 106.8
+  },
+  {
+   "id": "node/298471030",
+   "km": 8.71,
+   "courier": 87.1,
+   "storeFee": 20,
+   "paidDelivery": 107.1,
+   "afterOffer": 107.1
+  },
+  {
+   "id": "node/4304426158",
+   "km": 8.75,
+   "courier": 87.5,
+   "storeFee": 20,
+   "paidDelivery": 107.5,
+   "afterOffer": 107.5
+  },
+  {
+   "id": "node/332089675",
+   "km": 9,
+   "courier": 90,
+   "storeFee": 20,
+   "paidDelivery": 110,
+   "afterOffer": 110
+  },
+  {
+   "id": "node/256202986",
+   "km": 9.03,
+   "courier": 90.3,
+   "storeFee": 20,
+   "paidDelivery": 110.3,
+   "afterOffer": 110.3
+  },
+  {
+   "id": "node/314913063",
+   "km": 9.12,
+   "courier": 91.2,
+   "storeFee": 20,
+   "paidDelivery": 111.2,
+   "afterOffer": 111.2
+  },
+  {
+   "id": "node/12255801857",
+   "km": 9.18,
+   "courier": 91.8,
+   "storeFee": 20,
+   "paidDelivery": 111.8,
+   "afterOffer": 111.8
+  },
+  {
+   "id": "node/301138039",
+   "km": 9.26,
+   "courier": 92.6,
+   "storeFee": 20,
+   "paidDelivery": 112.6,
+   "afterOffer": 112.6
+  },
+  {
+   "id": "node/301731218",
+   "km": 9.28,
+   "courier": 92.8,
+   "storeFee": 20,
+   "paidDelivery": 112.8,
+   "afterOffer": 112.8
+  },
+  {
+   "id": "node/290734575",
+   "km": 9.29,
+   "courier": 92.9,
+   "storeFee": 20,
+   "paidDelivery": 112.9,
+   "afterOffer": 112.9
+  },
+  {
+   "id": "node/278512528",
+   "km": 9.4,
+   "courier": 94,
+   "storeFee": 20,
+   "paidDelivery": 114,
+   "afterOffer": 114
+  },
+  {
+   "id": "node/978454542",
+   "km": 9.42,
+   "courier": 94.2,
+   "storeFee": 20,
+   "paidDelivery": 114.2,
+   "afterOffer": 114.2
+  },
+  {
+   "id": "node/389518725",
+   "km": 9.43,
+   "courier": 94.3,
+   "storeFee": 20,
+   "paidDelivery": 114.3,
+   "afterOffer": 114.3
+  },
+  {
+   "id": "node/301136096",
+   "km": 9.6,
+   "courier": 96,
+   "storeFee": 20,
+   "paidDelivery": 116,
+   "afterOffer": 116
+  },
+  {
+   "id": "node/247975147",
+   "km": 9.74,
+   "courier": 97.4,
+   "storeFee": 20,
+   "paidDelivery": 117.4,
+   "afterOffer": 117.4
+  },
+  {
+   "id": "node/14399916971",
+   "km": 9.81,
+   "courier": 98.1,
+   "storeFee": 20,
+   "paidDelivery": 118.1,
+   "afterOffer": 118.1
+  },
+  {
+   "id": "node/308915449",
+   "km": 9.84,
+   "courier": 98.4,
+   "storeFee": 20,
+   "paidDelivery": 118.4,
+   "afterOffer": 118.4
+  },
+  {
+   "id": "node/294073566",
+   "km": 9.9,
+   "courier": 99,
+   "storeFee": 20,
+   "paidDelivery": 119,
+   "afterOffer": 119
+  },
+  {
+   "id": "node/257899025",
+   "km": 9.93,
+   "courier": 99.3,
+   "storeFee": 20,
+   "paidDelivery": 119.3,
+   "afterOffer": 119.3
+  },
+  {
+   "id": "node/355515108",
+   "km": 9.95,
+   "courier": 99.5,
+   "storeFee": 20,
+   "paidDelivery": 119.5,
+   "afterOffer": 119.5
+  },
+  {
+   "id": "way/361229227",
+   "km": 9.95,
+   "courier": 99.5,
+   "storeFee": 20,
+   "paidDelivery": 119.5,
+   "afterOffer": 119.5
+  },
+  {
+   "id": "node/14399916972",
+   "km": 9.98,
+   "courier": 99.8,
+   "storeFee": 20,
+   "paidDelivery": 119.8,
+   "afterOffer": 119.8
+  },
+  {
+   "id": "node/298389659",
+   "km": 9.99,
+   "courier": 99.9,
+   "storeFee": 20,
+   "paidDelivery": 119.9,
+   "afterOffer": 119.9
+  },
+  {
+   "id": "node/14356320038",
+   "km": 10.04,
+   "courier": 100.4,
+   "storeFee": 20,
+   "paidDelivery": 120.4,
+   "afterOffer": 120.4
+  },
+  {
+   "id": "node/280518793",
+   "km": 10.05,
+   "courier": 100.5,
+   "storeFee": 20,
+   "paidDelivery": 120.5,
+   "afterOffer": 120.5
+  },
+  {
+   "id": "node/312024616",
+   "km": 10.06,
+   "courier": 100.6,
+   "storeFee": 20,
+   "paidDelivery": 120.6,
+   "afterOffer": 120.6
+  },
+  {
+   "id": "node/280521191",
+   "km": 10.09,
+   "courier": 100.9,
+   "storeFee": 20,
+   "paidDelivery": 120.9,
+   "afterOffer": 120.9
+  },
+  {
+   "id": "node/257431352",
+   "km": 10.1,
+   "courier": 101,
+   "storeFee": 20,
+   "paidDelivery": 121,
+   "afterOffer": 121
+  },
+  {
+   "id": "node/4304426157",
+   "km": 10.16,
+   "courier": 101.6,
+   "storeFee": 20,
+   "paidDelivery": 121.6,
+   "afterOffer": 121.6
+  },
+  {
+   "id": "node/280510797",
+   "km": 10.18,
+   "courier": 101.8,
+   "storeFee": 20,
+   "paidDelivery": 121.8,
+   "afterOffer": 121.8
+  },
+  {
+   "id": "node/335480495",
+   "km": 10.23,
+   "courier": 102.3,
+   "storeFee": 20,
+   "paidDelivery": 122.3,
+   "afterOffer": 122.3
+  },
+  {
+   "id": "node/14267556126",
+   "km": 10.23,
+   "courier": 102.3,
+   "storeFee": 20,
+   "paidDelivery": 122.3,
+   "afterOffer": 122.3
+  },
+  {
+   "id": "node/4294644654",
+   "km": 10.24,
+   "courier": 102.4,
+   "storeFee": 20,
+   "paidDelivery": 122.4,
+   "afterOffer": 122.4
+  },
+  {
+   "id": "node/14058440404",
+   "km": 10.26,
+   "courier": 102.6,
+   "storeFee": 20,
+   "paidDelivery": 122.6,
+   "afterOffer": 122.6
+  },
+  {
+   "id": "node/410699145",
+   "km": 10.31,
+   "courier": 103.1,
+   "storeFee": 20,
+   "paidDelivery": 123.1,
+   "afterOffer": 123.1
+  },
+  {
+   "id": "node/249497870",
+   "km": 10.32,
+   "courier": 103.2,
+   "storeFee": 20,
+   "paidDelivery": 123.2,
+   "afterOffer": 123.2
+  },
+  {
+   "id": "node/410703669",
+   "km": 10.33,
+   "courier": 103.3,
+   "storeFee": 20,
+   "paidDelivery": 123.3,
+   "afterOffer": 123.3
+  },
+  {
+   "id": "node/1317143256",
+   "km": 10.33,
+   "courier": 103.3,
+   "storeFee": 20,
+   "paidDelivery": 123.3,
+   "afterOffer": 123.3
+  },
+  {
+   "id": "node/249497704",
+   "km": 10.33,
+   "courier": 103.3,
+   "storeFee": 20,
+   "paidDelivery": 123.3,
+   "afterOffer": 123.3
+  },
+  {
+   "id": "node/410703648",
+   "km": 10.45,
+   "courier": 104.5,
+   "storeFee": 20,
+   "paidDelivery": 124.5,
+   "afterOffer": 124.5
+  },
+  {
+   "id": "node/293397048",
+   "km": 10.45,
+   "courier": 104.5,
+   "storeFee": 20,
+   "paidDelivery": 124.5,
+   "afterOffer": 124.5
+  },
+  {
+   "id": "node/4294644649",
+   "km": 10.46,
+   "courier": 104.6,
+   "storeFee": 20,
+   "paidDelivery": 124.6,
+   "afterOffer": 124.6
+  },
+  {
+   "id": "node/294073700",
+   "km": 10.47,
+   "courier": 104.7,
+   "storeFee": 20,
+   "paidDelivery": 124.7,
+   "afterOffer": 124.7
+  },
+  {
+   "id": "node/4294647427",
+   "km": 10.48,
+   "courier": 104.8,
+   "storeFee": 20,
+   "paidDelivery": 124.8,
+   "afterOffer": 124.8
+  },
+  {
+   "id": "node/249497711",
+   "km": 10.5,
+   "courier": 105,
+   "storeFee": 20,
+   "paidDelivery": 125,
+   "afterOffer": 125
+  },
+  {
+   "id": "node/4294644653",
+   "km": 10.52,
+   "courier": 105.2,
+   "storeFee": 20,
+   "paidDelivery": 125.2,
+   "afterOffer": 125.2
+  },
+  {
+   "id": "node/14356320039",
+   "km": 10.57,
+   "courier": 105.7,
+   "storeFee": 20,
+   "paidDelivery": 125.7,
+   "afterOffer": 125.7
+  },
+  {
+   "id": "node/4294647426",
+   "km": 10.65,
+   "courier": 106.5,
+   "storeFee": 20,
+   "paidDelivery": 126.5,
+   "afterOffer": 126.5
+  },
+  {
+   "id": "node/308914614",
+   "km": 10.66,
+   "courier": 106.6,
+   "storeFee": 20,
+   "paidDelivery": 126.6,
+   "afterOffer": 126.6
+  },
+  {
+   "id": "node/301734430",
+   "km": 10.66,
+   "courier": 106.6,
+   "storeFee": 20,
+   "paidDelivery": 126.6,
+   "afterOffer": 126.6
+  },
+  {
+   "id": "node/4294644651",
+   "km": 10.67,
+   "courier": 106.7,
+   "storeFee": 20,
+   "paidDelivery": 126.7,
+   "afterOffer": 126.7
+  },
+  {
+   "id": "node/1702257060",
+   "km": 10.7,
+   "courier": 107,
+   "storeFee": 20,
+   "paidDelivery": 127,
+   "afterOffer": 127
+  },
+  {
+   "id": "node/247688953",
+   "km": 10.76,
+   "courier": 107.6,
+   "storeFee": 20,
+   "paidDelivery": 127.6,
+   "afterOffer": 127.6
+  },
+  {
+   "id": "node/313775083",
+   "km": 10.79,
+   "courier": 107.9,
+   "storeFee": 20,
+   "paidDelivery": 127.9,
+   "afterOffer": 127.9
+  },
+  {
+   "id": "node/293396984",
+   "km": 10.82,
+   "courier": 108.2,
+   "storeFee": 20,
+   "paidDelivery": 128.2,
+   "afterOffer": 128.2
+  },
+  {
+   "id": "node/14306417136",
+   "km": 10.82,
+   "courier": 108.2,
+   "storeFee": 20,
+   "paidDelivery": 128.2,
+   "afterOffer": 128.2
+  },
+  {
+   "id": "node/777883462",
+   "km": 10.86,
+   "courier": 108.6,
+   "storeFee": 20,
+   "paidDelivery": 128.6,
+   "afterOffer": 128.6
+  },
+  {
+   "id": "node/280521508",
+   "km": 10.87,
+   "courier": 108.7,
+   "storeFee": 20,
+   "paidDelivery": 128.7,
+   "afterOffer": 128.7
+  },
+  {
+   "id": "node/1317142941",
+   "km": 10.88,
+   "courier": 108.8,
+   "storeFee": 20,
+   "paidDelivery": 128.8,
+   "afterOffer": 128.8
+  },
+  {
+   "id": "node/248559495",
+   "km": 10.88,
+   "courier": 108.8,
+   "storeFee": 20,
+   "paidDelivery": 128.8,
+   "afterOffer": 128.8
+  },
+  {
+   "id": "node/4294644655",
+   "km": 10.88,
+   "courier": 108.8,
+   "storeFee": 20,
+   "paidDelivery": 128.8,
+   "afterOffer": 128.8
+  },
+  {
+   "id": "node/14074374537",
+   "km": 10.9,
+   "courier": 109,
+   "storeFee": 20,
+   "paidDelivery": 129,
+   "afterOffer": 129
+  },
+  {
+   "id": "node/4304450062",
+   "km": 10.99,
+   "courier": 109.9,
+   "storeFee": 20,
+   "paidDelivery": 129.9,
+   "afterOffer": 129.9
+  },
+  {
+   "id": "node/313775329",
+   "km": 11,
+   "courier": 110,
+   "storeFee": 20,
+   "paidDelivery": 130,
+   "afterOffer": 130
+  },
+  {
+   "id": "node/1760699733",
+   "km": 11,
+   "courier": 110,
+   "storeFee": 20,
+   "paidDelivery": 130,
+   "afterOffer": 130
+  },
+  {
+   "id": "node/256197928",
+   "km": 11.03,
+   "courier": 110.3,
+   "storeFee": 20,
+   "paidDelivery": 130.3,
+   "afterOffer": 130.3
+  },
+  {
+   "id": "node/313443780",
+   "km": 11.03,
+   "courier": 110.3,
+   "storeFee": 20,
+   "paidDelivery": 130.3,
+   "afterOffer": 130.3
+  },
+  {
+   "id": "node/14356320045",
+   "km": 11.05,
+   "courier": 110.5,
+   "storeFee": 20,
+   "paidDelivery": 130.5,
+   "afterOffer": 130.5
+  },
+  {
+   "id": "node/14031534001",
+   "km": 11.09,
+   "courier": 110.9,
+   "storeFee": 20,
+   "paidDelivery": 130.9,
+   "afterOffer": 130.9
+  },
+  {
+   "id": "node/294073627",
+   "km": 11.1,
+   "courier": 111,
+   "storeFee": 20,
+   "paidDelivery": 131,
+   "afterOffer": 131
+  },
+  {
+   "id": "node/14052117840",
+   "km": 11.12,
+   "courier": 111.2,
+   "storeFee": 20,
+   "paidDelivery": 131.2,
+   "afterOffer": 131.2
+  },
+  {
+   "id": "node/294073692",
+   "km": 11.19,
+   "courier": 111.9,
+   "storeFee": 20,
+   "paidDelivery": 131.9,
+   "afterOffer": 131.9
+  },
+  {
+   "id": "node/4294644648",
+   "km": 11.2,
+   "courier": 112,
+   "storeFee": 20,
+   "paidDelivery": 132,
+   "afterOffer": 132
+  },
+  {
+   "id": "way/1410855659",
+   "km": 11.28,
+   "courier": 112.8,
+   "storeFee": 20,
+   "paidDelivery": 132.8,
+   "afterOffer": 132.8
+  },
+  {
+   "id": "node/280510383",
+   "km": 11.31,
+   "courier": 113.1,
+   "storeFee": 20,
+   "paidDelivery": 133.1,
+   "afterOffer": 133.1
+  },
+  {
+   "id": "node/301135484",
+   "km": 11.32,
+   "courier": 113.2,
+   "storeFee": 20,
+   "paidDelivery": 133.2,
+   "afterOffer": 133.2
+  },
+  {
+   "id": "node/248559479",
+   "km": 11.35,
+   "courier": 113.5,
+   "storeFee": 20,
+   "paidDelivery": 133.5,
+   "afterOffer": 133.5
+  },
+  {
+   "id": "node/243327788",
+   "km": 11.36,
+   "courier": 113.6,
+   "storeFee": 20,
+   "paidDelivery": 133.6,
+   "afterOffer": 133.6
+  },
+  {
+   "id": "node/313775085",
+   "km": 11.41,
+   "courier": 114.1,
+   "storeFee": 20,
+   "paidDelivery": 134.1,
+   "afterOffer": 134.1
+  },
+  {
+   "id": "node/4294644652",
+   "km": 11.43,
+   "courier": 114.3,
+   "storeFee": 20,
+   "paidDelivery": 134.3,
+   "afterOffer": 134.3
+  },
+  {
+   "id": "node/1446805946",
+   "km": 11.44,
+   "courier": 114.4,
+   "storeFee": 20,
+   "paidDelivery": 134.4,
+   "afterOffer": 134.4
+  },
+  {
+   "id": "node/243060007",
+   "km": 11.46,
+   "courier": 114.6,
+   "storeFee": 20,
+   "paidDelivery": 134.6,
+   "afterOffer": 134.6
+  },
+  {
+   "id": "node/313775328",
+   "km": 11.52,
+   "courier": 115.2,
+   "storeFee": 20,
+   "paidDelivery": 135.2,
+   "afterOffer": 135.2
+  },
+  {
+   "id": "node/14356320046",
+   "km": 11.53,
+   "courier": 115.3,
+   "storeFee": 20,
+   "paidDelivery": 135.3,
+   "afterOffer": 135.3
+  },
+  {
+   "id": "node/252299742",
+   "km": 11.56,
+   "courier": 115.6,
+   "storeFee": 20,
+   "paidDelivery": 135.6,
+   "afterOffer": 135.6
+  },
+  {
+   "id": "node/294073698",
+   "km": 11.59,
+   "courier": 115.9,
+   "storeFee": 20,
+   "paidDelivery": 135.9,
+   "afterOffer": 135.9
+  },
+  {
+   "id": "node/335535144",
+   "km": 11.63,
+   "courier": 116.3,
+   "storeFee": 20,
+   "paidDelivery": 136.3,
+   "afterOffer": 136.3
+  },
+  {
+   "id": "node/1760697495",
+   "km": 11.68,
+   "courier": 116.8,
+   "storeFee": 20,
+   "paidDelivery": 136.8,
+   "afterOffer": 136.8
+  },
+  {
+   "id": "node/243059228",
+   "km": 11.72,
+   "courier": 117.2,
+   "storeFee": 20,
+   "paidDelivery": 137.2,
+   "afterOffer": 137.2
+  },
+  {
+   "id": "node/4294644656",
+   "km": 11.75,
+   "courier": 117.5,
+   "storeFee": 20,
+   "paidDelivery": 137.5,
+   "afterOffer": 137.5
+  },
+  {
+   "id": "node/335535157",
+   "km": 11.81,
+   "courier": 118.1,
+   "storeFee": 20,
+   "paidDelivery": 138.1,
+   "afterOffer": 138.1
+  },
+  {
+   "id": "node/247688962",
+   "km": 11.82,
+   "courier": 118.2,
+   "storeFee": 20,
+   "paidDelivery": 138.2,
+   "afterOffer": 138.2
+  },
+  {
+   "id": "node/386002557",
+   "km": 11.82,
+   "courier": 118.2,
+   "storeFee": 20,
+   "paidDelivery": 138.2,
+   "afterOffer": 138.2
+  },
+  {
+   "id": "node/978454328",
+   "km": 11.85,
+   "courier": 118.5,
+   "storeFee": 20,
+   "paidDelivery": 138.5,
+   "afterOffer": 138.5
+  },
+  {
+   "id": "node/257431354",
+   "km": 11.88,
+   "courier": 118.8,
+   "storeFee": 20,
+   "paidDelivery": 138.8,
+   "afterOffer": 138.8
+  },
+  {
+   "id": "node/313774973",
+   "km": 11.89,
+   "courier": 118.9,
+   "storeFee": 20,
+   "paidDelivery": 138.9,
+   "afterOffer": 138.9
+  },
+  {
+   "id": "node/325198962",
+   "km": 11.91,
+   "courier": 119.1,
+   "storeFee": 20,
+   "paidDelivery": 139.1,
+   "afterOffer": 139.1
+  },
+  {
+   "id": "node/402302531",
+   "km": 11.92,
+   "courier": 119.2,
+   "storeFee": 20,
+   "paidDelivery": 139.2,
+   "afterOffer": 139.2
+  },
+  {
+   "id": "node/306114498",
+   "km": 12.01,
+   "courier": 120.1,
+   "storeFee": 20,
+   "paidDelivery": 140.1,
+   "afterOffer": 140.1
+  },
+  {
+   "id": "node/310360632",
+   "km": 12.05,
+   "courier": 120.5,
+   "storeFee": 20,
+   "paidDelivery": 140.5,
+   "afterOffer": 140.5
+  },
+  {
+   "id": "node/294073574",
+   "km": 12.08,
+   "courier": 120.8,
+   "storeFee": 20,
+   "paidDelivery": 140.8,
+   "afterOffer": 140.8
+  },
+  {
+   "id": "node/14211387236",
+   "km": 12.09,
+   "courier": 120.9,
+   "storeFee": 20,
+   "paidDelivery": 140.9,
+   "afterOffer": 140.9
+  },
+  {
+   "id": "node/1730498127",
+   "km": 12.18,
+   "courier": 121.8,
+   "storeFee": 20,
+   "paidDelivery": 141.8,
+   "afterOffer": 141.8
+  },
+  {
+   "id": "node/9902413099",
+   "km": 12.2,
+   "courier": 122,
+   "storeFee": 20,
+   "paidDelivery": 142,
+   "afterOffer": 142
+  },
+  {
+   "id": "node/301947537",
+   "km": 12.2,
+   "courier": 122,
+   "storeFee": 20,
+   "paidDelivery": 142,
+   "afterOffer": 142
+  },
+  {
+   "id": "node/4294647428",
+   "km": 12.21,
+   "courier": 122.1,
+   "storeFee": 20,
+   "paidDelivery": 142.1,
+   "afterOffer": 142.1
+  },
+  {
+   "id": "node/338719887",
+   "km": 12.23,
+   "courier": 122.3,
+   "storeFee": 20,
+   "paidDelivery": 142.3,
+   "afterOffer": 142.3
+  },
+  {
+   "id": "node/278544356",
+   "km": 12.29,
+   "courier": 122.9,
+   "storeFee": 20,
+   "paidDelivery": 142.9,
+   "afterOffer": 142.9
+  },
+  {
+   "id": "node/256202982",
+   "km": 12.3,
+   "courier": 123,
+   "storeFee": 20,
+   "paidDelivery": 143,
+   "afterOffer": 143
+  },
+  {
+   "id": "node/340005582",
+   "km": 12.32,
+   "courier": 123.2,
+   "storeFee": 20,
+   "paidDelivery": 143.2,
+   "afterOffer": 143.2
+  },
+  {
+   "id": "node/1636177745",
+   "km": 12.32,
+   "courier": 123.2,
+   "storeFee": 20,
+   "paidDelivery": 143.2,
+   "afterOffer": 143.2
+  },
+  {
+   "id": "node/247689799",
+   "km": 12.42,
+   "courier": 124.2,
+   "storeFee": 20,
+   "paidDelivery": 144.2,
+   "afterOffer": 144.2
+  },
+  {
+   "id": "node/243053506",
+   "km": 12.47,
+   "courier": 124.7,
+   "storeFee": 20,
+   "paidDelivery": 144.7,
+   "afterOffer": 144.7
+  },
+  {
+   "id": "node/13743101395",
+   "km": 12.48,
+   "courier": 124.8,
+   "storeFee": 20,
+   "paidDelivery": 144.8,
+   "afterOffer": 144.8
+  },
+  {
+   "id": "node/257899442",
+   "km": 12.54,
+   "courier": 125.4,
+   "storeFee": 20,
+   "paidDelivery": 145.4,
+   "afterOffer": 145.4
+  },
+  {
+   "id": "node/401847717",
+   "km": 12.66,
+   "courier": 126.6,
+   "storeFee": 20,
+   "paidDelivery": 146.6,
+   "afterOffer": 146.6
+  },
+  {
+   "id": "node/256197927",
+   "km": 12.71,
+   "courier": 127.1,
+   "storeFee": 20,
+   "paidDelivery": 147.1,
+   "afterOffer": 147.1
+  },
+  {
+   "id": "node/410691069",
+   "km": 12.71,
+   "courier": 127.1,
+   "storeFee": 20,
+   "paidDelivery": 147.1,
+   "afterOffer": 147.1
+  },
+  {
+   "id": "node/243059957",
+   "km": 12.77,
+   "courier": 127.7,
+   "storeFee": 20,
+   "paidDelivery": 147.7,
+   "afterOffer": 147.7
+  },
+  {
+   "id": "node/14041638036",
+   "km": 12.78,
+   "courier": 127.8,
+   "storeFee": 20,
+   "paidDelivery": 147.8,
+   "afterOffer": 147.8
+  },
+  {
+   "id": "node/243060101",
+   "km": 12.8,
+   "courier": 128,
+   "storeFee": 20,
+   "paidDelivery": 148,
+   "afterOffer": 148
+  },
+  {
+   "id": "node/1453588716",
+   "km": 12.81,
+   "courier": 128.1,
+   "storeFee": 20,
+   "paidDelivery": 148.1,
+   "afterOffer": 148.1
+  },
+  {
+   "id": "node/1446415364",
+   "km": 12.84,
+   "courier": 128.4,
+   "storeFee": 20,
+   "paidDelivery": 148.4,
+   "afterOffer": 148.4
+  },
+  {
+   "id": "node/12167706530",
+   "km": 12.85,
+   "courier": 128.5,
+   "storeFee": 20,
+   "paidDelivery": 148.5,
+   "afterOffer": 148.5
+  },
+  {
+   "id": "node/243060039",
+   "km": 12.86,
+   "courier": 128.6,
+   "storeFee": 20,
+   "paidDelivery": 148.6,
+   "afterOffer": 148.6
+  },
+  {
+   "id": "node/2587530813",
+   "km": 12.86,
+   "courier": 128.6,
+   "storeFee": 20,
+   "paidDelivery": 148.6,
+   "afterOffer": 148.6
+  },
+  {
+   "id": "node/7261159987",
+   "km": 12.86,
+   "courier": 128.6,
+   "storeFee": 20,
+   "paidDelivery": 148.6,
+   "afterOffer": 148.6
+  },
+  {
+   "id": "node/247677647",
+   "km": 12.88,
+   "courier": 128.8,
+   "storeFee": 20,
+   "paidDelivery": 148.8,
+   "afterOffer": 148.8
+  },
+  {
+   "id": "node/14296511722",
+   "km": 12.89,
+   "courier": 128.9,
+   "storeFee": 20,
+   "paidDelivery": 148.9,
+   "afterOffer": 148.9
+  },
+  {
+   "id": "node/252299890",
+   "km": 12.9,
+   "courier": 129,
+   "storeFee": 20,
+   "paidDelivery": 149,
+   "afterOffer": 149
+  },
+  {
+   "id": "node/334201335",
+   "km": 12.94,
+   "courier": 129.4,
+   "storeFee": 20,
+   "paidDelivery": 149.4,
+   "afterOffer": 149.4
+  },
+  {
+   "id": "node/360894240",
+   "km": 12.94,
+   "courier": 129.4,
+   "storeFee": 20,
+   "paidDelivery": 149.4,
+   "afterOffer": 149.4
+  },
+  {
+   "id": "node/14297294865",
+   "km": 12.95,
+   "courier": 129.5,
+   "storeFee": 20,
+   "paidDelivery": 149.5,
+   "afterOffer": 149.5
+  },
+  {
+   "id": "node/1457526998",
+   "km": 13.01,
+   "courier": 130.1,
+   "storeFee": 20,
+   "paidDelivery": 150.1,
+   "afterOffer": 150.1
+  },
+  {
+   "id": "node/249497705",
+   "km": 13.03,
+   "courier": 130.3,
+   "storeFee": 20,
+   "paidDelivery": 150.3,
+   "afterOffer": 150.3
+  },
+  {
+   "id": "node/402302817",
+   "km": 13.03,
+   "courier": 130.3,
+   "storeFee": 20,
+   "paidDelivery": 150.3,
+   "afterOffer": 150.3
+  },
+  {
+   "id": "node/14296511720",
+   "km": 13.09,
+   "courier": 130.9,
+   "storeFee": 20,
+   "paidDelivery": 150.9,
+   "afterOffer": 150.9
+  },
+  {
+   "id": "node/257898994",
+   "km": 13.1,
+   "courier": 131,
+   "storeFee": 20,
+   "paidDelivery": 151,
+   "afterOffer": 151
+  },
+  {
+   "id": "node/14296511719",
+   "km": 13.11,
+   "courier": 131.1,
+   "storeFee": 20,
+   "paidDelivery": 151.1,
+   "afterOffer": 151.1
+  },
+  {
+   "id": "node/257439179",
+   "km": 13.12,
+   "courier": 131.2,
+   "storeFee": 20,
+   "paidDelivery": 151.2,
+   "afterOffer": 151.2
+  },
+  {
+   "id": "node/249497808",
+   "km": 13.14,
+   "courier": 131.4,
+   "storeFee": 20,
+   "paidDelivery": 151.4,
+   "afterOffer": 151.4
+  },
+  {
+   "id": "node/14296511713",
+   "km": 13.15,
+   "courier": 131.5,
+   "storeFee": 20,
+   "paidDelivery": 151.5,
+   "afterOffer": 151.5
+  },
+  {
+   "id": "node/14296511721",
+   "km": 13.15,
+   "courier": 131.5,
+   "storeFee": 20,
+   "paidDelivery": 151.5,
+   "afterOffer": 151.5
+  },
+  {
+   "id": "node/334201359",
+   "km": 13.19,
+   "courier": 131.9,
+   "storeFee": 20,
+   "paidDelivery": 151.9,
+   "afterOffer": 151.9
+  },
+  {
+   "id": "node/294073708",
+   "km": 13.23,
+   "courier": 132.3,
+   "storeFee": 20,
+   "paidDelivery": 152.3,
+   "afterOffer": 152.3
+  },
+  {
+   "id": "node/306115288",
+   "km": 13.24,
+   "courier": 132.4,
+   "storeFee": 20,
+   "paidDelivery": 152.4,
+   "afterOffer": 152.4
+  },
+  {
+   "id": "node/10559615705",
+   "km": 13.25,
+   "courier": 132.5,
+   "storeFee": 20,
+   "paidDelivery": 152.5,
+   "afterOffer": 152.5
+  },
+  {
+   "id": "node/257439186",
+   "km": 13.29,
+   "courier": 132.9,
+   "storeFee": 20,
+   "paidDelivery": 152.9,
+   "afterOffer": 152.9
+  },
+  {
+   "id": "node/248196797",
+   "km": 13.3,
+   "courier": 133,
+   "storeFee": 20,
+   "paidDelivery": 153,
+   "afterOffer": 153
+  },
+  {
+   "id": "node/14296511716",
+   "km": 13.31,
+   "courier": 133.1,
+   "storeFee": 20,
+   "paidDelivery": 153.1,
+   "afterOffer": 153.1
+  },
+  {
+   "id": "node/1453679151",
+   "km": 13.32,
+   "courier": 133.2,
+   "storeFee": 20,
+   "paidDelivery": 153.2,
+   "afterOffer": 153.2
+  },
+  {
+   "id": "node/2218345692",
+   "km": 13.32,
+   "courier": 133.2,
+   "storeFee": 20,
+   "paidDelivery": 153.2,
+   "afterOffer": 153.2
+  },
+  {
+   "id": "node/243060531",
+   "km": 13.34,
+   "courier": 133.4,
+   "storeFee": 20,
+   "paidDelivery": 153.4,
+   "afterOffer": 153.4
+  },
+  {
+   "id": "node/14296511715",
+   "km": 13.35,
+   "courier": 133.5,
+   "storeFee": 20,
+   "paidDelivery": 153.5,
+   "afterOffer": 153.5
+  },
+  {
+   "id": "node/410616097",
+   "km": 13.39,
+   "courier": 133.9,
+   "storeFee": 20,
+   "paidDelivery": 153.9,
+   "afterOffer": 153.9
+  },
+  {
+   "id": "node/252300596",
+   "km": 13.41,
+   "courier": 134.1,
+   "storeFee": 20,
+   "paidDelivery": 154.1,
+   "afterOffer": 154.1
+  },
+  {
+   "id": "node/14074418406",
+   "km": 13.43,
+   "courier": 134.3,
+   "storeFee": 20,
+   "paidDelivery": 154.3,
+   "afterOffer": 154.3
+  },
+  {
+   "id": "node/259686670",
+   "km": 13.45,
+   "courier": 134.5,
+   "storeFee": 20,
+   "paidDelivery": 154.5,
+   "afterOffer": 154.5
+  },
+  {
+   "id": "node/295539862",
+   "km": 13.47,
+   "courier": 134.7,
+   "storeFee": 20,
+   "paidDelivery": 154.7,
+   "afterOffer": 154.7
+  },
+  {
+   "id": "node/248559557",
+   "km": 13.49,
+   "courier": 134.9,
+   "storeFee": 20,
+   "paidDelivery": 154.9,
+   "afterOffer": 154.9
+  },
+  {
+   "id": "node/14351673218",
+   "km": 13.5,
+   "courier": 135,
+   "storeFee": 20,
+   "paidDelivery": 155,
+   "afterOffer": 155
+  },
+  {
+   "id": "node/14296511717",
+   "km": 13.52,
+   "courier": 135.2,
+   "storeFee": 20,
+   "paidDelivery": 155.2,
+   "afterOffer": 155.2
+  },
+  {
+   "id": "node/14028363202",
+   "km": 13.54,
+   "courier": 135.4,
+   "storeFee": 20,
+   "paidDelivery": 155.4,
+   "afterOffer": 155.4
+  },
+  {
+   "id": "node/247689739",
+   "km": 13.59,
+   "courier": 135.9,
+   "storeFee": 20,
+   "paidDelivery": 155.9,
+   "afterOffer": 155.9
+  },
+  {
+   "id": "node/14211387235",
+   "km": 13.59,
+   "courier": 135.9,
+   "storeFee": 20,
+   "paidDelivery": 155.9,
+   "afterOffer": 155.9
+  },
+  {
+   "id": "node/14296511711",
+   "km": 13.6,
+   "courier": 136,
+   "storeFee": 20,
+   "paidDelivery": 156,
+   "afterOffer": 156
+  },
+  {
+   "id": "node/297429289",
+   "km": 13.62,
+   "courier": 136.2,
+   "storeFee": 20,
+   "paidDelivery": 156.2,
+   "afterOffer": 156.2
+  },
+  {
+   "id": "node/3967636345",
+   "km": 13.63,
+   "courier": 136.3,
+   "storeFee": 20,
+   "paidDelivery": 156.3,
+   "afterOffer": 156.3
+  },
+  {
+   "id": "node/257937900",
+   "km": 13.63,
+   "courier": 136.3,
+   "storeFee": 20,
+   "paidDelivery": 156.3,
+   "afterOffer": 156.3
+  },
+  {
+   "id": "node/262308391",
+   "km": 13.65,
+   "courier": 136.5,
+   "storeFee": 20,
+   "paidDelivery": 156.5,
+   "afterOffer": 156.5
+  },
+  {
+   "id": "node/14296511714",
+   "km": 13.65,
+   "courier": 136.5,
+   "storeFee": 20,
+   "paidDelivery": 156.5,
+   "afterOffer": 156.5
+  },
+  {
+   "id": "node/1446415376",
+   "km": 13.66,
+   "courier": 136.6,
+   "storeFee": 20,
+   "paidDelivery": 156.6,
+   "afterOffer": 156.6
+  },
+  {
+   "id": "node/294073716",
+   "km": 13.66,
+   "courier": 136.6,
+   "storeFee": 20,
+   "paidDelivery": 156.6,
+   "afterOffer": 156.6
+  },
+  {
+   "id": "node/247975048",
+   "km": 13.69,
+   "courier": 136.9,
+   "storeFee": 20,
+   "paidDelivery": 156.9,
+   "afterOffer": 156.9
+  },
+  {
+   "id": "node/1453588714",
+   "km": 13.69,
+   "courier": 136.9,
+   "storeFee": 20,
+   "paidDelivery": 156.9,
+   "afterOffer": 156.9
+  },
+  {
+   "id": "node/1453431020",
+   "km": 13.7,
+   "courier": 137,
+   "storeFee": 20,
+   "paidDelivery": 157,
+   "afterOffer": 157
+  },
+  {
+   "id": "node/368392408",
+   "km": 13.74,
+   "courier": 137.4,
+   "storeFee": 20,
+   "paidDelivery": 157.4,
+   "afterOffer": 157.4
+  },
+  {
+   "id": "node/14296511718",
+   "km": 13.74,
+   "courier": 137.4,
+   "storeFee": 20,
+   "paidDelivery": 157.4,
+   "afterOffer": 157.4
+  },
+  {
+   "id": "node/384508835",
+   "km": 13.74,
+   "courier": 137.4,
+   "storeFee": 20,
+   "paidDelivery": 157.4,
+   "afterOffer": 157.4
+  },
+  {
+   "id": "node/14315491091",
+   "km": 13.74,
+   "courier": 137.4,
+   "storeFee": 20,
+   "paidDelivery": 157.4,
+   "afterOffer": 157.4
+  },
+  {
+   "id": "node/12534286145",
+   "km": 13.76,
+   "courier": 137.6,
+   "storeFee": 20,
+   "paidDelivery": 157.6,
+   "afterOffer": 157.6
+  },
+  {
+   "id": "node/295539859",
+   "km": 13.78,
+   "courier": 137.8,
+   "storeFee": 20,
+   "paidDelivery": 157.8,
+   "afterOffer": 157.8
+  },
+  {
+   "id": "node/247689703",
+   "km": 13.78,
+   "courier": 137.8,
+   "storeFee": 20,
+   "paidDelivery": 157.8,
+   "afterOffer": 157.8
+  },
+  {
+   "id": "node/1184293436",
+   "km": 13.79,
+   "courier": 137.9,
+   "storeFee": 20,
+   "paidDelivery": 157.9,
+   "afterOffer": 157.9
+  },
+  {
+   "id": "node/14297294864",
+   "km": 13.8,
+   "courier": 138,
+   "storeFee": 20,
+   "paidDelivery": 158,
+   "afterOffer": 158
+  },
+  {
+   "id": "node/14296540112",
+   "km": 13.81,
+   "courier": 138.1,
+   "storeFee": 20,
+   "paidDelivery": 158.1,
+   "afterOffer": 158.1
+  },
+  {
+   "id": "node/1446415390",
+   "km": 13.84,
+   "courier": 138.4,
+   "storeFee": 20,
+   "paidDelivery": 158.4,
+   "afterOffer": 158.4
+  },
+  {
+   "id": "node/14296511712",
+   "km": 13.85,
+   "courier": 138.5,
+   "storeFee": 20,
+   "paidDelivery": 158.5,
+   "afterOffer": 158.5
+  },
+  {
+   "id": "node/3967636343",
+   "km": 13.86,
+   "courier": 138.6,
+   "storeFee": 20,
+   "paidDelivery": 158.6,
+   "afterOffer": 158.6
+  },
+  {
+   "id": "node/14297294856",
+   "km": 13.87,
+   "courier": 138.7,
+   "storeFee": 20,
+   "paidDelivery": 158.7,
+   "afterOffer": 158.7
+  },
+  {
+   "id": "node/1453588715",
+   "km": 13.87,
+   "courier": 138.7,
+   "storeFee": 20,
+   "paidDelivery": 158.7,
+   "afterOffer": 158.7
+  },
+  {
+   "id": "node/3967636344",
+   "km": 13.92,
+   "courier": 139.2,
+   "storeFee": 20,
+   "paidDelivery": 159.2,
+   "afterOffer": 159.2
+  },
+  {
+   "id": "node/12534285821",
+   "km": 13.93,
+   "courier": 139.3,
+   "storeFee": 20,
+   "paidDelivery": 159.3,
+   "afterOffer": 159.3
+  },
+  {
+   "id": "node/334267235",
+   "km": 13.96,
+   "courier": 139.6,
+   "storeFee": 20,
+   "paidDelivery": 159.6,
+   "afterOffer": 159.6
+  },
+  {
+   "id": "node/256197931",
+   "km": 14.01,
+   "courier": 140.1,
+   "storeFee": 20,
+   "paidDelivery": 160.1,
+   "afterOffer": 160.1
+  },
+  {
+   "id": "node/1454648321",
+   "km": 14.02,
+   "courier": 140.2,
+   "storeFee": 20,
+   "paidDelivery": 160.2,
+   "afterOffer": 160.2
+  },
+  {
+   "id": "node/402291740",
+   "km": 14.04,
+   "courier": 140.4,
+   "storeFee": 20,
+   "paidDelivery": 160.4,
+   "afterOffer": 160.4
+  },
+  {
+   "id": "node/368392414",
+   "km": 14.06,
+   "courier": 140.6,
+   "storeFee": 20,
+   "paidDelivery": 160.6,
+   "afterOffer": 160.6
+  },
+  {
+   "id": "node/1453467729",
+   "km": 14.07,
+   "courier": 140.7,
+   "storeFee": 20,
+   "paidDelivery": 160.7,
+   "afterOffer": 160.7
+  },
+  {
+   "id": "node/14041638035",
+   "km": 14.07,
+   "courier": 140.7,
+   "storeFee": 20,
+   "paidDelivery": 160.7,
+   "afterOffer": 160.7
+  },
+  {
+   "id": "node/368392410",
+   "km": 14.12,
+   "courier": 141.2,
+   "storeFee": 20,
+   "paidDelivery": 161.2,
+   "afterOffer": 161.2
+  },
+  {
+   "id": "node/334201370",
+   "km": 14.14,
+   "courier": 141.4,
+   "storeFee": 20,
+   "paidDelivery": 161.4,
+   "afterOffer": 161.4
+  },
+  {
+   "id": "node/247677540",
+   "km": 14.18,
+   "courier": 141.8,
+   "storeFee": 20,
+   "paidDelivery": 161.8,
+   "afterOffer": 161.8
+  },
+  {
+   "id": "node/1453466052",
+   "km": 14.19,
+   "courier": 141.9,
+   "storeFee": 20,
+   "paidDelivery": 161.9,
+   "afterOffer": 161.9
+  },
+  {
+   "id": "node/368392409",
+   "km": 14.21,
+   "courier": 142.1,
+   "storeFee": 20,
+   "paidDelivery": 162.1,
+   "afterOffer": 162.1
+  },
+  {
+   "id": "node/368392413",
+   "km": 14.26,
+   "courier": 142.6,
+   "storeFee": 20,
+   "paidDelivery": 162.6,
+   "afterOffer": 162.6
+  },
+  {
+   "id": "node/247689846",
+   "km": 14.28,
+   "courier": 142.8,
+   "storeFee": 20,
+   "paidDelivery": 162.8,
+   "afterOffer": 162.8
+  },
+  {
+   "id": "node/368392415",
+   "km": 14.31,
+   "courier": 143.1,
+   "storeFee": 20,
+   "paidDelivery": 163.1,
+   "afterOffer": 163.1
+  },
+  {
+   "id": "node/604232151",
+   "km": 14.35,
+   "courier": 143.5,
+   "storeFee": 20,
+   "paidDelivery": 163.5,
+   "afterOffer": 163.5
+  },
+  {
+   "id": "node/14297294866",
+   "km": 14.39,
+   "courier": 143.9,
+   "storeFee": 20,
+   "paidDelivery": 163.9,
+   "afterOffer": 163.9
+  },
+  {
+   "id": "node/14028363203",
+   "km": 14.41,
+   "courier": 144.1,
+   "storeFee": 20,
+   "paidDelivery": 164.1,
+   "afterOffer": 164.1
+  },
+  {
+   "id": "node/14031534003",
+   "km": 14.42,
+   "courier": 144.2,
+   "storeFee": 20,
+   "paidDelivery": 164.2,
+   "afterOffer": 164.2
+  },
+  {
+   "id": "node/14352457267",
+   "km": 14.47,
+   "courier": 144.7,
+   "storeFee": 20,
+   "paidDelivery": 164.7,
+   "afterOffer": 164.7
+  },
+  {
+   "id": "node/14296511723",
+   "km": 14.5,
+   "courier": 145,
+   "storeFee": 20,
+   "paidDelivery": 165,
+   "afterOffer": 165
+  },
+  {
+   "id": "node/368392412",
+   "km": 14.52,
+   "courier": 145.2,
+   "storeFee": 20,
+   "paidDelivery": 165.2,
+   "afterOffer": 165.2
+  },
+  {
+   "id": "node/247689726",
+   "km": 14.55,
+   "courier": 145.5,
+   "storeFee": 20,
+   "paidDelivery": 165.5,
+   "afterOffer": 165.5
+  },
+  {
+   "id": "node/14059825730",
+   "km": 14.59,
+   "courier": 145.9,
+   "storeFee": 20,
+   "paidDelivery": 165.9,
+   "afterOffer": 165.9
+  },
+  {
+   "id": "node/264040697",
+   "km": 14.6,
+   "courier": 146,
+   "storeFee": 20,
+   "paidDelivery": 166,
+   "afterOffer": 166
+  },
+  {
+   "id": "node/257937894",
+   "km": 14.64,
+   "courier": 146.4,
+   "storeFee": 20,
+   "paidDelivery": 166.4,
+   "afterOffer": 166.4
+  },
+  {
+   "id": "node/262308390",
+   "km": 14.66,
+   "courier": 146.6,
+   "storeFee": 20,
+   "paidDelivery": 166.6,
+   "afterOffer": 166.6
+  },
+  {
+   "id": "node/2218064760",
+   "km": 14.67,
+   "courier": 146.7,
+   "storeFee": 20,
+   "paidDelivery": 166.7,
+   "afterOffer": 166.7
+  },
+  {
+   "id": "node/332004187",
+   "km": 14.72,
+   "courier": 147.2,
+   "storeFee": 20,
+   "paidDelivery": 167.2,
+   "afterOffer": 167.2
+  },
+  {
+   "id": "node/306113450",
+   "km": 14.72,
+   "courier": 147.2,
+   "storeFee": 20,
+   "paidDelivery": 167.2,
+   "afterOffer": 167.2
+  },
+  {
+   "id": "node/14031505897",
+   "km": 14.73,
+   "courier": 147.3,
+   "storeFee": 20,
+   "paidDelivery": 167.3,
+   "afterOffer": 167.3
+  },
+  {
+   "id": "node/247689838",
+   "km": 14.75,
+   "courier": 147.5,
+   "storeFee": 20,
+   "paidDelivery": 167.5,
+   "afterOffer": 167.5
+  },
+  {
+   "id": "node/1446415385",
+   "km": 14.75,
+   "courier": 147.5,
+   "storeFee": 20,
+   "paidDelivery": 167.5,
+   "afterOffer": 167.5
+  },
+  {
+   "id": "node/368392418",
+   "km": 14.75,
+   "courier": 147.5,
+   "storeFee": 20,
+   "paidDelivery": 167.5,
+   "afterOffer": 167.5
+  },
+  {
+   "id": "node/14296511724",
+   "km": 14.79,
+   "courier": 147.9,
+   "storeFee": 20,
+   "paidDelivery": 167.9,
+   "afterOffer": 167.9
+  },
+  {
+   "id": "node/368392416",
+   "km": 14.83,
+   "courier": 148.3,
+   "storeFee": 20,
+   "paidDelivery": 168.3,
+   "afterOffer": 168.3
+  },
+  {
+   "id": "node/368392420",
+   "km": 14.86,
+   "courier": 148.6,
+   "storeFee": 20,
+   "paidDelivery": 168.6,
+   "afterOffer": 168.6
+  },
+  {
+   "id": "node/964604382",
+   "km": 14.86,
+   "courier": 148.6,
+   "storeFee": 20,
+   "paidDelivery": 168.6,
+   "afterOffer": 168.6
+  },
+  {
+   "id": "node/14074418407",
+   "km": 14.88,
+   "courier": 148.8,
+   "storeFee": 20,
+   "paidDelivery": 168.8,
+   "afterOffer": 168.8
+  },
+  {
+   "id": "node/1453434168",
+   "km": 14.91,
+   "courier": 149.1,
+   "storeFee": 20,
+   "paidDelivery": 169.1,
+   "afterOffer": 169.1
+  },
+  {
+   "id": "node/14297294857",
+   "km": 14.93,
+   "courier": 149.3,
+   "storeFee": 20,
+   "paidDelivery": 169.3,
+   "afterOffer": 169.3
+  },
+  {
+   "id": "node/14296511725",
+   "km": 14.95,
+   "courier": 149.5,
+   "storeFee": 20,
+   "paidDelivery": 169.5,
+   "afterOffer": 169.5
+  },
+  {
+   "id": "node/257937905",
+   "km": 14.96,
+   "courier": 149.6,
+   "storeFee": 20,
+   "paidDelivery": 169.6,
+   "afterOffer": 169.6
+  },
+  {
+   "id": "node/368392411",
+   "km": 15.05,
+   "courier": 150.5,
+   "storeFee": 20,
+   "paidDelivery": 170.5,
+   "afterOffer": 170.5
+  },
+  {
+   "id": "node/1453434169",
+   "km": 15.05,
+   "courier": 150.5,
+   "storeFee": 20,
+   "paidDelivery": 170.5,
+   "afterOffer": 170.5
+  },
+  {
+   "id": "node/256197926",
+   "km": 15.06,
+   "courier": 150.6,
+   "storeFee": 20,
+   "paidDelivery": 170.6,
+   "afterOffer": 170.6
+  },
+  {
+   "id": "node/14296511726",
+   "km": 15.08,
+   "courier": 150.8,
+   "storeFee": 20,
+   "paidDelivery": 170.8,
+   "afterOffer": 170.8
+  },
+  {
+   "id": "node/14148237134",
+   "km": 15.08,
+   "courier": 150.8,
+   "storeFee": 20,
+   "paidDelivery": 170.8,
+   "afterOffer": 170.8
+  },
+  {
+   "id": "node/248559737",
+   "km": 15.09,
+   "courier": 150.9,
+   "storeFee": 20,
+   "paidDelivery": 170.9,
+   "afterOffer": 170.9
+  },
+  {
+   "id": "node/14352457268",
+   "km": 15.09,
+   "courier": 150.9,
+   "storeFee": 20,
+   "paidDelivery": 170.9,
+   "afterOffer": 170.9
+  },
+  {
+   "id": "node/618743795",
+   "km": 15.14,
+   "courier": 151.4,
+   "storeFee": 20,
+   "paidDelivery": 171.4,
+   "afterOffer": 171.4
+  },
+  {
+   "id": "node/294073710",
+   "km": 15.17,
+   "courier": 151.7,
+   "storeFee": 20,
+   "paidDelivery": 171.7,
+   "afterOffer": 171.7
+  },
+  {
+   "id": "node/247689792",
+   "km": 15.3,
+   "courier": 153,
+   "storeFee": 20,
+   "paidDelivery": 173,
+   "afterOffer": 173
+  },
+  {
+   "id": "node/14297294860",
+   "km": 15.33,
+   "courier": 153.3,
+   "storeFee": 20,
+   "paidDelivery": 173.3,
+   "afterOffer": 173.3
+  },
+  {
+   "id": "node/306113540",
+   "km": 15.37,
+   "courier": 153.7,
+   "storeFee": 20,
+   "paidDelivery": 173.7,
+   "afterOffer": 173.7
+  },
+  {
+   "id": "node/319176353",
+   "km": 15.41,
+   "courier": 154.1,
+   "storeFee": 20,
+   "paidDelivery": 174.1,
+   "afterOffer": 174.1
+  },
+  {
+   "id": "node/333218841",
+   "km": 15.42,
+   "courier": 154.2,
+   "storeFee": 20,
+   "paidDelivery": 174.2,
+   "afterOffer": 174.2
+  },
+  {
+   "id": "node/14297294859",
+   "km": 15.46,
+   "courier": 154.6,
+   "storeFee": 20,
+   "paidDelivery": 174.6,
+   "afterOffer": 174.6
+  },
+  {
+   "id": "node/14297294863",
+   "km": 15.47,
+   "courier": 154.7,
+   "storeFee": 20,
+   "paidDelivery": 174.7,
+   "afterOffer": 174.7
+  },
+  {
+   "id": "node/290352313",
+   "km": 15.54,
+   "courier": 155.4,
+   "storeFee": 20,
+   "paidDelivery": 175.4,
+   "afterOffer": 175.4
+  },
+  {
+   "id": "node/14297294862",
+   "km": 15.57,
+   "courier": 155.7,
+   "storeFee": 20,
+   "paidDelivery": 175.7,
+   "afterOffer": 175.7
+  },
+  {
+   "id": "node/259006493",
+   "km": 15.57,
+   "courier": 155.7,
+   "storeFee": 20,
+   "paidDelivery": 175.7,
+   "afterOffer": 175.7
+  },
+  {
+   "id": "node/247690296",
+   "km": 15.58,
+   "courier": 155.8,
+   "storeFee": 20,
+   "paidDelivery": 175.8,
+   "afterOffer": 175.8
+  },
+  {
+   "id": "node/247689931",
+   "km": 15.62,
+   "courier": 156.2,
+   "storeFee": 20,
+   "paidDelivery": 176.2,
+   "afterOffer": 176.2
+  },
+  {
+   "id": "node/14351673216",
+   "km": 15.62,
+   "courier": 156.2,
+   "storeFee": 20,
+   "paidDelivery": 176.2,
+   "afterOffer": 176.2
+  },
+  {
+   "id": "node/14351673217",
+   "km": 15.63,
+   "courier": 156.3,
+   "storeFee": 20,
+   "paidDelivery": 176.3,
+   "afterOffer": 176.3
+  },
+  {
+   "id": "node/355982191",
+   "km": 15.65,
+   "courier": 156.5,
+   "storeFee": 20,
+   "paidDelivery": 176.5,
+   "afterOffer": 176.5
+  },
+  {
+   "id": "node/14059858524",
+   "km": 15.65,
+   "courier": 156.5,
+   "storeFee": 20,
+   "paidDelivery": 176.5,
+   "afterOffer": 176.5
+  },
+  {
+   "id": "node/11039921594",
+   "km": 15.66,
+   "courier": 156.6,
+   "storeFee": 20,
+   "paidDelivery": 176.6,
+   "afterOffer": 176.6
+  },
+  {
+   "id": "node/294073748",
+   "km": 15.7,
+   "courier": 157,
+   "storeFee": 20,
+   "paidDelivery": 177,
+   "afterOffer": 177
+  },
+  {
+   "id": "node/14297294861",
+   "km": 15.79,
+   "courier": 157.9,
+   "storeFee": 20,
+   "paidDelivery": 177.9,
+   "afterOffer": 177.9
+  },
+  {
+   "id": "node/14297294858",
+   "km": 15.85,
+   "courier": 158.5,
+   "storeFee": 20,
+   "paidDelivery": 178.5,
+   "afterOffer": 178.5
+  },
+  {
+   "id": "node/306115540",
+   "km": 15.9,
+   "courier": 159,
+   "storeFee": 20,
+   "paidDelivery": 179,
+   "afterOffer": 179
+  },
+  {
+   "id": "node/248559761",
+   "km": 15.96,
+   "courier": 159.6,
+   "storeFee": 20,
+   "paidDelivery": 179.6,
+   "afterOffer": 179.6
+  },
+  {
+   "id": "node/290352312",
+   "km": 15.96,
+   "courier": 159.6,
+   "storeFee": 20,
+   "paidDelivery": 179.6,
+   "afterOffer": 179.6
+  },
+  {
+   "id": "node/331919034",
+   "km": 15.98,
+   "courier": 159.8,
+   "storeFee": 20,
+   "paidDelivery": 179.8,
+   "afterOffer": 179.8
+  },
+  {
+   "id": "node/14185672303",
+   "km": 15.98,
+   "courier": 159.8,
+   "storeFee": 20,
+   "paidDelivery": 179.8,
+   "afterOffer": 179.8
+  },
+  {
+   "id": "node/301134399",
+   "km": 16.09,
+   "courier": 160.9,
+   "storeFee": 20,
+   "paidDelivery": 180.9,
+   "afterOffer": 180.9
+  },
+  {
+   "id": "node/402506416",
+   "km": 16.1,
+   "courier": 161,
+   "storeFee": 20,
+   "paidDelivery": 181,
+   "afterOffer": 181
+  },
+  {
+   "id": "node/339988118",
+   "km": 16.14,
+   "courier": 161.4,
+   "storeFee": 20,
+   "paidDelivery": 181.4,
+   "afterOffer": 181.4
+  },
+  {
+   "id": "node/256197949",
+   "km": 16.18,
+   "courier": 161.8,
+   "storeFee": 20,
+   "paidDelivery": 181.8,
+   "afterOffer": 181.8
+  },
+  {
+   "id": "node/415858178",
+   "km": 16.33,
+   "courier": 163.3,
+   "storeFee": 20,
+   "paidDelivery": 183.3,
+   "afterOffer": 183.3
+  },
+  {
+   "id": "node/14362254203",
+   "km": 16.34,
+   "courier": 163.4,
+   "storeFee": 20,
+   "paidDelivery": 183.4,
+   "afterOffer": 183.4
+  },
+  {
+   "id": "node/14028846325",
+   "km": 16.36,
+   "courier": 163.6,
+   "storeFee": 20,
+   "paidDelivery": 183.6,
+   "afterOffer": 183.6
+  },
+  {
+   "id": "node/402517481",
+   "km": 16.39,
+   "courier": 163.9,
+   "storeFee": 20,
+   "paidDelivery": 183.9,
+   "afterOffer": 183.9
+  },
+  {
+   "id": "node/14351673215",
+   "km": 16.43,
+   "courier": 164.3,
+   "storeFee": 20,
+   "paidDelivery": 184.3,
+   "afterOffer": 184.3
+  },
+  {
+   "id": "node/294073712",
+   "km": 16.46,
+   "courier": 164.6,
+   "storeFee": 20,
+   "paidDelivery": 184.6,
+   "afterOffer": 184.6
+  },
+  {
+   "id": "node/344492756",
+   "km": 16.47,
+   "courier": 164.7,
+   "storeFee": 20,
+   "paidDelivery": 184.7,
+   "afterOffer": 184.7
+  },
+  {
+   "id": "node/311286870",
+   "km": 16.47,
+   "courier": 164.7,
+   "storeFee": 20,
+   "paidDelivery": 184.7,
+   "afterOffer": 184.7
+  },
+  {
+   "id": "node/1446805947",
+   "km": 16.51,
+   "courier": 165.1,
+   "storeFee": 20,
+   "paidDelivery": 185.1,
+   "afterOffer": 185.1
+  },
+  {
+   "id": "node/14351637236",
+   "km": 16.56,
+   "courier": 165.6,
+   "storeFee": 20,
+   "paidDelivery": 185.6,
+   "afterOffer": 185.6
+  },
+  {
+   "id": "node/294073738",
+   "km": 16.57,
+   "courier": 165.7,
+   "storeFee": 20,
+   "paidDelivery": 185.7,
+   "afterOffer": 185.7
+  },
+  {
+   "id": "node/256197930",
+   "km": 16.58,
+   "courier": 165.8,
+   "storeFee": 20,
+   "paidDelivery": 185.8,
+   "afterOffer": 185.8
+  },
+  {
+   "id": "node/12718947448",
+   "km": 16.59,
+   "courier": 165.9,
+   "storeFee": 20,
+   "paidDelivery": 185.9,
+   "afterOffer": 185.9
+  },
+  {
+   "id": "node/415858191",
+   "km": 16.69,
+   "courier": 166.9,
+   "storeFee": 20,
+   "paidDelivery": 186.9,
+   "afterOffer": 186.9
+  },
+  {
+   "id": "node/14107998414",
+   "km": 16.7,
+   "courier": 167,
+   "storeFee": 20,
+   "paidDelivery": 187,
+   "afterOffer": 187
+  },
+  {
+   "id": "node/303284338",
+   "km": 16.74,
+   "courier": 167.4,
+   "storeFee": 20,
+   "paidDelivery": 187.4,
+   "afterOffer": 187.4
+  },
+  {
+   "id": "node/344413691",
+   "km": 16.84,
+   "courier": 168.4,
+   "storeFee": 20,
+   "paidDelivery": 188.4,
+   "afterOffer": 188.4
+  },
+  {
+   "id": "node/14351637238",
+   "km": 16.86,
+   "courier": 168.6,
+   "storeFee": 20,
+   "paidDelivery": 188.6,
+   "afterOffer": 188.6
+  },
+  {
+   "id": "node/293713653",
+   "km": 16.94,
+   "courier": 169.4,
+   "storeFee": 20,
+   "paidDelivery": 189.4,
+   "afterOffer": 189.4
+  },
+  {
+   "id": "node/254150702",
+   "km": 16.97,
+   "courier": 169.7,
+   "storeFee": 20,
+   "paidDelivery": 189.7,
+   "afterOffer": 189.7
+  },
+  {
+   "id": "node/248560768",
+   "km": 17.01,
+   "courier": 170.1,
+   "storeFee": 20,
+   "paidDelivery": 190.1,
+   "afterOffer": 190.1
+  },
+  {
+   "id": "node/14185617496",
+   "km": 17.04,
+   "courier": 170.4,
+   "storeFee": 20,
+   "paidDelivery": 190.4,
+   "afterOffer": 190.4
+  },
+  {
+   "id": "node/262308395",
+   "km": 17.1,
+   "courier": 171,
+   "storeFee": 20,
+   "paidDelivery": 191,
+   "afterOffer": 191
+  },
+  {
+   "id": "node/14059825736",
+   "km": 17.13,
+   "courier": 171.3,
+   "storeFee": 20,
+   "paidDelivery": 191.3,
+   "afterOffer": 191.3
+  },
+  {
+   "id": "node/248560756",
+   "km": 17.16,
+   "courier": 171.6,
+   "storeFee": 20,
+   "paidDelivery": 191.6,
+   "afterOffer": 191.6
+  },
+  {
+   "id": "node/14031505898",
+   "km": 17.22,
+   "courier": 172.2,
+   "storeFee": 20,
+   "paidDelivery": 192.2,
+   "afterOffer": 192.2
+  },
+  {
+   "id": "node/402517482",
+   "km": 17.26,
+   "courier": 172.6,
+   "storeFee": 20,
+   "paidDelivery": 192.6,
+   "afterOffer": 192.6
+  },
+  {
+   "id": "node/306114285",
+   "km": 17.31,
+   "courier": 173.1,
+   "storeFee": 20,
+   "paidDelivery": 193.1,
+   "afterOffer": 193.1
+  },
+  {
+   "id": "node/257439176",
+   "km": 17.32,
+   "courier": 173.2,
+   "storeFee": 20,
+   "paidDelivery": 193.2,
+   "afterOffer": 193.2
+  },
+  {
+   "id": "node/402517839",
+   "km": 17.33,
+   "courier": 173.3,
+   "storeFee": 20,
+   "paidDelivery": 193.3,
+   "afterOffer": 193.3
+  },
+  {
+   "id": "node/256197946",
+   "km": 17.39,
+   "courier": 173.9,
+   "storeFee": 20,
+   "paidDelivery": 193.9,
+   "afterOffer": 193.9
+  },
+  {
+   "id": "node/14356320040",
+   "km": 17.46,
+   "courier": 174.6,
+   "storeFee": 20,
+   "paidDelivery": 194.6,
+   "afterOffer": 194.6
+  },
+  {
+   "id": "node/14059825737",
+   "km": 17.48,
+   "courier": 174.8,
+   "storeFee": 20,
+   "paidDelivery": 194.8,
+   "afterOffer": 194.8
+  },
+  {
+   "id": "node/254151774",
+   "km": 17.49,
+   "courier": 174.9,
+   "storeFee": 20,
+   "paidDelivery": 194.9,
+   "afterOffer": 194.9
+  },
+  {
+   "id": "node/14356320041",
+   "km": 17.61,
+   "courier": 176.1,
+   "storeFee": 20,
+   "paidDelivery": 196.1,
+   "afterOffer": 196.1
+  },
+  {
+   "id": "node/402309652",
+   "km": 17.65,
+   "courier": 176.5,
+   "storeFee": 20,
+   "paidDelivery": 196.5,
+   "afterOffer": 196.5
+  },
+  {
+   "id": "relation/18689942",
+   "km": 17.65,
+   "courier": 176.5,
+   "storeFee": 20,
+   "paidDelivery": 196.5,
+   "afterOffer": 196.5
+  },
+  {
+   "id": "node/310363802",
+   "km": 17.67,
+   "courier": 176.7,
+   "storeFee": 20,
+   "paidDelivery": 196.7,
+   "afterOffer": 196.7
+  },
+  {
+   "id": "node/415858922",
+   "km": 17.67,
+   "courier": 176.7,
+   "storeFee": 20,
+   "paidDelivery": 196.7,
+   "afterOffer": 196.7
+  },
+  {
+   "id": "node/14028194669",
+   "km": 17.72,
+   "courier": 177.2,
+   "storeFee": 20,
+   "paidDelivery": 197.2,
+   "afterOffer": 197.2
+  },
+  {
+   "id": "node/310378460",
+   "km": 17.74,
+   "courier": 177.4,
+   "storeFee": 20,
+   "paidDelivery": 197.4,
+   "afterOffer": 197.4
+  },
+  {
+   "id": "node/402309952",
+   "km": 17.74,
+   "courier": 177.4,
+   "storeFee": 20,
+   "paidDelivery": 197.4,
+   "afterOffer": 197.4
+  },
+  {
+   "id": "node/14212442841",
+   "km": 17.84,
+   "courier": 178.4,
+   "storeFee": 20,
+   "paidDelivery": 198.4,
+   "afterOffer": 198.4
+  },
+  {
+   "id": "node/14185617497",
+   "km": 17.85,
+   "courier": 178.5,
+   "storeFee": 20,
+   "paidDelivery": 198.5,
+   "afterOffer": 198.5
+  },
+  {
+   "id": "node/254122040",
+   "km": 17.85,
+   "courier": 178.5,
+   "storeFee": 20,
+   "paidDelivery": 198.5,
+   "afterOffer": 198.5
+  },
+  {
+   "id": "node/256197952",
+   "km": 17.89,
+   "courier": 178.9,
+   "storeFee": 20,
+   "paidDelivery": 198.9,
+   "afterOffer": 198.9
+  },
+  {
+   "id": "node/1516387651",
+   "km": 17.91,
+   "courier": 179.1,
+   "storeFee": 20,
+   "paidDelivery": 199.1,
+   "afterOffer": 199.1
+  },
+  {
+   "id": "node/14059810772",
+   "km": 17.93,
+   "courier": 179.3,
+   "storeFee": 20,
+   "paidDelivery": 199.3,
+   "afterOffer": 199.3
+  },
+  {
+   "id": "node/301134468",
+   "km": 17.97,
+   "courier": 179.7,
+   "storeFee": 20,
+   "paidDelivery": 199.7,
+   "afterOffer": 199.7
+  },
+  {
+   "id": "node/5227554919",
+   "km": 18.02,
+   "courier": 180.2,
+   "storeFee": 20,
+   "paidDelivery": 200.2,
+   "afterOffer": 200.2
+  },
+  {
+   "id": "node/610828421",
+   "km": 18.05,
+   "courier": 180.5,
+   "storeFee": 20,
+   "paidDelivery": 200.5,
+   "afterOffer": 200.5
+  },
+  {
+   "id": "node/301134429",
+   "km": 18.05,
+   "courier": 180.5,
+   "storeFee": 20,
+   "paidDelivery": 200.5,
+   "afterOffer": 200.5
+  },
+  {
+   "id": "node/610888908",
+   "km": 18.08,
+   "courier": 180.8,
+   "storeFee": 20,
+   "paidDelivery": 200.8,
+   "afterOffer": 200.8
+  },
+  {
+   "id": "node/294073750",
+   "km": 18.09,
+   "courier": 180.9,
+   "storeFee": 20,
+   "paidDelivery": 200.9,
+   "afterOffer": 200.9
+  },
+  {
+   "id": "node/290352311",
+   "km": 18.09,
+   "courier": 180.9,
+   "storeFee": 20,
+   "paidDelivery": 200.9,
+   "afterOffer": 200.9
+  },
+  {
+   "id": "node/14059825734",
+   "km": 18.16,
+   "courier": 181.6,
+   "storeFee": 20,
+   "paidDelivery": 201.6,
+   "afterOffer": 201.6
+  },
+  {
+   "id": "node/14352457269",
+   "km": 18.16,
+   "courier": 181.6,
+   "storeFee": 20,
+   "paidDelivery": 201.6,
+   "afterOffer": 201.6
+  },
+  {
+   "id": "node/7885915076",
+   "km": 18.23,
+   "courier": 182.3,
+   "storeFee": 20,
+   "paidDelivery": 202.3,
+   "afterOffer": 202.3
+  },
+  {
+   "id": "node/402342603",
+   "km": 18.24,
+   "courier": 182.4,
+   "storeFee": 20,
+   "paidDelivery": 202.4,
+   "afterOffer": 202.4
+  },
+  {
+   "id": "node/14123626288",
+   "km": 18.28,
+   "courier": 182.8,
+   "storeFee": 20,
+   "paidDelivery": 202.8,
+   "afterOffer": 202.8
+  },
+  {
+   "id": "node/14178175987",
+   "km": 18.28,
+   "courier": 182.8,
+   "storeFee": 20,
+   "paidDelivery": 202.8,
+   "afterOffer": 202.8
+  },
+  {
+   "id": "node/610889081",
+   "km": 18.37,
+   "courier": 183.7,
+   "storeFee": 20,
+   "paidDelivery": 203.7,
+   "afterOffer": 203.7
+  },
+  {
+   "id": "node/14356320043",
+   "km": 18.43,
+   "courier": 184.3,
+   "storeFee": 20,
+   "paidDelivery": 204.3,
+   "afterOffer": 204.3
+  },
+  {
+   "id": "node/344422071",
+   "km": 18.57,
+   "courier": 185.7,
+   "storeFee": 20,
+   "paidDelivery": 205.7,
+   "afterOffer": 205.7
+  },
+  {
+   "id": "node/294078376",
+   "km": 18.63,
+   "courier": 186.3,
+   "storeFee": 20,
+   "paidDelivery": 206.3,
+   "afterOffer": 206.3
+  },
+  {
+   "id": "node/14061917324",
+   "km": 18.63,
+   "courier": 186.3,
+   "storeFee": 20,
+   "paidDelivery": 206.3,
+   "afterOffer": 206.3
+  },
+  {
+   "id": "node/610889026",
+   "km": 18.69,
+   "courier": 186.9,
+   "storeFee": 20,
+   "paidDelivery": 206.9,
+   "afterOffer": 206.9
+  },
+  {
+   "id": "node/14123626287",
+   "km": 18.7,
+   "courier": 187,
+   "storeFee": 20,
+   "paidDelivery": 207,
+   "afterOffer": 207
+  },
+  {
+   "id": "node/248560791",
+   "km": 18.7,
+   "courier": 187,
+   "storeFee": 20,
+   "paidDelivery": 207,
+   "afterOffer": 207
+  },
+  {
+   "id": "node/14185617495",
+   "km": 18.71,
+   "courier": 187.1,
+   "storeFee": 20,
+   "paidDelivery": 207.1,
+   "afterOffer": 207.1
+  },
+  {
+   "id": "node/14356320044",
+   "km": 18.83,
+   "courier": 188.3,
+   "storeFee": 20,
+   "paidDelivery": 208.3,
+   "afterOffer": 208.3
+  },
+  {
+   "id": "node/402708197",
+   "km": 18.85,
+   "courier": 188.5,
+   "storeFee": 20,
+   "paidDelivery": 208.5,
+   "afterOffer": 208.5
+  },
+  {
+   "id": "node/14197399866",
+   "km": 18.86,
+   "courier": 188.6,
+   "storeFee": 20,
+   "paidDelivery": 208.6,
+   "afterOffer": 208.6
+  },
+  {
+   "id": "node/402343278",
+   "km": 18.9,
+   "courier": 189,
+   "storeFee": 20,
+   "paidDelivery": 209,
+   "afterOffer": 209
+  },
+  {
+   "id": "node/610889131",
+   "km": 18.93,
+   "courier": 189.3,
+   "storeFee": 20,
+   "paidDelivery": 209.3,
+   "afterOffer": 209.3
+  },
+  {
+   "id": "node/1516387647",
+   "km": 18.99,
+   "courier": 189.9,
+   "storeFee": 20,
+   "paidDelivery": 209.9,
+   "afterOffer": 209.9
+  },
+  {
+   "id": "node/331163303",
+   "km": 19.01,
+   "courier": 190.1,
+   "storeFee": 20,
+   "paidDelivery": 210.1,
+   "afterOffer": 210.1
+  },
+  {
+   "id": "node/256202916",
+   "km": 19.14,
+   "courier": 191.4,
+   "storeFee": 20,
+   "paidDelivery": 211.4,
+   "afterOffer": 211.4
+  },
+  {
+   "id": "node/14045532122",
+   "km": 19.16,
+   "courier": 191.6,
+   "storeFee": 20,
+   "paidDelivery": 211.6,
+   "afterOffer": 211.6
+  },
+  {
+   "id": "node/290649330",
+   "km": 19.19,
+   "courier": 191.9,
+   "storeFee": 20,
+   "paidDelivery": 211.9,
+   "afterOffer": 211.9
+  },
+  {
+   "id": "node/11144189642",
+   "km": 19.25,
+   "courier": 192.5,
+   "storeFee": 20,
+   "paidDelivery": 212.5,
+   "afterOffer": 212.5
+  },
+  {
+   "id": "node/248560758",
+   "km": 19.3,
+   "courier": 193,
+   "storeFee": 20,
+   "paidDelivery": 213,
+   "afterOffer": 213
+  },
+  {
+   "id": "node/14185617498",
+   "km": 19.35,
+   "courier": 193.5,
+   "storeFee": 20,
+   "paidDelivery": 213.5,
+   "afterOffer": 213.5
+  },
+  {
+   "id": "node/401654480",
+   "km": 19.36,
+   "courier": 193.6,
+   "storeFee": 20,
+   "paidDelivery": 213.6,
+   "afterOffer": 213.6
+  },
+  {
+   "id": "node/14059810773",
+   "km": 19.44,
+   "courier": 194.4,
+   "storeFee": 20,
+   "paidDelivery": 214.4,
+   "afterOffer": 214.4
+  },
+  {
+   "id": "node/14028385105",
+   "km": 19.51,
+   "courier": 195.1,
+   "storeFee": 20,
+   "paidDelivery": 215.1,
+   "afterOffer": 215.1
+  },
+  {
+   "id": "node/14358054416",
+   "km": 19.55,
+   "courier": 195.5,
+   "storeFee": 20,
+   "paidDelivery": 215.5,
+   "afterOffer": 215.5
+  },
+  {
+   "id": "node/14317561211",
+   "km": 19.69,
+   "courier": 196.9,
+   "storeFee": 20,
+   "paidDelivery": 216.9,
+   "afterOffer": 216.9
+  },
+  {
+   "id": "node/1446805948",
+   "km": 19.72,
+   "courier": 197.2,
+   "storeFee": 20,
+   "paidDelivery": 217.2,
+   "afterOffer": 217.2
+  },
+  {
+   "id": "node/14317438254",
+   "km": 19.76,
+   "courier": 197.6,
+   "storeFee": 20,
+   "paidDelivery": 217.6,
+   "afterOffer": 217.6
+  },
+  {
+   "id": "node/254151476",
+   "km": 19.77,
+   "courier": 197.7,
+   "storeFee": 20,
+   "paidDelivery": 217.7,
+   "afterOffer": 217.7
+  },
+  {
+   "id": "node/306115629",
+   "km": 19.82,
+   "courier": 198.2,
+   "storeFee": 20,
+   "paidDelivery": 218.2,
+   "afterOffer": 218.2
+  },
+  {
+   "id": "node/294078135",
+   "km": 19.83,
+   "courier": 198.3,
+   "storeFee": 20,
+   "paidDelivery": 218.3,
+   "afterOffer": 218.3
+  },
+  {
+   "id": "node/10115681335",
+   "km": 19.9,
+   "courier": 199,
+   "storeFee": 20,
+   "paidDelivery": 219,
+   "afterOffer": 219
+  },
+  {
+   "id": "node/306115800",
+   "km": 19.97,
+   "courier": 199.7,
+   "storeFee": 20,
+   "paidDelivery": 219.7,
+   "afterOffer": 219.7
+  },
+  {
+   "id": "node/289513621",
+   "km": 20.1,
+   "courier": 201,
+   "storeFee": 20,
+   "paidDelivery": 221,
+   "afterOffer": 221
+  },
+  {
+   "id": "node/14317438253",
+   "km": 20.11,
+   "courier": 201.1,
+   "storeFee": 20,
+   "paidDelivery": 221.1,
+   "afterOffer": 221.1
+  },
+  {
+   "id": "node/14356320034",
+   "km": 20.12,
+   "courier": 201.2,
+   "storeFee": 20,
+   "paidDelivery": 221.2,
+   "afterOffer": 221.2
+  },
+  {
+   "id": "node/293712223",
+   "km": 20.16,
+   "courier": 201.6,
+   "storeFee": 20,
+   "paidDelivery": 221.6,
+   "afterOffer": 221.6
+  },
+  {
+   "id": "node/14317561210",
+   "km": 20.24,
+   "courier": 202.4,
+   "storeFee": 20,
+   "paidDelivery": 222.4,
+   "afterOffer": 222.4
+  },
+  {
+   "id": "node/14185617499",
+   "km": 20.27,
+   "courier": 202.7,
+   "storeFee": 20,
+   "paidDelivery": 222.7,
+   "afterOffer": 222.7
+  },
+  {
+   "id": "node/256197956",
+   "km": 20.57,
+   "courier": 205.7,
+   "storeFee": 20,
+   "paidDelivery": 225.7,
+   "afterOffer": 225.7
+  },
+  {
+   "id": "node/14061518908",
+   "km": 20.58,
+   "courier": 205.8,
+   "storeFee": 20,
+   "paidDelivery": 225.8,
+   "afterOffer": 225.8
+  },
+  {
+   "id": "node/290646778",
+   "km": 20.59,
+   "courier": 205.9,
+   "storeFee": 20,
+   "paidDelivery": 225.9,
+   "afterOffer": 225.9
+  },
+  {
+   "id": "node/289741257",
+   "km": 20.74,
+   "courier": 207.4,
+   "storeFee": 20,
+   "paidDelivery": 227.4,
+   "afterOffer": 227.4
+  },
+  {
+   "id": "node/254151455",
+   "km": 20.78,
+   "courier": 207.8,
+   "storeFee": 20,
+   "paidDelivery": 227.8,
+   "afterOffer": 227.8
+  },
+  {
+   "id": "node/335750854",
+   "km": 20.83,
+   "courier": 208.3,
+   "storeFee": 20,
+   "paidDelivery": 228.3,
+   "afterOffer": 228.3
+  },
+  {
+   "id": "node/402979599",
+   "km": 20.9,
+   "courier": 209,
+   "storeFee": 20,
+   "paidDelivery": 229,
+   "afterOffer": 229
+  },
+  {
+   "id": "node/14059810774",
+   "km": 21.07,
+   "courier": 210.7,
+   "storeFee": 20,
+   "paidDelivery": 230.7,
+   "afterOffer": 230.7
+  },
+  {
+   "id": "node/254151481",
+   "km": 21.07,
+   "courier": 210.7,
+   "storeFee": 20,
+   "paidDelivery": 230.7,
+   "afterOffer": 230.7
+  },
+  {
+   "id": "node/254150705",
+   "km": 21.1,
+   "courier": 211,
+   "storeFee": 20,
+   "paidDelivery": 231,
+   "afterOffer": 231
+  },
+  {
+   "id": "node/308900749",
+   "km": 21.18,
+   "courier": 211.8,
+   "storeFee": 20,
+   "paidDelivery": 231.8,
+   "afterOffer": 231.8
+  },
+  {
+   "id": "node/14317561212",
+   "km": 21.3,
+   "courier": 213,
+   "storeFee": 20,
+   "paidDelivery": 233,
+   "afterOffer": 233
+  },
+  {
+   "id": "node/14356320035",
+   "km": 21.47,
+   "courier": 214.7,
+   "storeFee": 20,
+   "paidDelivery": 234.7,
+   "afterOffer": 234.7
+  },
+  {
+   "id": "node/14031990825",
+   "km": 21.83,
+   "courier": 218.3,
+   "storeFee": 20,
+   "paidDelivery": 238.3,
+   "afterOffer": 238.3
+  },
+  {
+   "id": "node/335748452",
+   "km": 21.91,
+   "courier": 219.1,
+   "storeFee": 20,
+   "paidDelivery": 239.1,
+   "afterOffer": 239.1
+  },
+  {
+   "id": "node/289741260",
+   "km": 21.93,
+   "courier": 219.3,
+   "storeFee": 20,
+   "paidDelivery": 239.3,
+   "afterOffer": 239.3
+  },
+  {
+   "id": "node/290645397",
+   "km": 21.96,
+   "courier": 219.6,
+   "storeFee": 20,
+   "paidDelivery": 239.6,
+   "afterOffer": 239.6
+  },
+  {
+   "id": "node/14351637239",
+   "km": 22.06,
+   "courier": 220.6,
+   "storeFee": 20,
+   "paidDelivery": 240.6,
+   "afterOffer": 240.6
+  },
+  {
+   "id": "node/290347194",
+   "km": 22.07,
+   "courier": 220.7,
+   "storeFee": 20,
+   "paidDelivery": 240.7,
+   "afterOffer": 240.7
+  },
+  {
+   "id": "node/14351637237",
+   "km": 22.07,
+   "courier": 220.7,
+   "storeFee": 20,
+   "paidDelivery": 240.7,
+   "afterOffer": 240.7
+  },
+  {
+   "id": "node/1891061628",
+   "km": 22.11,
+   "courier": 221.1,
+   "storeFee": 20,
+   "paidDelivery": 241.1,
+   "afterOffer": 241.1
+  },
+  {
+   "id": "node/306118067",
+   "km": 22.13,
+   "courier": 221.3,
+   "storeFee": 20,
+   "paidDelivery": 241.3,
+   "afterOffer": 241.3
+  },
+  {
+   "id": "node/14031505896",
+   "km": 22.14,
+   "courier": 221.4,
+   "storeFee": 20,
+   "paidDelivery": 241.4,
+   "afterOffer": 241.4
+  },
+  {
+   "id": "node/14058818061",
+   "km": 22.15,
+   "courier": 221.5,
+   "storeFee": 20,
+   "paidDelivery": 241.5,
+   "afterOffer": 241.5
+  },
+  {
+   "id": "node/14355174768",
+   "km": 22.15,
+   "courier": 221.5,
+   "storeFee": 20,
+   "paidDelivery": 241.5,
+   "afterOffer": 241.5
+  },
+  {
+   "id": "node/256197959",
+   "km": 22.3,
+   "courier": 223,
+   "storeFee": 20,
+   "paidDelivery": 243,
+   "afterOffer": 243
+  },
+  {
+   "id": "node/304275581",
+   "km": 22.38,
+   "courier": 223.8,
+   "storeFee": 20,
+   "paidDelivery": 243.8,
+   "afterOffer": 243.8
+  },
+  {
+   "id": "node/403099492",
+   "km": 22.39,
+   "courier": 223.9,
+   "storeFee": 20,
+   "paidDelivery": 243.9,
+   "afterOffer": 243.9
+  },
+  {
+   "id": "node/417915587",
+   "km": 22.63,
+   "courier": 226.3,
+   "storeFee": 20,
+   "paidDelivery": 246.3,
+   "afterOffer": 246.3
+  },
+  {
+   "id": "node/14349306022",
+   "km": 22.74,
+   "courier": 227.4,
+   "storeFee": 20,
+   "paidDelivery": 247.4,
+   "afterOffer": 247.4
+  },
+  {
+   "id": "node/282001734",
+   "km": 22.82,
+   "courier": 228.2,
+   "storeFee": 20,
+   "paidDelivery": 248.2,
+   "afterOffer": 248.2
+  },
+  {
+   "id": "node/306118071",
+   "km": 22.92,
+   "courier": 229.2,
+   "storeFee": 20,
+   "paidDelivery": 249.2,
+   "afterOffer": 249.2
+  },
+  {
+   "id": "node/978213058",
+   "km": 22.92,
+   "courier": 229.2,
+   "storeFee": 20,
+   "paidDelivery": 249.2,
+   "afterOffer": 249.2
+  },
+  {
+   "id": "node/14350035041",
+   "km": 22.93,
+   "courier": 229.3,
+   "storeFee": 20,
+   "paidDelivery": 249.3,
+   "afterOffer": 249.3
+  },
+  {
+   "id": "node/14352457270",
+   "km": 23.01,
+   "courier": 230.1,
+   "storeFee": 20,
+   "paidDelivery": 250.1,
+   "afterOffer": 250.1
+  },
+  {
+   "id": "node/1446805945",
+   "km": 23.06,
+   "courier": 230.6,
+   "storeFee": 20,
+   "paidDelivery": 250.6,
+   "afterOffer": 250.6
+  },
+  {
+   "id": "node/14358054415",
+   "km": 23.43,
+   "courier": 234.3,
+   "storeFee": 20,
+   "paidDelivery": 254.3,
+   "afterOffer": 254.3
+  },
+  {
+   "id": "node/403099325",
+   "km": 23.53,
+   "courier": 235.3,
+   "storeFee": 20,
+   "paidDelivery": 255.3,
+   "afterOffer": 255.3
+  },
+  {
+   "id": "node/11728015253",
+   "km": 23.61,
+   "courier": 236.1,
+   "storeFee": 20,
+   "paidDelivery": 256.1,
+   "afterOffer": 256.1
+  },
+  {
+   "id": "node/14286250806",
+   "km": 23.62,
+   "courier": 236.2,
+   "storeFee": 20,
+   "paidDelivery": 256.2,
+   "afterOffer": 256.2
+  },
+  {
+   "id": "node/321661370",
+   "km": 23.63,
+   "courier": 236.3,
+   "storeFee": 20,
+   "paidDelivery": 256.3,
+   "afterOffer": 256.3
+  },
+  {
+   "id": "node/289968698",
+   "km": 23.64,
+   "courier": 236.4,
+   "storeFee": 20,
+   "paidDelivery": 256.4,
+   "afterOffer": 256.4
+  },
+  {
+   "id": "node/289741266",
+   "km": 23.69,
+   "courier": 236.9,
+   "storeFee": 20,
+   "paidDelivery": 256.9,
+   "afterOffer": 256.9
+  },
+  {
+   "id": "node/294080111",
+   "km": 23.73,
+   "courier": 237.3,
+   "storeFee": 20,
+   "paidDelivery": 257.3,
+   "afterOffer": 257.3
+  },
+  {
+   "id": "node/344732792",
+   "km": 23.74,
+   "courier": 237.4,
+   "storeFee": 20,
+   "paidDelivery": 257.4,
+   "afterOffer": 257.4
+  },
+  {
+   "id": "node/290019906",
+   "km": 23.84,
+   "courier": 238.4,
+   "storeFee": 20,
+   "paidDelivery": 258.4,
+   "afterOffer": 258.4
+  },
+  {
+   "id": "node/335755162",
+   "km": 23.85,
+   "courier": 238.5,
+   "storeFee": 20,
+   "paidDelivery": 258.5,
+   "afterOffer": 258.5
+  },
+  {
+   "id": "node/14352457271",
+   "km": 24.03,
+   "courier": 240.3,
+   "storeFee": 20,
+   "paidDelivery": 260.3,
+   "afterOffer": 260.3
+  },
+  {
+   "id": "node/14352457272",
+   "km": 24.08,
+   "courier": 240.8,
+   "storeFee": 20,
+   "paidDelivery": 260.8,
+   "afterOffer": 260.8
+  },
+  {
+   "id": "node/14052131895",
+   "km": 24.16,
+   "courier": 241.6,
+   "storeFee": 20,
+   "paidDelivery": 261.6,
+   "afterOffer": 261.6
+  },
+  {
+   "id": "node/335753159",
+   "km": 24.19,
+   "courier": 241.9,
+   "storeFee": 20,
+   "paidDelivery": 261.9,
+   "afterOffer": 261.9
+  },
+  {
+   "id": "node/344732795",
+   "km": 24.2,
+   "courier": 242,
+   "storeFee": 20,
+   "paidDelivery": 262,
+   "afterOffer": 262
+  },
+  {
+   "id": "node/1449920417",
+   "km": 24.25,
+   "courier": 242.5,
+   "storeFee": 20,
+   "paidDelivery": 262.5,
+   "afterOffer": 262.5
+  },
+  {
+   "id": "node/978213164",
+   "km": 24.6,
+   "courier": 246,
+   "storeFee": 20,
+   "paidDelivery": 266,
+   "afterOffer": 266
+  },
+  {
+   "id": "node/289687358",
+   "km": 24.73,
+   "courier": 247.3,
+   "storeFee": 20,
+   "paidDelivery": 267.3,
+   "afterOffer": 267.3
+  },
+  {
+   "id": "node/403098936",
+   "km": 24.74,
+   "courier": 247.4,
+   "storeFee": 20,
+   "paidDelivery": 267.4,
+   "afterOffer": 267.4
+  },
+  {
+   "id": "node/335748740",
+   "km": 24.77,
+   "courier": 247.7,
+   "storeFee": 20,
+   "paidDelivery": 267.7,
+   "afterOffer": 267.7
+  },
+  {
+   "id": "node/14356415844",
+   "km": 24.92,
+   "courier": 249.2,
+   "storeFee": 20,
+   "paidDelivery": 269.2,
+   "afterOffer": 269.2
+  },
+  {
+   "id": "node/321663368",
+   "km": 25.07,
+   "courier": 250.7,
+   "storeFee": 20,
+   "paidDelivery": 270.7,
+   "afterOffer": 270.7
+  },
+  {
+   "id": "node/321659378",
+   "km": 25.17,
+   "courier": 251.7,
+   "storeFee": 20,
+   "paidDelivery": 271.7,
+   "afterOffer": 271.7
+  },
+  {
+   "id": "node/340358334",
+   "km": 25.21,
+   "courier": 252.1,
+   "storeFee": 20,
+   "paidDelivery": 272.1,
+   "afterOffer": 272.1
+  },
+  {
+   "id": "node/14356659614",
+   "km": 25.24,
+   "courier": 252.4,
+   "storeFee": 20,
+   "paidDelivery": 272.4,
+   "afterOffer": 272.4
+  },
+  {
+   "id": "node/321661517",
+   "km": 25.38,
+   "courier": 253.8,
+   "storeFee": 20,
+   "paidDelivery": 273.8,
+   "afterOffer": 273.8
+  },
+  {
+   "id": "node/8430636724",
+   "km": 25.44,
+   "courier": 254.4,
+   "storeFee": 20,
+   "paidDelivery": 274.4,
+   "afterOffer": 274.4
+  },
+  {
+   "id": "node/14352175928",
+   "km": 25.51,
+   "courier": 255.1,
+   "storeFee": 20,
+   "paidDelivery": 275.1,
+   "afterOffer": 275.1
+  },
+  {
+   "id": "node/306117874",
+   "km": 25.6,
+   "courier": 256,
+   "storeFee": 20,
+   "paidDelivery": 276,
+   "afterOffer": 276
+  },
+  {
+   "id": "node/340356305",
+   "km": 25.62,
+   "courier": 256.2,
+   "storeFee": 20,
+   "paidDelivery": 276.2,
+   "afterOffer": 276.2
+  },
+  {
+   "id": "node/256203138",
+   "km": 25.73,
+   "courier": 257.3,
+   "storeFee": 20,
+   "paidDelivery": 277.3,
+   "afterOffer": 277.3
+  },
+  {
+   "id": "node/14356415841",
+   "km": 25.83,
+   "courier": 258.3,
+   "storeFee": 20,
+   "paidDelivery": 278.3,
+   "afterOffer": 278.3
+  },
+  {
+   "id": "node/14352457273",
+   "km": 25.87,
+   "courier": 258.7,
+   "storeFee": 20,
+   "paidDelivery": 278.7,
+   "afterOffer": 278.7
+  },
+  {
+   "id": "node/1449921906",
+   "km": 25.88,
+   "courier": 258.8,
+   "storeFee": 20,
+   "paidDelivery": 278.8,
+   "afterOffer": 278.8
+  },
+  {
+   "id": "node/321663416",
+   "km": 25.91,
+   "courier": 259.1,
+   "storeFee": 20,
+   "paidDelivery": 279.1,
+   "afterOffer": 279.1
+  },
+  {
+   "id": "node/306115841",
+   "km": 25.99,
+   "courier": 259.9,
+   "storeFee": 20,
+   "paidDelivery": 279.9,
+   "afterOffer": 279.9
+  },
+  {
+   "id": "node/402750049",
+   "km": 26.12,
+   "courier": 261.2,
+   "storeFee": 20,
+   "paidDelivery": 281.2,
+   "afterOffer": 281.2
+  },
+  {
+   "id": "node/393784007",
+   "km": 26.19,
+   "courier": 261.9,
+   "storeFee": 20,
+   "paidDelivery": 281.9,
+   "afterOffer": 281.9
+  },
+  {
+   "id": "node/403209706",
+   "km": 26.24,
+   "courier": 262.4,
+   "storeFee": 20,
+   "paidDelivery": 282.4,
+   "afterOffer": 282.4
+  },
+  {
+   "id": "node/14356415843",
+   "km": 26.33,
+   "courier": 263.3,
+   "storeFee": 20,
+   "paidDelivery": 283.3,
+   "afterOffer": 283.3
+  },
+  {
+   "id": "node/313280567",
+   "km": 26.38,
+   "courier": 263.8,
+   "storeFee": 20,
+   "paidDelivery": 283.8,
+   "afterOffer": 283.8
+  },
+  {
+   "id": "node/293704147",
+   "km": 26.43,
+   "courier": 264.3,
+   "storeFee": 20,
+   "paidDelivery": 284.3,
+   "afterOffer": 284.3
+  },
+  {
+   "id": "node/14356415842",
+   "km": 26.47,
+   "courier": 264.7,
+   "storeFee": 20,
+   "paidDelivery": 284.7,
+   "afterOffer": 284.7
+  },
+  {
+   "id": "node/256203139",
+   "km": 26.52,
+   "courier": 265.2,
+   "storeFee": 20,
+   "paidDelivery": 285.2,
+   "afterOffer": 285.2
+  },
+  {
+   "id": "node/335755198",
+   "km": 26.61,
+   "courier": 266.1,
+   "storeFee": 20,
+   "paidDelivery": 286.1,
+   "afterOffer": 286.1
+  },
+  {
+   "id": "node/340357907",
+   "km": 26.75,
+   "courier": 267.5,
+   "storeFee": 20,
+   "paidDelivery": 287.5,
+   "afterOffer": 287.5
+  },
+  {
+   "id": "node/14356659629",
+   "km": 26.85,
+   "courier": 268.5,
+   "storeFee": 20,
+   "paidDelivery": 288.5,
+   "afterOffer": 288.5
+  },
+  {
+   "id": "node/344908762",
+   "km": 26.92,
+   "courier": 269.2,
+   "storeFee": 20,
+   "paidDelivery": 289.2,
+   "afterOffer": 289.2
+  },
+  {
+   "id": "node/11013328843",
+   "km": 27.01,
+   "courier": 270.1,
+   "storeFee": 20,
+   "paidDelivery": 290.1,
+   "afterOffer": 290.1
+  },
+  {
+   "id": "node/403149390",
+   "km": 27.02,
+   "courier": 270.2,
+   "storeFee": 20,
+   "paidDelivery": 290.2,
+   "afterOffer": 290.2
+  },
+  {
+   "id": "node/344731820",
+   "km": 27.03,
+   "courier": 270.3,
+   "storeFee": 20,
+   "paidDelivery": 290.3,
+   "afterOffer": 290.3
+  },
+  {
+   "id": "node/403065037",
+   "km": 27.05,
+   "courier": 270.5,
+   "storeFee": 20,
+   "paidDelivery": 290.5,
+   "afterOffer": 290.5
+  },
+  {
+   "id": "node/403065034",
+   "km": 27.42,
+   "courier": 274.2,
+   "storeFee": 20,
+   "paidDelivery": 294.2,
+   "afterOffer": 294.2
+  },
+  {
+   "id": "node/6129432715",
+   "km": 27.51,
+   "courier": 275.1,
+   "storeFee": 20,
+   "paidDelivery": 295.1,
+   "afterOffer": 295.1
+  },
+  {
+   "id": "node/14352457274",
+   "km": 27.53,
+   "courier": 275.3,
+   "storeFee": 20,
+   "paidDelivery": 295.3,
+   "afterOffer": 295.3
+  },
+  {
+   "id": "node/14063612825",
+   "km": 27.57,
+   "courier": 275.7,
+   "storeFee": 20,
+   "paidDelivery": 295.7,
+   "afterOffer": 295.7
+  },
+  {
+   "id": "node/282003246",
+   "km": 27.73,
+   "courier": 277.3,
+   "storeFee": 20,
+   "paidDelivery": 297.3,
+   "afterOffer": 297.3
+  },
+  {
+   "id": "node/308875320",
+   "km": 27.77,
+   "courier": 277.7,
+   "storeFee": 20,
+   "paidDelivery": 297.7,
+   "afterOffer": 297.7
+  },
+  {
+   "id": "node/403077502",
+   "km": 27.87,
+   "courier": 278.7,
+   "storeFee": 20,
+   "paidDelivery": 298.7,
+   "afterOffer": 298.7
+  },
+  {
+   "id": "node/403108669",
+   "km": 27.95,
+   "courier": 279.5,
+   "storeFee": 20,
+   "paidDelivery": 299.5,
+   "afterOffer": 299.5
+  },
+  {
+   "id": "node/282003688",
+   "km": 28.3,
+   "courier": 283,
+   "storeFee": 20,
+   "paidDelivery": 303,
+   "afterOffer": 303
+  },
+  {
+   "id": "node/14038759249",
+   "km": 28.33,
+   "courier": 283.3,
+   "storeFee": 20,
+   "paidDelivery": 303.3,
+   "afterOffer": 303.3
+  },
+  {
+   "id": "node/14052131896",
+   "km": 28.44,
+   "courier": 284.4,
+   "storeFee": 20,
+   "paidDelivery": 304.4,
+   "afterOffer": 304.4
+  },
+  {
+   "id": "node/344908326",
+   "km": 28.53,
+   "courier": 285.3,
+   "storeFee": 20,
+   "paidDelivery": 305.3,
+   "afterOffer": 305.3
+  },
+  {
+   "id": "node/14031488244",
+   "km": 28.57,
+   "courier": 285.7,
+   "storeFee": 20,
+   "paidDelivery": 305.7,
+   "afterOffer": 305.7
+  },
+  {
+   "id": "node/313281569",
+   "km": 28.69,
+   "courier": 286.9,
+   "storeFee": 20,
+   "paidDelivery": 306.9,
+   "afterOffer": 306.9
+  },
+  {
+   "id": "node/14362322365",
+   "km": 28.73,
+   "courier": 287.3,
+   "storeFee": 20,
+   "paidDelivery": 307.3,
+   "afterOffer": 307.3
+  },
+  {
+   "id": "node/14031990824",
+   "km": 28.94,
+   "courier": 289.4,
+   "storeFee": 20,
+   "paidDelivery": 309.4,
+   "afterOffer": 309.4
+  },
+  {
+   "id": "node/1180849775",
+   "km": 29.13,
+   "courier": 291.3,
+   "storeFee": 20,
+   "paidDelivery": 311.3,
+   "afterOffer": 311.3
+  },
+  {
+   "id": "node/14351693446",
+   "km": 29.27,
+   "courier": 292.7,
+   "storeFee": 20,
+   "paidDelivery": 312.7,
+   "afterOffer": 312.7
+  },
+  {
+   "id": "node/14267408304",
+   "km": 29.29,
+   "courier": 292.9,
+   "storeFee": 20,
+   "paidDelivery": 312.9,
+   "afterOffer": 312.9
+  },
+  {
+   "id": "node/1184470607",
+   "km": 29.35,
+   "courier": 293.5,
+   "storeFee": 20,
+   "paidDelivery": 313.5,
+   "afterOffer": 313.5
+  },
+  {
+   "id": "node/9853561284",
+   "km": 29.4,
+   "courier": 294,
+   "storeFee": 20,
+   "paidDelivery": 314,
+   "afterOffer": 314
+  },
+  {
+   "id": "node/1446805943",
+   "km": 29.56,
+   "courier": 295.6,
+   "storeFee": 20,
+   "paidDelivery": 315.6,
+   "afterOffer": 315.6
+  },
+  {
+   "id": "node/14045532123",
+   "km": 29.69,
+   "courier": 296.9,
+   "storeFee": 20,
+   "paidDelivery": 316.9,
+   "afterOffer": 316.9
+  },
+  {
+   "id": "node/306117685",
+   "km": 29.8,
+   "courier": 298,
+   "storeFee": 20,
+   "paidDelivery": 318,
+   "afterOffer": 318
+  },
+  {
+   "id": "way/319828746",
+   "km": 29.92,
+   "courier": 299.2,
+   "storeFee": 20,
+   "paidDelivery": 319.2,
+   "afterOffer": 319.2
+  },
+  {
+   "id": "node/14286250807",
+   "km": 30.02,
+   "courier": 300.2,
+   "storeFee": 20,
+   "paidDelivery": 320.2,
+   "afterOffer": 320.2
+  },
+  {
+   "id": "node/344731814",
+   "km": 30.15,
+   "courier": 301.5,
+   "storeFee": 20,
+   "paidDelivery": 321.5,
+   "afterOffer": 321.5
+  },
+  {
+   "id": "node/1446805942",
+   "km": 30.15,
+   "courier": 301.5,
+   "storeFee": 20,
+   "paidDelivery": 321.5,
+   "afterOffer": 321.5
+  },
+  {
+   "id": "node/14260826285",
+   "km": 30.67,
+   "courier": 306.7,
+   "storeFee": 20,
+   "paidDelivery": 326.7,
+   "afterOffer": 326.7
+  },
+  {
+   "id": "node/403149391",
+   "km": 30.79,
+   "courier": 307.9,
+   "storeFee": 20,
+   "paidDelivery": 327.9,
+   "afterOffer": 327.9
+  },
+  {
+   "id": "node/13630256025",
+   "km": 30.83,
+   "courier": 308.3,
+   "storeFee": 20,
+   "paidDelivery": 328.3,
+   "afterOffer": 328.3
+  },
+  {
+   "id": "node/14038759248",
+   "km": 30.91,
+   "courier": 309.1,
+   "storeFee": 20,
+   "paidDelivery": 329.1,
+   "afterOffer": 329.1
+  },
+  {
+   "id": "node/1180849778",
+   "km": 30.93,
+   "courier": 309.3,
+   "storeFee": 20,
+   "paidDelivery": 329.3,
+   "afterOffer": 329.3
+  },
+  {
+   "id": "node/12458053019",
+   "km": 31.04,
+   "courier": 310.4,
+   "storeFee": 20,
+   "paidDelivery": 330.4,
+   "afterOffer": 330.4
+  },
+  {
+   "id": "node/344722374",
+   "km": 31.06,
+   "courier": 310.6,
+   "storeFee": 20,
+   "paidDelivery": 330.6,
+   "afterOffer": 330.6
+  },
+  {
+   "id": "node/12916928116",
+   "km": 31.15,
+   "courier": 311.5,
+   "storeFee": 20,
+   "paidDelivery": 331.5,
+   "afterOffer": 331.5
+  },
+  {
+   "id": "node/335758183",
+   "km": 31.19,
+   "courier": 311.9,
+   "storeFee": 20,
+   "paidDelivery": 331.9,
+   "afterOffer": 331.9
+  },
+  {
+   "id": "node/12997864930",
+   "km": 31.47,
+   "courier": 314.7,
+   "storeFee": 20,
+   "paidDelivery": 334.7,
+   "afterOffer": 334.7
+  },
+  {
+   "id": "node/339983986",
+   "km": 31.55,
+   "courier": 315.5,
+   "storeFee": 20,
+   "paidDelivery": 335.5,
+   "afterOffer": 335.5
+  },
+  {
+   "id": "node/14286250805",
+   "km": 31.62,
+   "courier": 316.2,
+   "storeFee": 20,
+   "paidDelivery": 336.2,
+   "afterOffer": 336.2
+  },
+  {
+   "id": "node/344731812",
+   "km": 31.96,
+   "courier": 319.6,
+   "storeFee": 20,
+   "paidDelivery": 339.6,
+   "afterOffer": 339.6
+  },
+  {
+   "id": "node/14260826286",
+   "km": 32.14,
+   "courier": 321.4,
+   "storeFee": 20,
+   "paidDelivery": 341.4,
+   "afterOffer": 341.4
+  },
+  {
+   "id": "node/9942141872",
+   "km": 32.49,
+   "courier": 324.9,
+   "storeFee": 20,
+   "paidDelivery": 344.9,
+   "afterOffer": 344.9
+  },
+  {
+   "id": "node/309346479",
+   "km": 32.91,
+   "courier": 329.1,
+   "storeFee": 20,
+   "paidDelivery": 349.1,
+   "afterOffer": 349.1
+  },
+  {
+   "id": "node/344722364",
+   "km": 32.94,
+   "courier": 329.4,
+   "storeFee": 20,
+   "paidDelivery": 349.4,
+   "afterOffer": 349.4
+  },
+  {
+   "id": "node/281997418",
+   "km": 33.07,
+   "courier": 330.7,
+   "storeFee": 20,
+   "paidDelivery": 350.7,
+   "afterOffer": 350.7
+  },
+  {
+   "id": "node/344736704",
+   "km": 33.23,
+   "courier": 332.3,
+   "storeFee": 20,
+   "paidDelivery": 352.3,
+   "afterOffer": 352.3
+  },
+  {
+   "id": "node/332382930",
+   "km": 33.24,
+   "courier": 332.4,
+   "storeFee": 20,
+   "paidDelivery": 352.4,
+   "afterOffer": 352.4
+  },
+  {
+   "id": "node/373077161",
+   "km": 33.34,
+   "courier": 333.4,
+   "storeFee": 20,
+   "paidDelivery": 353.4,
+   "afterOffer": 353.4
+  },
+  {
+   "id": "node/403149395",
+   "km": 33.65,
+   "courier": 336.5,
+   "storeFee": 20,
+   "paidDelivery": 356.5,
+   "afterOffer": 356.5
+  },
+  {
+   "id": "node/344847250",
+   "km": 33.72,
+   "courier": 337.2,
+   "storeFee": 20,
+   "paidDelivery": 357.2,
+   "afterOffer": 357.2
+  },
+  {
+   "id": "node/403149393",
+   "km": 33.83,
+   "courier": 338.3,
+   "storeFee": 20,
+   "paidDelivery": 358.3,
+   "afterOffer": 358.3
+  },
+  {
+   "id": "node/14352175932",
+   "km": 34.02,
+   "courier": 340.2,
+   "storeFee": 20,
+   "paidDelivery": 360.2,
+   "afterOffer": 360.2
+  },
+  {
+   "id": "node/344727254",
+   "km": 34.18,
+   "courier": 341.8,
+   "storeFee": 20,
+   "paidDelivery": 361.8,
+   "afterOffer": 361.8
+  },
+  {
+   "id": "node/332382931",
+   "km": 34.34,
+   "courier": 343.4,
+   "storeFee": 20,
+   "paidDelivery": 363.4,
+   "afterOffer": 363.4
+  },
+  {
+   "id": "node/309346481",
+   "km": 34.5,
+   "courier": 345,
+   "storeFee": 20,
+   "paidDelivery": 365,
+   "afterOffer": 365
+  },
+  {
+   "id": "node/335757346",
+   "km": 34.56,
+   "courier": 345.6,
+   "storeFee": 20,
+   "paidDelivery": 365.6,
+   "afterOffer": 365.6
+  },
+  {
+   "id": "node/309346480",
+   "km": 34.84,
+   "courier": 348.4,
+   "storeFee": 20,
+   "paidDelivery": 368.4,
+   "afterOffer": 368.4
+  },
+  {
+   "id": "node/14362322366",
+   "km": 34.97,
+   "courier": 349.7,
+   "storeFee": 20,
+   "paidDelivery": 369.7,
+   "afterOffer": 369.7
+  },
+  {
+   "id": "node/11013328845",
+   "km": 35.1,
+   "courier": 351,
+   "storeFee": 20,
+   "paidDelivery": 371,
+   "afterOffer": 371
+  },
+  {
+   "id": "node/344736703",
+   "km": 35.13,
+   "courier": 351.3,
+   "storeFee": 20,
+   "paidDelivery": 371.3,
+   "afterOffer": 371.3
+  },
+  {
+   "id": "node/11014895007",
+   "km": 35.35,
+   "courier": 353.5,
+   "storeFee": 20,
+   "paidDelivery": 373.5,
+   "afterOffer": 373.5
+  },
+  {
+   "id": "node/344722373",
+   "km": 35.4,
+   "courier": 354,
+   "storeFee": 20,
+   "paidDelivery": 374,
+   "afterOffer": 374
+  },
+  {
+   "id": "node/359133783",
+   "km": 35.46,
+   "courier": 354.6,
+   "storeFee": 20,
+   "paidDelivery": 374.6,
+   "afterOffer": 374.6
+  },
+  {
+   "id": "node/14261880738",
+   "km": 35.75,
+   "courier": 357.5,
+   "storeFee": 20,
+   "paidDelivery": 377.5,
+   "afterOffer": 377.5
+  },
+  {
+   "id": "node/11013328844",
+   "km": 36.63,
+   "courier": 366.3,
+   "storeFee": 20,
+   "paidDelivery": 386.3,
+   "afterOffer": 386.3
+  },
+  {
+   "id": "node/826126983",
+   "km": 36.7,
+   "courier": 367,
+   "storeFee": 20,
+   "paidDelivery": 387,
+   "afterOffer": 387
+  },
+  {
+   "id": "node/14261880737",
+   "km": 38,
+   "courier": 380,
+   "storeFee": 20,
+   "paidDelivery": 400,
+   "afterOffer": 400
+  },
+  {
+   "id": "node/403122685",
+   "km": 39.04,
+   "courier": 390.4,
+   "storeFee": 20,
+   "paidDelivery": 410.4,
+   "afterOffer": 410.4
+  },
+  {
+   "id": "node/14342397873",
+   "km": 39.57,
+   "courier": 395.7,
+   "storeFee": 20,
+   "paidDelivery": 415.7,
+   "afterOffer": 415.7
+  },
+  {
+   "id": "node/14342397872",
+   "km": 40.29,
+   "courier": 402.9,
+   "storeFee": 20,
+   "paidDelivery": 422.9,
+   "afterOffer": 422.9
+  },
+  {
+   "id": "node/11014847700",
+   "km": 41.36,
+   "courier": 413.6,
+   "storeFee": 20,
+   "paidDelivery": 433.6,
+   "afterOffer": 433.6
+  }
+ ],
+ "wards": [
+  {
+   "ward": 1,
+   "km": 34.84,
+   "courier": 348.4,
+   "paidDelivery": 368.4,
+   "afterOffer": 368.4
+  },
+  {
+   "ward": 2,
+   "km": 33.34,
+   "courier": 333.4,
+   "paidDelivery": 353.4,
+   "afterOffer": 353.4
+  },
+  {
+   "ward": 3,
+   "km": 31.04,
+   "courier": 310.4,
+   "paidDelivery": 330.4,
+   "afterOffer": 330.4
+  },
+  {
+   "ward": 4,
+   "km": 33.07,
+   "courier": 330.7,
+   "paidDelivery": 350.7,
+   "afterOffer": 350.7
+  },
+  {
+   "ward": 5,
+   "km": 28.73,
+   "courier": 287.3,
+   "paidDelivery": 307.3,
+   "afterOffer": 307.3
+  },
+  {
+   "ward": 6,
+   "km": 31.16,
+   "courier": 311.6,
+   "paidDelivery": 331.6,
+   "afterOffer": 331.6
+  },
+  {
+   "ward": 7,
+   "km": 31.15,
+   "courier": 311.5,
+   "paidDelivery": 331.5,
+   "afterOffer": 331.5
+  },
+  {
+   "ward": 8,
+   "km": 27.06,
+   "courier": 270.6,
+   "paidDelivery": 290.6,
+   "afterOffer": 290.6
+  },
+  {
+   "ward": 9,
+   "km": 26.37,
+   "courier": 263.7,
+   "paidDelivery": 283.7,
+   "afterOffer": 283.7
+  },
+  {
+   "ward": 10,
+   "km": 27.12,
+   "courier": 271.2,
+   "paidDelivery": 291.2,
+   "afterOffer": 291.2
+  },
+  {
+   "ward": 11,
+   "km": 26.19,
+   "courier": 261.9,
+   "paidDelivery": 281.9,
+   "afterOffer": 281.9
+  },
+  {
+   "ward": 12,
+   "km": 25.44,
+   "courier": 254.4,
+   "paidDelivery": 274.4,
+   "afterOffer": 274.4
+  },
+  {
+   "ward": 13,
+   "km": 25.28,
+   "courier": 252.8,
+   "paidDelivery": 272.8,
+   "afterOffer": 272.8
+  },
+  {
+   "ward": 14,
+   "km": 24.92,
+   "courier": 249.2,
+   "paidDelivery": 269.2,
+   "afterOffer": 269.2
+  },
+  {
+   "ward": 15,
+   "km": 30.15,
+   "courier": 301.5,
+   "paidDelivery": 321.5,
+   "afterOffer": 321.5
+  },
+  {
+   "ward": 16,
+   "km": 29.35,
+   "courier": 293.5,
+   "paidDelivery": 313.5,
+   "afterOffer": 313.5
+  },
+  {
+   "ward": 17,
+   "km": 25.07,
+   "courier": 250.7,
+   "paidDelivery": 270.7,
+   "afterOffer": 270.7
+  },
+  {
+   "ward": 18,
+   "km": 28.3,
+   "courier": 283,
+   "paidDelivery": 303,
+   "afterOffer": 303
+  },
+  {
+   "ward": 19,
+   "km": 24.6,
+   "courier": 246,
+   "paidDelivery": 266,
+   "afterOffer": 266
+  },
+  {
+   "ward": 20,
+   "km": 26.47,
+   "courier": 264.7,
+   "paidDelivery": 284.7,
+   "afterOffer": 284.7
+  },
+  {
+   "ward": 21,
+   "km": 26.85,
+   "courier": 268.5,
+   "paidDelivery": 288.5,
+   "afterOffer": 288.5
+  },
+  {
+   "ward": 22,
+   "km": 27.54,
+   "courier": 275.4,
+   "paidDelivery": 295.4,
+   "afterOffer": 295.4
+  },
+  {
+   "ward": 23,
+   "km": 24.16,
+   "courier": 241.6,
+   "paidDelivery": 261.6,
+   "afterOffer": 261.6
+  },
+  {
+   "ward": 24,
+   "km": 23.65,
+   "courier": 236.5,
+   "paidDelivery": 256.5,
+   "afterOffer": 256.5
+  },
+  {
+   "ward": 25,
+   "km": 21.83,
+   "courier": 218.3,
+   "paidDelivery": 238.3,
+   "afterOffer": 238.3
+  },
+  {
+   "ward": 26,
+   "km": 23.63,
+   "courier": 236.3,
+   "paidDelivery": 256.3,
+   "afterOffer": 256.3
+  },
+  {
+   "ward": 27,
+   "km": 26.12,
+   "courier": 261.2,
+   "paidDelivery": 281.2,
+   "afterOffer": 281.2
+  },
+  {
+   "ward": 28,
+   "km": 25.38,
+   "courier": 253.8,
+   "paidDelivery": 273.8,
+   "afterOffer": 273.8
+  },
+  {
+   "ward": 29,
+   "km": 20.27,
+   "courier": 202.7,
+   "paidDelivery": 222.7,
+   "afterOffer": 222.7
+  },
+  {
+   "ward": 30,
+   "km": 19.55,
+   "courier": 195.5,
+   "paidDelivery": 215.5,
+   "afterOffer": 215.5
+  },
+  {
+   "ward": 31,
+   "km": 23.06,
+   "courier": 230.6,
+   "paidDelivery": 250.6,
+   "afterOffer": 250.6
+  },
+  {
+   "ward": 32,
+   "km": 19.72,
+   "courier": 197.2,
+   "paidDelivery": 217.2,
+   "afterOffer": 217.2
+  },
+  {
+   "ward": 33,
+   "km": 17.98,
+   "courier": 179.8,
+   "paidDelivery": 199.8,
+   "afterOffer": 199.8
+  },
+  {
+   "ward": 34,
+   "km": 24.92,
+   "courier": 249.2,
+   "paidDelivery": 269.2,
+   "afterOffer": 269.2
+  },
+  {
+   "ward": 35,
+   "km": 26.43,
+   "courier": 264.3,
+   "paidDelivery": 284.3,
+   "afterOffer": 284.3
+  },
+  {
+   "ward": 36,
+   "km": 22.38,
+   "courier": 223.8,
+   "paidDelivery": 243.8,
+   "afterOffer": 243.8
+  },
+  {
+   "ward": 37,
+   "km": 22.74,
+   "courier": 227.4,
+   "paidDelivery": 247.4,
+   "afterOffer": 247.4
+  },
+  {
+   "ward": 38,
+   "km": 24.93,
+   "courier": 249.3,
+   "paidDelivery": 269.3,
+   "afterOffer": 269.3
+  },
+  {
+   "ward": 39,
+   "km": 23.64,
+   "courier": 236.4,
+   "paidDelivery": 256.4,
+   "afterOffer": 256.4
+  },
+  {
+   "ward": 40,
+   "km": 23.69,
+   "courier": 236.9,
+   "paidDelivery": 256.9,
+   "afterOffer": 256.9
+  },
+  {
+   "ward": 41,
+   "km": 21.11,
+   "courier": 211.1,
+   "paidDelivery": 231.1,
+   "afterOffer": 231.1
+  },
+  {
+   "ward": 42,
+   "km": 21.93,
+   "courier": 219.3,
+   "paidDelivery": 239.3,
+   "afterOffer": 239.3
+  },
+  {
+   "ward": 43,
+   "km": 22.34,
+   "courier": 223.4,
+   "paidDelivery": 243.4,
+   "afterOffer": 243.4
+  },
+  {
+   "ward": 44,
+   "km": 22.06,
+   "courier": 220.6,
+   "paidDelivery": 240.6,
+   "afterOffer": 240.6
+  },
+  {
+   "ward": 45,
+   "km": 20.78,
+   "courier": 207.8,
+   "paidDelivery": 227.8,
+   "afterOffer": 227.8
+  },
+  {
+   "ward": 46,
+   "km": 19.77,
+   "courier": 197.7,
+   "paidDelivery": 217.7,
+   "afterOffer": 217.7
+  },
+  {
+   "ward": 47,
+   "km": 20.27,
+   "courier": 202.7,
+   "paidDelivery": 222.7,
+   "afterOffer": 222.7
+  },
+  {
+   "ward": 48,
+   "km": 21.07,
+   "courier": 210.7,
+   "paidDelivery": 230.7,
+   "afterOffer": 230.7
+  },
+  {
+   "ward": 49,
+   "km": 20.74,
+   "courier": 207.4,
+   "paidDelivery": 227.4,
+   "afterOffer": 227.4
+  },
+  {
+   "ward": 50,
+   "km": 21.1,
+   "courier": 211,
+   "paidDelivery": 231,
+   "afterOffer": 231
+  },
+  {
+   "ward": 51,
+   "km": 19.95,
+   "courier": 199.5,
+   "paidDelivery": 219.5,
+   "afterOffer": 219.5
+  },
+  {
+   "ward": 52,
+   "km": 19.51,
+   "courier": 195.1,
+   "paidDelivery": 215.1,
+   "afterOffer": 215.1
+  },
+  {
+   "ward": 53,
+   "km": 19.9,
+   "courier": 199,
+   "paidDelivery": 219,
+   "afterOffer": 219
+  },
+  {
+   "ward": 54,
+   "km": 18.7,
+   "courier": 187,
+   "paidDelivery": 207,
+   "afterOffer": 207
+  },
+  {
+   "ward": 55,
+   "km": 18.92,
+   "courier": 189.2,
+   "paidDelivery": 209.2,
+   "afterOffer": 209.2
+  },
+  {
+   "ward": 56,
+   "km": 18.48,
+   "courier": 184.8,
+   "paidDelivery": 204.8,
+   "afterOffer": 204.8
+  },
+  {
+   "ward": 57,
+   "km": 17.85,
+   "courier": 178.5,
+   "paidDelivery": 198.5,
+   "afterOffer": 198.5
+  },
+  {
+   "ward": 58,
+   "km": 15.96,
+   "courier": 159.6,
+   "paidDelivery": 179.6,
+   "afterOffer": 179.6
+  },
+  {
+   "ward": 59,
+   "km": 15.62,
+   "courier": 156.2,
+   "paidDelivery": 176.2,
+   "afterOffer": 176.2
+  },
+  {
+   "ward": 60,
+   "km": 17.49,
+   "courier": 174.9,
+   "paidDelivery": 194.9,
+   "afterOffer": 194.9
+  },
+  {
+   "ward": 61,
+   "km": 14.28,
+   "courier": 142.8,
+   "paidDelivery": 162.8,
+   "afterOffer": 162.8
+  },
+  {
+   "ward": 62,
+   "km": 15.41,
+   "courier": 154.1,
+   "paidDelivery": 174.1,
+   "afterOffer": 174.1
+  },
+  {
+   "ward": 63,
+   "km": 14.75,
+   "courier": 147.5,
+   "paidDelivery": 167.5,
+   "afterOffer": 167.5
+  },
+  {
+   "ward": 64,
+   "km": 16.94,
+   "courier": 169.4,
+   "paidDelivery": 189.4,
+   "afterOffer": 189.4
+  },
+  {
+   "ward": 65,
+   "km": 18.24,
+   "courier": 182.4,
+   "paidDelivery": 202.4,
+   "afterOffer": 202.4
+  },
+  {
+   "ward": 66,
+   "km": 20.11,
+   "courier": 201.1,
+   "paidDelivery": 221.1,
+   "afterOffer": 221.1
+  },
+  {
+   "ward": 67,
+   "km": 21.96,
+   "courier": 219.6,
+   "paidDelivery": 239.6,
+   "afterOffer": 239.6
+  },
+  {
+   "ward": 68,
+   "km": 20.16,
+   "courier": 201.6,
+   "paidDelivery": 221.6,
+   "afterOffer": 221.6
+  },
+  {
+   "ward": 69,
+   "km": 21.3,
+   "courier": 213,
+   "paidDelivery": 233,
+   "afterOffer": 233
+  },
+  {
+   "ward": 70,
+   "km": 19.3,
+   "courier": 193,
+   "paidDelivery": 213,
+   "afterOffer": 213
+  },
+  {
+   "ward": 71,
+   "km": 22.07,
+   "courier": 220.7,
+   "paidDelivery": 240.7,
+   "afterOffer": 240.7
+  },
+  {
+   "ward": 72,
+   "km": 18.93,
+   "courier": 189.3,
+   "paidDelivery": 209.3,
+   "afterOffer": 209.3
+  },
+  {
+   "ward": 73,
+   "km": 18.09,
+   "courier": 180.9,
+   "paidDelivery": 200.9,
+   "afterOffer": 200.9
+  },
+  {
+   "ward": 74,
+   "km": 16.56,
+   "courier": 165.6,
+   "paidDelivery": 185.6,
+   "afterOffer": 185.6
+  },
+  {
+   "ward": 75,
+   "km": 15.14,
+   "courier": 151.4,
+   "paidDelivery": 171.4,
+   "afterOffer": 171.4
+  },
+  {
+   "ward": 76,
+   "km": 17.03,
+   "courier": 170.3,
+   "paidDelivery": 190.3,
+   "afterOffer": 190.3
+  },
+  {
+   "ward": 77,
+   "km": 18.05,
+   "courier": 180.5,
+   "paidDelivery": 200.5,
+   "afterOffer": 200.5
+  },
+  {
+   "ward": 78,
+   "km": 16.84,
+   "courier": 168.4,
+   "paidDelivery": 188.4,
+   "afterOffer": 188.4
+  },
+  {
+   "ward": 79,
+   "km": 17.91,
+   "courier": 179.1,
+   "paidDelivery": 199.1,
+   "afterOffer": 199.1
+  },
+  {
+   "ward": 80,
+   "km": 18.7,
+   "courier": 187,
+   "paidDelivery": 207,
+   "afterOffer": 207
+  },
+  {
+   "ward": 81,
+   "km": 16.7,
+   "courier": 167,
+   "paidDelivery": 187,
+   "afterOffer": 187
+  },
+  {
+   "ward": 82,
+   "km": 18.86,
+   "courier": 188.6,
+   "paidDelivery": 208.6,
+   "afterOffer": 208.6
+  },
+  {
+   "ward": 83,
+   "km": 16.51,
+   "courier": 165.1,
+   "paidDelivery": 185.1,
+   "afterOffer": 185.1
+  },
+  {
+   "ward": 84,
+   "km": 15.63,
+   "courier": 156.3,
+   "paidDelivery": 176.3,
+   "afterOffer": 176.3
+  },
+  {
+   "ward": 85,
+   "km": 14.88,
+   "courier": 148.8,
+   "paidDelivery": 168.8,
+   "afterOffer": 168.8
+  },
+  {
+   "ward": 86,
+   "km": 13.03,
+   "courier": 130.3,
+   "paidDelivery": 150.3,
+   "afterOffer": 150.3
+  },
+  {
+   "ward": 87,
+   "km": 14.59,
+   "courier": 145.9,
+   "paidDelivery": 165.9,
+   "afterOffer": 165.9
+  },
+  {
+   "ward": 88,
+   "km": 15.09,
+   "courier": 150.9,
+   "paidDelivery": 170.9,
+   "afterOffer": 170.9
+  },
+  {
+   "ward": 89,
+   "km": 13.74,
+   "courier": 137.4,
+   "paidDelivery": 157.4,
+   "afterOffer": 157.4
+  },
+  {
+   "ward": 90,
+   "km": 13.59,
+   "courier": 135.9,
+   "paidDelivery": 155.9,
+   "afterOffer": 155.9
+  },
+  {
+   "ward": 91,
+   "km": 13.43,
+   "courier": 134.3,
+   "paidDelivery": 154.3,
+   "afterOffer": 154.3
+  },
+  {
+   "ward": 92,
+   "km": 13.05,
+   "courier": 130.5,
+   "paidDelivery": 150.5,
+   "afterOffer": 150.5
+  },
+  {
+   "ward": 93,
+   "km": 13.65,
+   "courier": 136.5,
+   "paidDelivery": 156.5,
+   "afterOffer": 156.5
+  },
+  {
+   "ward": 94,
+   "km": 15.62,
+   "courier": 156.2,
+   "paidDelivery": 176.2,
+   "afterOffer": 176.2
+  },
+  {
+   "ward": 95,
+   "km": 15.96,
+   "courier": 159.6,
+   "paidDelivery": 179.6,
+   "afterOffer": 179.6
+  },
+  {
+   "ward": 96,
+   "km": 17.16,
+   "courier": 171.6,
+   "paidDelivery": 191.6,
+   "afterOffer": 191.6
+  },
+  {
+   "ward": 97,
+   "km": 16.87,
+   "courier": 168.7,
+   "paidDelivery": 188.7,
+   "afterOffer": 188.7
+  },
+  {
+   "ward": 98,
+   "km": 14.96,
+   "courier": 149.6,
+   "paidDelivery": 169.6,
+   "afterOffer": 169.6
+  },
+  {
+   "ward": 99,
+   "km": 14.91,
+   "courier": 149.1,
+   "paidDelivery": 169.1,
+   "afterOffer": 169.1
+  },
+  {
+   "ward": 100,
+   "km": 13.41,
+   "courier": 134.1,
+   "paidDelivery": 154.1,
+   "afterOffer": 154.1
+  },
+  {
+   "ward": 101,
+   "km": 13.47,
+   "courier": 134.7,
+   "paidDelivery": 154.7,
+   "afterOffer": 154.7
+  },
+  {
+   "ward": 102,
+   "km": 14.75,
+   "courier": 147.5,
+   "paidDelivery": 167.5,
+   "afterOffer": 167.5
+  },
+  {
+   "ward": 103,
+   "km": 13.74,
+   "courier": 137.4,
+   "paidDelivery": 157.4,
+   "afterOffer": 157.4
+  },
+  {
+   "ward": 104,
+   "km": 12.95,
+   "courier": 129.5,
+   "paidDelivery": 149.5,
+   "afterOffer": 149.5
+  },
+  {
+   "ward": 105,
+   "km": 10.88,
+   "courier": 108.8,
+   "paidDelivery": 128.8,
+   "afterOffer": 128.8
+  },
+  {
+   "ward": 106,
+   "km": 10.45,
+   "courier": 104.5,
+   "paidDelivery": 124.5,
+   "afterOffer": 124.5
+  },
+  {
+   "ward": 107,
+   "km": 11.35,
+   "courier": 113.5,
+   "paidDelivery": 133.5,
+   "afterOffer": 133.5
+  },
+  {
+   "ward": 108,
+   "km": 13.69,
+   "courier": 136.9,
+   "paidDelivery": 156.9,
+   "afterOffer": 156.9
+  },
+  {
+   "ward": 109,
+   "km": 10.04,
+   "courier": 100.4,
+   "paidDelivery": 120.4,
+   "afterOffer": 120.4
+  },
+  {
+   "ward": 110,
+   "km": 11.82,
+   "courier": 118.2,
+   "paidDelivery": 138.2,
+   "afterOffer": 138.2
+  },
+  {
+   "ward": 111,
+   "km": 12.42,
+   "courier": 124.2,
+   "paidDelivery": 144.2,
+   "afterOffer": 144.2
+  },
+  {
+   "ward": 112,
+   "km": 9.12,
+   "courier": 91.2,
+   "paidDelivery": 111.2,
+   "afterOffer": 111.2
+  },
+  {
+   "ward": 113,
+   "km": 11.53,
+   "courier": 115.3,
+   "paidDelivery": 135.3,
+   "afterOffer": 135.3
+  },
+  {
+   "ward": 114,
+   "km": 15.58,
+   "courier": 155.8,
+   "paidDelivery": 175.8,
+   "afterOffer": 175.8
+  },
+  {
+   "ward": 115,
+   "km": 13.59,
+   "courier": 135.9,
+   "paidDelivery": 155.9,
+   "afterOffer": 155.9
+  },
+  {
+   "ward": 116,
+   "km": 16.14,
+   "courier": 161.4,
+   "paidDelivery": 181.4,
+   "afterOffer": 181.4
+  },
+  {
+   "ward": 117,
+   "km": 10.57,
+   "courier": 105.7,
+   "paidDelivery": 125.7,
+   "afterOffer": 125.7
+  },
+  {
+   "ward": 118,
+   "km": 12.2,
+   "courier": 122,
+   "paidDelivery": 142,
+   "afterOffer": 142
+  },
+  {
+   "ward": 119,
+   "km": 13.34,
+   "courier": 133.4,
+   "paidDelivery": 153.4,
+   "afterOffer": 153.4
+  },
+  {
+   "ward": 120,
+   "km": 14.35,
+   "courier": 143.5,
+   "paidDelivery": 163.5,
+   "afterOffer": 163.5
+  },
+  {
+   "ward": 121,
+   "km": 13.98,
+   "courier": 139.8,
+   "paidDelivery": 159.8,
+   "afterOffer": 159.8
+  },
+  {
+   "ward": 122,
+   "km": 9.43,
+   "courier": 94.3,
+   "paidDelivery": 114.3,
+   "afterOffer": 114.3
+  },
+  {
+   "ward": 123,
+   "km": 12.8,
+   "courier": 128,
+   "paidDelivery": 148,
+   "afterOffer": 148
+  },
+  {
+   "ward": 124,
+   "km": 14.18,
+   "courier": 141.8,
+   "paidDelivery": 161.8,
+   "afterOffer": 161.8
+  },
+  {
+   "ward": 125,
+   "km": 14.55,
+   "courier": 145.5,
+   "paidDelivery": 165.5,
+   "afterOffer": 165.5
+  },
+  {
+   "ward": 126,
+   "km": 14.6,
+   "courier": 146,
+   "paidDelivery": 166,
+   "afterOffer": 166
+  },
+  {
+   "ward": 127,
+   "km": 10.9,
+   "courier": 109,
+   "paidDelivery": 129,
+   "afterOffer": 129
+  },
+  {
+   "ward": 128,
+   "km": 4.66,
+   "courier": 46.6,
+   "paidDelivery": 66.6,
+   "afterOffer": 66.6
+  },
+  {
+   "ward": 129,
+   "km": 6.74,
+   "courier": 67.4,
+   "paidDelivery": 87.4,
+   "afterOffer": 87.4
+  },
+  {
+   "ward": 130,
+   "km": 7.98,
+   "courier": 79.8,
+   "paidDelivery": 99.8,
+   "afterOffer": 99.8
+  },
+  {
+   "ward": 131,
+   "km": 7.55,
+   "courier": 75.5,
+   "paidDelivery": 95.5,
+   "afterOffer": 95.5
+  },
+  {
+   "ward": 132,
+   "km": 8.63,
+   "courier": 86.3,
+   "paidDelivery": 106.3,
+   "afterOffer": 106.3
+  },
+  {
+   "ward": 133,
+   "km": 9.18,
+   "courier": 91.8,
+   "paidDelivery": 111.8,
+   "afterOffer": 111.8
+  },
+  {
+   "ward": 134,
+   "km": 7.34,
+   "courier": 73.4,
+   "paidDelivery": 93.4,
+   "afterOffer": 93.4
+  },
+  {
+   "ward": 135,
+   "km": 6.81,
+   "courier": 68.1,
+   "paidDelivery": 88.1,
+   "afterOffer": 88.1
+  },
+  {
+   "ward": 136,
+   "km": 7.03,
+   "courier": 70.3,
+   "paidDelivery": 90.3,
+   "afterOffer": 90.3
+  },
+  {
+   "ward": 137,
+   "km": 4.2,
+   "courier": 42,
+   "paidDelivery": 62,
+   "afterOffer": 62
+  },
+  {
+   "ward": 138,
+   "km": 4.58,
+   "courier": 45.8,
+   "paidDelivery": 65.8,
+   "afterOffer": 65.8
+  },
+  {
+   "ward": 139,
+   "km": 5.99,
+   "courier": 59.9,
+   "paidDelivery": 79.9,
+   "afterOffer": 79.9
+  },
+  {
+   "ward": 140,
+   "km": 6.59,
+   "courier": 65.9,
+   "paidDelivery": 85.9,
+   "afterOffer": 85.9
+  },
+  {
+   "ward": 141,
+   "km": 8.03,
+   "courier": 80.3,
+   "paidDelivery": 100.3,
+   "afterOffer": 100.3
+  },
+  {
+   "ward": 142,
+   "km": 7.02,
+   "courier": 70.2,
+   "paidDelivery": 90.2,
+   "afterOffer": 90.2
+  },
+  {
+   "ward": 143,
+   "km": 11.44,
+   "courier": 114.4,
+   "paidDelivery": 134.4,
+   "afterOffer": 134.4
+  },
+  {
+   "ward": 144,
+   "km": 8.68,
+   "courier": 86.8,
+   "paidDelivery": 106.8,
+   "afterOffer": 106.8
+  },
+  {
+   "ward": 145,
+   "km": 12.08,
+   "courier": 120.8,
+   "paidDelivery": 140.8,
+   "afterOffer": 140.8
+  },
+  {
+   "ward": 146,
+   "km": 6.84,
+   "courier": 68.4,
+   "paidDelivery": 88.4,
+   "afterOffer": 88.4
+  },
+  {
+   "ward": 147,
+   "km": 6.76,
+   "courier": 67.6,
+   "paidDelivery": 87.6,
+   "afterOffer": 87.6
+  },
+  {
+   "ward": 148,
+   "km": 6.02,
+   "courier": 60.2,
+   "paidDelivery": 80.2,
+   "afterOffer": 80.2
+  },
+  {
+   "ward": 149,
+   "km": 7.86,
+   "courier": 78.6,
+   "paidDelivery": 98.6,
+   "afterOffer": 98.6
+  },
+  {
+   "ward": 150,
+   "km": 7.1,
+   "courier": 71,
+   "paidDelivery": 91,
+   "afterOffer": 91
+  },
+  {
+   "ward": 151,
+   "km": 4.67,
+   "courier": 46.7,
+   "paidDelivery": 66.7,
+   "afterOffer": 66.7
+  },
+  {
+   "ward": 152,
+   "km": 3.95,
+   "courier": 39.5,
+   "paidDelivery": 59.5,
+   "afterOffer": 59.5
+  },
+  {
+   "ward": 153,
+   "km": 4.31,
+   "courier": 43.1,
+   "paidDelivery": 63.1,
+   "afterOffer": 63.1
+  },
+  {
+   "ward": 154,
+   "km": 3.07,
+   "courier": 30.7,
+   "paidDelivery": 50.7,
+   "afterOffer": 50.7
+  },
+  {
+   "ward": 155,
+   "km": 3.08,
+   "courier": 30.8,
+   "paidDelivery": 50.8,
+   "afterOffer": 50.8
+  },
+  {
+   "ward": 156,
+   "km": 1.84,
+   "courier": 18.4,
+   "paidDelivery": 38.4,
+   "afterOffer": 38.4
+  },
+  {
+   "ward": 157,
+   "km": 0.67,
+   "courier": 6.7,
+   "paidDelivery": 26.7,
+   "afterOffer": 26.7
+  },
+  {
+   "ward": 158,
+   "km": 2.1,
+   "courier": 21,
+   "paidDelivery": 41,
+   "afterOffer": 41
+  },
+  {
+   "ward": 159,
+   "km": 11.03,
+   "courier": 110.3,
+   "paidDelivery": 130.3,
+   "afterOffer": 130.3
+  },
+  {
+   "ward": 160,
+   "km": 4.87,
+   "courier": 48.7,
+   "paidDelivery": 68.7,
+   "afterOffer": 68.7
+  },
+  {
+   "ward": 161,
+   "km": 6.63,
+   "courier": 66.3,
+   "paidDelivery": 86.3,
+   "afterOffer": 86.3
+  },
+  {
+   "ward": 162,
+   "km": 7.43,
+   "courier": 74.3,
+   "paidDelivery": 94.3,
+   "afterOffer": 94.3
+  },
+  {
+   "ward": 163,
+   "km": 6.68,
+   "courier": 66.8,
+   "paidDelivery": 86.8,
+   "afterOffer": 86.8
+  },
+  {
+   "ward": 164,
+   "km": 8.57,
+   "courier": 85.7,
+   "paidDelivery": 105.7,
+   "afterOffer": 105.7
+  },
+  {
+   "ward": 165,
+   "km": 8.19,
+   "courier": 81.9,
+   "paidDelivery": 101.9,
+   "afterOffer": 101.9
+  },
+  {
+   "ward": 166,
+   "km": 9.6,
+   "courier": 96,
+   "paidDelivery": 116,
+   "afterOffer": 116
+  },
+  {
+   "ward": 167,
+   "km": 10.66,
+   "courier": 106.6,
+   "paidDelivery": 126.6,
+   "afterOffer": 126.6
+  },
+  {
+   "ward": 168,
+   "km": 4.63,
+   "courier": 46.3,
+   "paidDelivery": 66.3,
+   "afterOffer": 66.3
+  },
+  {
+   "ward": 169,
+   "km": 7.96,
+   "courier": 79.6,
+   "paidDelivery": 99.6,
+   "afterOffer": 99.6
+  },
+  {
+   "ward": 170,
+   "km": 10.45,
+   "courier": 104.5,
+   "paidDelivery": 124.5,
+   "afterOffer": 124.5
+  },
+  {
+   "ward": 171,
+   "km": 13.32,
+   "courier": 133.2,
+   "paidDelivery": 153.2,
+   "afterOffer": 153.2
+  },
+  {
+   "ward": 172,
+   "km": 7.2,
+   "courier": 72,
+   "paidDelivery": 92,
+   "afterOffer": 92
+  },
+  {
+   "ward": 173,
+   "km": 10.23,
+   "courier": 102.3,
+   "paidDelivery": 122.3,
+   "afterOffer": 122.3
+  },
+  {
+   "ward": 174,
+   "km": 12.18,
+   "courier": 121.8,
+   "paidDelivery": 141.8,
+   "afterOffer": 141.8
+  },
+  {
+   "ward": 175,
+   "km": 7.38,
+   "courier": 73.8,
+   "paidDelivery": 93.8,
+   "afterOffer": 93.8
+  },
+  {
+   "ward": 176,
+   "km": 8.66,
+   "courier": 86.6,
+   "paidDelivery": 106.6,
+   "afterOffer": 106.6
+  },
+  {
+   "ward": 177,
+   "km": 10.82,
+   "courier": 108.2,
+   "paidDelivery": 128.2,
+   "afterOffer": 128.2
+  },
+  {
+   "ward": 178,
+   "km": 11.91,
+   "courier": 119.1,
+   "paidDelivery": 139.1,
+   "afterOffer": 139.1
+  },
+  {
+   "ward": 179,
+   "km": 13.96,
+   "courier": 139.6,
+   "paidDelivery": 159.6,
+   "afterOffer": 159.6
+  },
+  {
+   "ward": 180,
+   "km": 12.94,
+   "courier": 129.4,
+   "paidDelivery": 149.4,
+   "afterOffer": 149.4
+  },
+  {
+   "ward": 181,
+   "km": 14.07,
+   "courier": 140.7,
+   "paidDelivery": 160.7,
+   "afterOffer": 160.7
+  },
+  {
+   "ward": 182,
+   "km": 13.66,
+   "courier": 136.6,
+   "paidDelivery": 156.6,
+   "afterOffer": 156.6
+  },
+  {
+   "ward": 183,
+   "km": 15.37,
+   "courier": 153.7,
+   "paidDelivery": 173.7,
+   "afterOffer": 173.7
+  },
+  {
+   "ward": 184,
+   "km": 13.67,
+   "courier": 136.7,
+   "paidDelivery": 156.7,
+   "afterOffer": 156.7
+  },
+  {
+   "ward": 185,
+   "km": 9.28,
+   "courier": 92.8,
+   "paidDelivery": 112.8,
+   "afterOffer": 112.8
+  },
+  {
+   "ward": 186,
+   "km": 10.05,
+   "courier": 100.5,
+   "paidDelivery": 120.5,
+   "afterOffer": 120.5
+  },
+  {
+   "ward": 187,
+   "km": 11.68,
+   "courier": 116.8,
+   "paidDelivery": 136.8,
+   "afterOffer": 136.8
+  },
+  {
+   "ward": 188,
+   "km": 11.85,
+   "courier": 118.5,
+   "paidDelivery": 138.5,
+   "afterOffer": 138.5
+  },
+  {
+   "ward": 189,
+   "km": 13.93,
+   "courier": 139.3,
+   "paidDelivery": 159.3,
+   "afterOffer": 159.3
+  },
+  {
+   "ward": 190,
+   "km": 15.4,
+   "courier": 154,
+   "paidDelivery": 174,
+   "afterOffer": 174
+  },
+  {
+   "ward": 191,
+   "km": 15.9,
+   "courier": 159,
+   "paidDelivery": 179,
+   "afterOffer": 179
+  },
+  {
+   "ward": 192,
+   "km": 17.31,
+   "courier": 173.1,
+   "paidDelivery": 193.1,
+   "afterOffer": 193.1
+  },
+  {
+   "ward": 193,
+   "km": 17.32,
+   "courier": 173.2,
+   "paidDelivery": 193.2,
+   "afterOffer": 193.2
+  },
+  {
+   "ward": 194,
+   "km": 19.97,
+   "courier": 199.7,
+   "paidDelivery": 219.7,
+   "afterOffer": 219.7
+  },
+  {
+   "ward": 195,
+   "km": 17.67,
+   "courier": 176.7,
+   "paidDelivery": 196.7,
+   "afterOffer": 196.7
+  },
+  {
+   "ward": 196,
+   "km": 19.36,
+   "courier": 193.6,
+   "paidDelivery": 213.6,
+   "afterOffer": 213.6
+  },
+  {
+   "ward": 197,
+   "km": 23.61,
+   "courier": 236.1,
+   "paidDelivery": 256.1,
+   "afterOffer": 256.1
+  },
+  {
+   "ward": 198,
+   "km": 19.82,
+   "courier": 198.2,
+   "paidDelivery": 218.2,
+   "afterOffer": 218.2
+  },
+  {
+   "ward": 199,
+   "km": 24.08,
+   "courier": 240.8,
+   "paidDelivery": 260.8,
+   "afterOffer": 260.8
+  },
+  {
+   "ward": 200,
+   "km": 25.87,
+   "courier": 258.7,
+   "paidDelivery": 278.7,
+   "afterOffer": 278.7
+  }
+ ]
+}

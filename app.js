@@ -54,10 +54,15 @@ const PRODUCTS = [
 
 const byId = Object.fromEntries(PRODUCTS.map(p => [p.id, p]));
 const catById = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
-const FREE_DELIVERY_AT = 199;
-const DELIVERY_FEE = 25;
-const HANDLING_FEE = 4;
 const MAX_QTY = 10;
+
+// Delivery areas and pricing come from data/Chennai_Delivery_Estimates.xlsx (built by tools/build_areas.py).
+const DELIVERY = window.CHENNAI_DELIVERY || { store: {}, pricingDefaults: {}, areas: [] };
+const AREAS = DELIVERY.areas;
+const areaById = new Map(AREAS.map(a => [a.id, a]));
+// Owner settings (free-delivery threshold — off by default — store fee, ₹/km, courier minimum).
+// The store fee is folded into the one "Delivery charge" customers see; it is never shown on its own.
+const PRICING = KripPricing.settings(DELIVERY.pricingDefaults);
 
 // ---------- Helpers ----------
 const store = {
@@ -66,7 +71,7 @@ const store = {
 };
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const inr = n => '₹' + n.toLocaleString('en-IN');
+const inr = n => '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = p => Math.round((1 - p.price / p.mrp) * 100);
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -78,7 +83,8 @@ const ICON = {
 
 // ---------- State ----------
 let cart = store.get('krip.cart', {});        // { productId: qty }
-let address = store.get('krip.addr', '');
+let area = areaById.get(store.get('krip.area', null)) || null;          // chosen Chennai locality
+let addrLine = store.get('krip.addrLine', store.get('krip.addr', ''));  // house / street (older versions kept one free-text address)
 let users = store.get('krip.users', {});      // { phone: { name, email, joined } }
 let session = store.get('krip.session', null); // logged-in phone number
 let tab = 'all';
@@ -91,7 +97,11 @@ let pendingCheckout = false;
 const user = () => (session && users[session] ? { phone: session, ...users[session] } : null);
 const ordersKey = () => 'krip.orders.' + session;
 const fmtPhone = p => `+91 ${p.slice(0, 5)} ${p.slice(5)}`;
-const eta = () => (address ? 7 + (address.length % 6) : 9);
+const fullAddress = () => (area ? [addrLine, area.name, 'Chennai'].filter(Boolean).join(', ') : '');
+const addressReady = () => !!(area && addrLine);
+const etaMins = (a = area) => (a ? KripPricing.etaMinutes(a.km) : null);
+const fmtEta = m => (m < 60 ? `${m} mins` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}`);
+const zoneLabel = a => (a.insideGcc ? `${a.zone} · Ward ${a.ward}` : 'Near Chennai');
 
 // ---------- Products ----------
 function control(p) {
@@ -178,11 +188,11 @@ function totals() {
   const count = items.reduce((s, x) => s + x.qty, 0);
   const subtotal = items.reduce((s, x) => s + x.p.price * x.qty, 0);
   const mrp = items.reduce((s, x) => s + x.p.mrp * x.qty, 0);
-  const freeDelivery = subtotal >= FREE_DELIVERY_AT;
-  const delivery = !count || freeDelivery ? 0 : DELIVERY_FEE;
-  const handling = count ? HANDLING_FEE : 0;
+  // One delivery charge = courier estimate + store fee (or ₹0 under the owner's free-delivery rule).
+  const quote = count && area ? KripPricing.deliveryQuote({ km: area.km, merchandise: subtotal }, PRICING) : null;
+  const delivery = quote ? quote.deliveryCharge : 0;
   const tipAmt = count ? tip : 0;
-  return { items, count, subtotal, mrp, freeDelivery, delivery, handling, tip: tipAmt, total: subtotal + delivery + handling + tipAmt };
+  return { items, count, subtotal, mrp, quote, delivery, tip: tipAmt, total: KripPricing.round2(subtotal + delivery + tipAmt) };
 }
 
 function change(id, delta) {
@@ -254,14 +264,18 @@ function renderCart() {
     return;
   }
 
-  const saved = t.mrp - t.subtotal + (t.freeDelivery ? DELIVERY_FEE : 0);
-  const need = FREE_DELIVERY_AT - t.subtotal;
+  const q = t.quote;
+  const saved = KripPricing.round2(t.mrp - t.subtotal + (q && q.free ? q.paidDelivery : 0));
+  const need = KripPricing.amountToFreeDelivery(t.subtotal, PRICING);
+  const deliveryCell = !q
+    ? '<button type="button" class="link-btn" data-act="addr">Add address</button>'
+    : q.free ? `<s>${inr(q.paidDelivery)}</s><span class="free">FREE</span>` : inr(q.deliveryCharge);
   body.innerHTML = `
     ${saved > 0 ? `<div class="saved-strip">🎉 You're saving <b>${inr(saved)}</b> on this order</div>` : ''}
     <div class="box">
       <div class="eta-row">
         <span class="eta-ic">${ICON.bolt}</span>
-        <div><b>Delivery in ${eta()} mins</b><small>Shipment of ${plural(t.count, 'item')}</small></div>
+        <div><b>${area ? `Delivery in ${fmtEta(etaMins())}` : 'Add your area to see the delivery time'}</b><small>Shipment of ${plural(t.count, 'item')}</small></div>
       </div>
       ${t.items.map(({ p, qty }) => `
         <div class="line">
@@ -274,9 +288,9 @@ function renderCart() {
         </div>`).join('')}
       <button type="button" class="add-more" data-act="close">+ Add more items</button>
     </div>
-    ${need > 0 ? `
+    ${need !== null ? `
       <div class="hint">Add items worth <b>${inr(need)}</b> more to get <b>FREE delivery</b>
-        <div class="meter"><i style="width:${Math.min(100, (t.subtotal / FREE_DELIVERY_AT) * 100)}%"></i></div>
+        <div class="meter"><i style="width:${Math.min(100, (t.subtotal / PRICING.freeDeliveryThreshold) * 100)}%"></i></div>
       </div>` : ''}
     <div class="box">
       <h4>Tip your delivery partner</h4>
@@ -286,38 +300,47 @@ function renderCart() {
     <div class="box bill">
       <h4>Bill summary</h4>
       <div class="bill-row"><span>Item total</span><span>${t.mrp > t.subtotal ? `<s>${inr(t.mrp)}</s>` : ''}${inr(t.subtotal)}</span></div>
-      <div class="bill-row"><span>Handling charge</span><span>${inr(t.handling)}</span></div>
-      <div class="bill-row"><span>Delivery fee</span><span>${t.delivery ? inr(t.delivery) : `<s>${inr(DELIVERY_FEE)}</s><span class="free">FREE</span>`}</span></div>
+      <div class="bill-row"><span>Delivery charge</span><span>${deliveryCell}</span></div>
       ${t.tip ? `<div class="bill-row"><span>Delivery partner tip</span><span>${inr(t.tip)}</span></div>` : ''}
       <div class="bill-row total"><span>To pay</span><span>${inr(t.total)}</span></div>
+      ${q ? '' : '<p class="bill-note">The delivery charge is added once you choose your area.</p>'}
     </div>`;
 
   let btn;
   if (!user()) btn = `<button type="button" class="btn-pink pay center" data-act="login-checkout">Login to proceed</button>`;
-  else if (!address) btn = `<button type="button" class="btn-pink pay center" data-act="addr">Add delivery address</button>`;
+  else if (!addressReady()) btn = `<button type="button" class="btn-pink pay center" data-act="addr">Add delivery address</button>`;
   else btn = `<button type="button" class="btn-pink pay" data-act="pay"><span>${inr(t.total)}<small>TOTAL</small></span><span>Place order ›</span></button>`;
 
   foot.innerHTML = `
     <div class="deliver-to">${ICON.pin}
-      <div><small>Delivering to</small><p>${address ? esc(address) : 'No address selected'}</p></div>
-      <button type="button" class="link-btn" data-act="addr">${address ? 'Change' : 'Add'}</button>
+      <div><small>Delivering to</small><p>${addressReady() ? esc(fullAddress()) : 'No delivery address yet'}</p></div>
+      <button type="button" class="link-btn" data-act="addr">${addressReady() ? 'Change' : 'Add'}</button>
     </div>
     ${btn}`;
 }
 
 function placeOrder() {
   if (!user()) return startLogin(true);
-  if (!address) return askAddress();
+  if (!addressReady()) return askAddress();
   const t = totals();
-  if (!t.count) return;
+  if (!t.count || !t.quote) return;
 
+  const q = t.quote;
   const order = {
     id: 'KR' + Date.now().toString().slice(-8),
     at: Date.now(),
     items: t.items.map(({ p, qty }) => ({ id: p.id, qty, price: p.price })),
     count: t.count,
+    merchandise: t.subtotal,
+    // Customers see delivery.charge only; the breakdown is for the shop's records.
+    delivery: {
+      charge: q.deliveryCharge, paidDelivery: q.paidDelivery, free: q.free, source: q.source,
+      courierEstimate: q.courierCost, storeFee: q.storeFee, areaId: area.id, area: area.name, km: area.km,
+    },
+    tip: t.tip,
     total: t.total,
-    address,
+    address: fullAddress(),
+    payment: 'cod',
   };
   store.set(ordersKey(), [order, ...store.get(ordersKey(), [])].slice(0, 50));
 
@@ -562,8 +585,8 @@ function renderHeader() {
     $('#acctName').textContent = `Hi, ${u.name}`;
     $('#acctPhone').textContent = fmtPhone(u.phone);
   }
-  $('#address').textContent = address || 'Select your location';
-  $('#eta').textContent = eta();
+  $('#locEta').textContent = area ? `Delivery in ${fmtEta(etaMins())}` : 'Select delivery area';
+  $('#address').textContent = area ? [addrLine, area.name].filter(Boolean).join(', ') : 'Chennai';
 }
 
 function toggleMenu() {
@@ -576,16 +599,149 @@ function closeMenu() {
   $('#accountBtn').setAttribute('aria-expanded', 'false');
 }
 
-// ---------- Address ----------
+// ---------- Delivery address (Chennai areas from the spreadsheet) ----------
+const locDlg = $('#locDialog');
+let pickedArea = null; // area chosen in the open dialog; saved on submit
+let areaMatches = [];
+let areaActive = -1;
+
+const norm = v => String(v || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim();
+const SEARCH_INDEX = AREAS.map(a => ({ a, key: norm(`${a.name} ${a.alt || ''}`) }));
+
+function searchAreas(text) {
+  const q = norm(text);
+  if (!q) return [];
+  const hits = [];
+  for (const { a, key } of SEARCH_INDEX) {
+    // exact name → whole-word prefix ("anna" → Anna Nagar) → prefix (Annai…) → later word → anywhere
+    const rank = norm(a.name) === q ? 0 : (key + ' ').startsWith(q + ' ') ? 1 : key.startsWith(q) ? 2
+      : key.includes(' ' + q) ? 3 : key.includes(q) ? 4 : -1;
+    if (rank >= 0) hits.push([rank, a.km, a]);
+  }
+  return hits.sort((x, y) => x[0] - y[0] || x[1] - y[1]).slice(0, 8).map(h => h[2]);
+}
+
+function renderAreaList() {
+  const list = $('#areaList');
+  const input = $('#areaInput');
+  const typed = input.value.trim();
+  if (areaMatches.length) {
+    list.innerHTML = areaMatches.map((a, i) => `
+      <li role="option" id="area-opt-${i}" class="area-opt ${i === areaActive ? 'on' : ''}" data-area="${esc(a.id)}" aria-selected="${i === areaActive}">
+        <b>${esc(a.name)}</b><small>${esc(zoneLabel(a))} · ${a.km.toFixed(1)} km away</small>
+      </li>`).join('');
+  } else {
+    list.innerHTML = typed && !pickedArea ? '<li class="area-empty">No matching area. Try a nearby locality name.</li>' : '';
+  }
+  list.hidden = !list.innerHTML;
+  input.setAttribute('aria-expanded', String(!list.hidden));
+  if (areaActive >= 0) input.setAttribute('aria-activedescendant', `area-opt-${areaActive}`);
+  else input.removeAttribute('aria-activedescendant');
+}
+
+function renderAreaQuote() {
+  const box = $('#areaQuote');
+  box.hidden = !pickedArea;
+  if (!pickedArea) return;
+  const q = KripPricing.deliveryQuote({ km: pickedArea.km, merchandise: totals().subtotal }, PRICING);
+  box.innerHTML = `<b>${esc(pickedArea.name)}</b> <small>${esc(zoneLabel(pickedArea))}</small>
+    <span>Delivery in about ${fmtEta(etaMins(pickedArea))} · Delivery charge ${q.free ? 'FREE' : inr(q.deliveryCharge)}</span>`;
+}
+
+function pickArea(a) {
+  pickedArea = a;
+  $('#areaInput').value = a.name;
+  areaMatches = [];
+  areaActive = -1;
+  renderAreaList();
+  renderAreaQuote();
+  $('#locErr').textContent = '';
+  $('#addrInput').focus();
+}
+
+$('#areaInput').addEventListener('input', e => {
+  pickedArea = null;
+  renderAreaQuote();
+  areaMatches = searchAreas(e.target.value);
+  areaActive = areaMatches.length ? 0 : -1;
+  renderAreaList();
+});
+$('#areaInput').addEventListener('keydown', e => {
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && areaMatches.length) {
+    e.preventDefault();
+    areaActive = (areaActive + (e.key === 'ArrowDown' ? 1 : -1) + areaMatches.length) % areaMatches.length;
+    renderAreaList();
+  } else if (e.key === 'Enter' && areaMatches[areaActive]) {
+    e.preventDefault();
+    pickArea(areaMatches[areaActive]);
+  }
+});
+$('#areaList').addEventListener('click', e => {
+  const li = e.target.closest('[data-area]');
+  if (li) pickArea(areaById.get(li.dataset.area));
+});
+locDlg.addEventListener('click', e => {
+  if (!e.target.closest('.area-search')) { areaMatches = []; renderAreaList(); }
+});
+
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const r = Math.PI / 180;
+  const h = Math.sin(((lat2 - lat1) * r) / 2) ** 2 +
+    Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(((lon2 - lon1) * r) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+function nearestArea(lat, lon) {
+  let best = null;
+  let bestKm = Infinity;
+  for (const a of AREAS) {
+    const d = haversineKm(lat, lon, a.lat, a.lon);
+    if (d < bestKm) { best = a; bestKm = d; }
+  }
+  return { area: best, km: bestKm };
+}
+
+function useMyLocation() {
+  const err = $('#locErr');
+  const label = $('#geoText');
+  if (!navigator.geolocation) { err.textContent = 'Location is not available here. Please search for your area.'; return; }
+  err.textContent = '';
+  label.textContent = 'Finding your location…';
+  navigator.geolocation.getCurrentPosition(pos => {
+    label.textContent = 'Use my current location';
+    const { area: a, km } = nearestArea(pos.coords.latitude, pos.coords.longitude);
+    if (!a || km > 3) { err.textContent = "Sorry, we don't deliver to your location yet. Search for a nearby area instead."; return; }
+    pickArea(a);
+  }, () => {
+    label.textContent = 'Use my current location';
+    err.textContent = "Couldn't get your location. Please search for your area.";
+  }, { timeout: 10000, maximumAge: 300000 });
+}
+
 function askAddress() {
   closeMenu();
-  $('#addrInput').value = address;
-  $('#locDialog').showModal();
+  pickedArea = area;
+  areaMatches = [];
+  areaActive = -1;
+  $('#areaInput').value = area ? area.name : '';
+  $('#addrInput').value = addrLine;
+  $('#locErr').textContent = '';
+  renderAreaList();
+  renderAreaQuote();
+  if (!locDlg.open) locDlg.showModal();
+  (area ? $('#addrInput') : $('#areaInput')).focus();
 }
-$('#locDialog').addEventListener('close', () => {
-  if ($('#locDialog').returnValue !== 'ok') return;
-  address = $('#addrInput').value.trim();
-  store.set('krip.addr', address);
+
+$('#locForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const line = $('#addrInput').value.trim().replace(/\s+/g, ' ');
+  if (!pickedArea) { $('#locErr').textContent = 'Please choose your area from the list'; $('#areaInput').focus(); return; }
+  if (line.length < 5) { $('#locErr').textContent = 'Please enter your house / flat number and street'; $('#addrInput').focus(); return; }
+  area = pickedArea;
+  addrLine = line;
+  store.set('krip.area', area.id);
+  store.set('krip.addrLine', addrLine);
+  locDlg.close();
   renderHeader();
   toast('Delivery address saved');
   if ($('#drawer').classList.contains('open')) renderDrawer();
@@ -678,6 +834,7 @@ function act(name, el) {
     case 'otp-back': clearInterval(resendTimer); showStep('stepPhone'); $('#phoneInput').focus(); break;
     case 'resend': sendOtp(); otpBoxes[0].focus(); break;
     case 'credits': openCredits(); break;
+    case 'geo': useMyLocation(); break;
     case 'shop': $('#shopByCat').scrollIntoView({ behavior: 'smooth' }); break;
   }
 }
