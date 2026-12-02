@@ -8,16 +8,19 @@ const inr = n => {
   return (v < 0 ? '−' : '') + '₹' + Math.abs(v).toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 });
 };
 const fmtTime = iso => (iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
+const icon = (name, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
-const PAY_LABEL = {
-  cod_due: 'Cash on delivery · to collect', cod_collected: 'Cash collected', paid: 'Paid online',
-  pending: 'Online · not paid yet', refund_due: 'Refund due',
+const PAY = {
+  cod_due: ['Cash on delivery', 'pay-due'], cod_collected: ['Cash collected', 'pay-ok'], paid: ['Paid online', 'pay-ok'],
+  pending: ['Not paid yet', 'pay-bad'], refund_due: ['Refund due', 'pay-bad'],
 };
 
 let me = null;
 let filter = 'active';
+let search = '';
 let orders = [];
-const quotes = {};   // order id → rider quotes shown under the order
+const expanded = new Set(); // order ids with details open
+const quotes = {};          // order id → rider quotes
 const busy = new Set();
 let refreshTimer;
 
@@ -60,7 +63,7 @@ function signedIn(user) {
   $('#loginView').hidden = true;
   $('#staffNav').hidden = false;
   $('#signOut').hidden = false;
-  $('#staffUser').textContent = me.role === 'owner' ? 'Signed in as Owner' : 'Signed in as Shopkeeper';
+  $('#staffUser').textContent = me.role === 'owner' ? 'Owner' : 'Shopkeeper';
   $$('.owner-only').forEach(b => { b.hidden = me.role !== 'owner'; });
   show('orders');
 }
@@ -106,128 +109,164 @@ $('#orderFilter').addEventListener('click', e => {
   $$('#orderFilter button').forEach(x => x.classList.toggle('on', x === b));
   loadOrders();
 });
+$('#orderSearch').addEventListener('input', e => { search = e.target.value.trim().toLowerCase(); renderOrders(); });
+$('#refreshBtn').addEventListener('click', () => loadOrders());
 
 async function loadOrders() {
   clearTimeout(refreshTimer);
   try {
     orders = (await api(`/api/staff/orders?view=${filter}`)).orders;
     renderOrders();
-    $('#refreshedAt').textContent = `Updated ${new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit' })}`;
+    $('#refreshedAt').textContent = `Updated ${new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`;
   } catch (e) {
     if (me) $('#orderList').innerHTML = `<p class="empty-state">${esc(e.message)}</p>`;
   }
   if (me && !$('#ordersView').hidden) refreshTimer = setTimeout(loadOrders, 15000);
 }
 
+function nextAction(o) {
+  const unpaid = o.payment.method === 'online' && o.payment.status !== 'paid';
+  if (['placed', 'packed'].includes(o.status) && !unpaid) return ['quote', 'Dispatch'];
+  if (['dispatched', 'rider_assigned', 'picked_up', 'issue'].includes(o.status)) return ['track', 'Refresh tracking'];
+  if (o.status === 'delivered' && o.payment.status === 'cod_due') return ['cash', 'Cash collected'];
+  return null;
+}
+
+const btn = (o, act, label, cls = 'btn-secondary') =>
+  `<button type="button" class="btn btn-sm ${cls}" data-act="${act}" data-id="${esc(o.id)}" ${busy.has(o.id) ? 'disabled' : ''}>${label}</button>`;
+
 function economics(o) {
   const e = o.economics;
   if (!e) return '';
   const cost = e.courierActual ?? e.courierEstimate;
-  return `<div class="econ">Delivery charge paid by customer <b>${inr(e.deliveryCharge)}</b> (store fee ${inr(e.storeFee)} included)
-    · courier ${e.courierActual != null ? '' : 'estimate '}<b>${inr(cost)}</b>
-    · delivery margin <b class="${e.contribution < 0 ? 'neg' : 'pos'}">${inr(e.contribution)}</b></div>`;
-}
-
-function actions(o) {
-  const b = (act, label, cls = 'btn-ghost') => `<button type="button" class="${cls}" data-act="${act}" data-id="${esc(o.id)}" ${busy.has(o.id) ? 'disabled' : ''}>${label}</button>`;
-  const unpaid = o.payment.method === 'online' && o.payment.status !== 'paid';
-  const out = [];
-  if (o.status === 'placed') out.push(b('pack', 'Mark packed'));
-  if (['placed', 'packed'].includes(o.status) && !unpaid) out.push(b('quote', 'Dispatch with Shiprocket Quick', 'btn-pink'));
-  if (['dispatched', 'rider_assigned', 'picked_up', 'issue'].includes(o.status)) {
-    out.push(b('track', 'Refresh tracking'), b('delivered', 'Mark delivered'));
-  }
-  if (o.payment.status === 'cod_due' && ['delivered', 'picked_up'].includes(o.status)) out.push(b('cash', `Cash collected (${inr(o.total)})`, 'btn-pink'));
-  if (!['delivered', 'cancelled'].includes(o.status)) out.push(b('cancel', 'Cancel order', 'btn-outline-pink'));
-  return out.join('');
-}
-
-function riderPicker(o) {
-  const q = quotes[o.id];
-  if (!q) return '';
   return `
-    <div class="riders">
-      <h4>Choose a Shiprocket Quick rider</h4>
-      ${q.couriers.map((c, i) => `
-        <label class="rider-opt"><input type="radio" name="rider-${esc(o.id)}" value="${esc(c.id)}" ${i === 0 ? 'checked' : ''}>
-          <span><b>${esc(c.name)}</b>${c.etd ? ` · ${esc(c.etd)}` : ''}</span><b>${inr(c.rate)}</b></label>`).join('')}
-      <div class="actions">
-        <button type="button" class="btn-pink" data-act="book" data-id="${esc(o.id)}" ${busy.has(o.id) ? 'disabled' : ''}>Book rider</button>
-        <button type="button" class="btn-ghost" data-act="unquote" data-id="${esc(o.id)}">Not now</button>
+    <div class="econ">
+      <div><span>Delivery charge paid by customer</span><b>${inr(e.deliveryCharge)}</b></div>
+      <div><span>of which store fee</span><b>${inr(e.storeFee)}</b></div>
+      <div><span>Courier cost${e.courierActual != null ? '' : ' (estimate)'}</span><b>${inr(cost)}</b></div>
+      <div><span>Delivery margin</span><b class="${e.contribution < 0 ? 'neg' : 'pos'}">${inr(e.contribution)}</b></div>
+    </div>`;
+}
+
+function deliveryPanel(o) {
+  const c = o.courier;
+  const q = quotes[o.id];
+  if (c) {
+    return `<h3>Rider</h3>
+      <div class="courier-line">
+        <span><b>${esc(c.courierName)}</b> · AWB ${esc(c.awb)}</span>
+        <span class="muted">${esc(c.rawStatus || '')}</span>
+        ${c.rider?.name ? `<span>${esc(c.rider.name)}${c.rider.phone ? ` · <a href="tel:${esc(c.rider.phone)}">${esc(c.rider.phone)}</a>` : ''}</span>` : ''}
+        ${c.trackUrl ? `<a href="${esc(c.trackUrl)}" target="_blank" rel="noopener">Shiprocket tracking page</a>` : ''}
+        ${c.cancelledAt ? '<span class="pay-bad">Rider booking cancelled</span>' : ''}
+      </div>${economics(o)}`;
+  }
+  if (q) {
+    return `<h3>Choose a Shiprocket Quick rider</h3>
+      <div class="riders">
+        ${q.couriers.map((r, i) => `
+          <label class="rider-opt"><input type="radio" name="rider-${esc(o.id)}" value="${esc(r.id)}" ${i === 0 ? 'checked' : ''}>
+            <span><b>${esc(r.name)}</b>${r.etd ? ` · ${esc(r.etd)}` : ''}</span><b>${inr(r.rate)}</b></label>`).join('')}
+        <div class="actions-row">
+          ${btn(o, 'unquote', 'Not now')}
+          ${btn(o, 'book', 'Book rider', 'btn-primary')}
+        </div>
+      </div>${economics(o)}`;
+  }
+  return `<h3>Delivery</h3><p class="muted">Not dispatched yet.</p>${economics(o)}`;
+}
+
+function detail(o) {
+  const a = o.address;
+  const more = [];
+  if (o.status === 'placed') more.push(btn(o, 'pack', 'Mark packed'));
+  if (['dispatched', 'rider_assigned', 'picked_up', 'issue'].includes(o.status)) more.push(btn(o, 'delivered', 'Mark delivered'));
+  if (o.payment.status === 'cod_due' && o.status === 'picked_up') more.push(btn(o, 'cash', 'Cash collected'));
+  return `
+    <div class="odetail">
+      <div>
+        <h3>Deliver to</h3>
+        <p>${esc(a.line)}</p>
+        <p>${esc(a.areaName)}, Chennai ${esc(a.pin)}</p>
+        <p class="muted small">${a.exact ? 'Exact location shared by the customer' : 'Area centre: the customer did not share an exact location'}</p>
+        <div class="link-row">
+          <a href="tel:+91${esc(o.customer.phone)}">${icon('phone', 'ic-sm')}Call ${esc(o.customer.phone)}</a>
+          <a href="https://www.google.com/maps?q=${a.lat},${a.lon}" target="_blank" rel="noopener">${icon('pin', 'ic-sm')}Open map</a>
+        </div>
+      </div>
+      <div>
+        <h3>Items</h3>
+        <table class="items-table">
+          ${o.items.map(i => `<tr><td>${esc(i.name)} × ${esc(i.qtyText)}</td><td>${inr(i.total)}</td></tr>`).join('')}
+          <tr><td>Delivery charge${o.deliveryFree ? ' (free)' : ''}</td><td>${inr(o.deliveryCharge)}</td></tr>
+          ${o.tip ? `<tr><td>Rider tip</td><td>${inr(o.tip)}</td></tr>` : ''}
+          <tr class="tot"><td>Total</td><td>${inr(o.total)}</td></tr>
+        </table>
+      </div>
+      <div>${deliveryPanel(o)}</div>
+      <div class="detail-actions">
+        ${more.join('')}
+        <span class="spacer"></span>
+        ${!['delivered', 'cancelled'].includes(o.status) ? btn(o, 'cancel', 'Cancel order', 'btn-danger') : ''}
       </div>
     </div>`;
 }
 
-function card(o) {
-  const a = o.address;
-  const c = o.courier;
+function row(o) {
+  const open = expanded.has(o.id);
+  const next = nextAction(o);
+  const [payLabel, payCls] = PAY[o.payment.status] || [o.payment.status, ''];
   return `
-    <article class="ocard st-${esc(o.status)}">
-      <div class="ocard-top">
-        <div><h3>#${esc(o.id)}</h3><small>${fmtTime(o.createdAt)}</small></div>
-        <div class="badges">
-          <span class="badge st-${esc(o.status)}">${esc(o.statusLabel)}</span>
-          <span class="badge pay-${esc(o.payment.status)}">${esc(PAY_LABEL[o.payment.status] || o.payment.status)}</span>
-        </div>
+    <div class="orow ${open ? 'open' : ''}" role="listitem">
+      <div class="orow-main" data-toggle="${esc(o.id)}">
+        <div class="c-id"><span class="cell-strong">${esc(o.id)}</span><span class="cell-sub">${fmtTime(o.createdAt)}</span></div>
+        <div class="c-cust"><span class="cell-strong">${esc(o.customer.name)}</span><span class="cell-sub">${esc(o.address.areaName)} · ${esc(o.customer.phone)}</span></div>
+        <div class="c-items cell-num">${o.items.length} item${o.items.length === 1 ? '' : 's'}<span class="cell-sub">${o.weightKg} kg</span></div>
+        <div class="c-total"><span class="cell-strong cell-num">${inr(o.total)}</span><span class="cell-sub ${payCls}">${payLabel}</span></div>
+        <div class="c-state"><span class="state s-${esc(o.status)}">${esc(o.statusLabel)}</span></div>
+        <div class="c-action">${next ? btn(o, next[0], next[1], 'btn-primary') : ''}</div>
+        <button type="button" class="expand" data-toggle="${esc(o.id)}" aria-expanded="${open}" aria-label="${open ? 'Hide' : 'Show'} details for ${esc(o.id)}">${icon('chevron-down')}</button>
       </div>
-      <div class="ocard-cols">
-        <div>
-          <h4>Customer</h4>
-          <p><b>${esc(o.customer.name)}</b> · <a href="tel:+91${esc(o.customer.phone)}">${esc(o.customer.phone)}</a></p>
-          <p>${esc(a.line)}, ${esc(a.areaName)}, Chennai ${esc(a.pin)}</p>
-          <p><a href="https://www.google.com/maps?q=${a.lat},${a.lon}" target="_blank" rel="noopener">Open in maps</a>${a.exact ? ' · exact location' : ' · area centre'}</p>
-        </div>
-        <div>
-          <h4>Items (${o.items.length}) · ${o.weightKg} kg</h4>
-          <table class="items-table">
-            ${o.items.map(i => `<tr><td>${esc(i.name)} × ${esc(i.qtyText)}</td><td>${inr(i.total)}</td></tr>`).join('')}
-            <tr><td>Delivery charge${o.deliveryFree ? ' (free)' : ''}</td><td>${inr(o.deliveryCharge)}</td></tr>
-            ${o.tip ? `<tr><td>Rider tip</td><td>${inr(o.tip)}</td></tr>` : ''}
-            <tr class="tot"><td>Total</td><td>${inr(o.total)}</td></tr>
-          </table>
-        </div>
-      </div>
-      ${c ? `
-        <div class="courier-line">
-          <span><b>${esc(c.courierName)}</b> · AWB ${esc(c.awb)} · ${esc(c.rawStatus || '')}</span>
-          ${c.rider?.name ? `<span>Rider ${esc(c.rider.name)}${c.rider.phone ? ` · <a href="tel:${esc(c.rider.phone)}">${esc(c.rider.phone)}</a>` : ''}</span>` : ''}
-          ${c.trackUrl ? `<a href="${esc(c.trackUrl)}" target="_blank" rel="noopener">Shiprocket tracking page</a>` : ''}
-          ${c.cancelledAt ? '<span>Rider booking cancelled</span>' : ''}
-        </div>` : ''}
-      ${economics(o)}
-      ${riderPicker(o)}
-      <div class="actions">${actions(o)}</div>
-    </article>`;
+      ${open ? detail(o) : ''}
+    </div>`;
 }
 
 function renderOrders() {
-  $('#orderList').innerHTML = orders.length ? orders.map(card).join('')
-    : `<p class="empty-state">${{ active: 'No orders to handle right now.', unpaid: 'No orders waiting for payment.', done: 'Nothing here yet.' }[filter]}</p>`;
+  const list = search
+    ? orders.filter(o => [o.id, o.customer.name, o.customer.phone].some(v => String(v).toLowerCase().includes(search)))
+    : orders;
+  const empty = search ? 'No orders match your search.'
+    : { active: 'No orders to handle right now.', unpaid: 'No orders are waiting for payment.', done: 'No completed orders yet.' }[filter];
+  $('#orderList').innerHTML = list.length
+    ? `<div class="orders-head" aria-hidden="true"><span>Order</span><span>Customer</span><span>Items</span><span>Total</span><span>Status</span><span>Next step</span><span></span></div>
+       ${list.map(row).join('')}`
+    : `<p class="empty-state">${empty}</p>`;
 }
 
 async function orderAction(act, id) {
-  const run = async (path, body = {}) => api(`/api/staff/orders/${encodeURIComponent(id)}/${path}`, { method: 'POST', body });
+  const run = (path, body = {}) => api(`/api/staff/orders/${encodeURIComponent(id)}/${path}`, { method: 'POST', body });
+  if (act === 'delivered' && !window.confirm(`Mark ${id} as delivered?`)) return;
+  let reason = null;
+  if (act === 'cancel') {
+    reason = window.prompt(`Cancel order ${id}? Give a reason (any rider booking is cancelled too):`, 'Out of stock');
+    if (reason === null) return;
+  }
+  if (act === 'unquote') { delete quotes[id]; return renderOrders(); }
   busy.add(id);
   renderOrders();
   try {
-    if (act === 'pack') { await run('pack'); toast(`#${id} packed`); }
-    if (act === 'quote') {
-      quotes[id] = await run('courier-quote');
-    }
-    if (act === 'unquote') delete quotes[id];
+    if (act === 'pack') { await run('pack'); toast(`${id} marked packed`); }
+    if (act === 'quote') { quotes[id] = await run('courier-quote'); expanded.add(id); }
     if (act === 'book') {
       const picked = $(`input[name="rider-${CSS.escape(id)}"]:checked`);
       const { order } = await run('dispatch', { courierId: picked ? picked.value : undefined });
       delete quotes[id];
-      toast(`#${id} booked with ${order.courier.courierName} · AWB ${order.courier.awb}`);
+      toast(`${id} booked with ${order.courier.courierName}, AWB ${order.courier.awb}`);
     }
-    if (act === 'track') { const { order } = await run('track'); toast(`#${id}: ${order.statusLabel}`); }
-    if (act === 'delivered' && window.confirm(`Mark #${id} as delivered?`)) await run('delivered');
-    if (act === 'cash') { await run('cash-collected'); toast(`Cash for #${id} recorded`); }
-    if (act === 'cancel') {
-      const reason = window.prompt(`Cancel order #${id}? Reason (the rider booking is cancelled too):`, 'Out of stock');
-      if (reason !== null) { await run('cancel', { reason }); toast(`#${id} cancelled`); }
-    }
+    if (act === 'track') { const { order } = await run('track'); toast(`${id}: ${order.statusLabel}`); }
+    if (act === 'delivered') await run('delivered');
+    if (act === 'cash') { await run('cash-collected'); toast(`Cash for ${id} recorded`); }
+    if (act === 'cancel') { await run('cancel', { reason }); toast(`${id} cancelled`); }
   } catch (e) {
     toast(e.message);
   }
@@ -237,7 +276,16 @@ async function orderAction(act, id) {
 
 $('#orderList').addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
-  if (b && !b.disabled) orderAction(b.dataset.act, b.dataset.id);
+  if (b) {
+    if (!b.disabled) orderAction(b.dataset.act, b.dataset.id);
+    return;
+  }
+  if (e.target.closest('a, input, label')) return;
+  const t = e.target.closest('[data-toggle]');
+  if (!t) return;
+  const id = t.dataset.toggle;
+  if (expanded.has(id)) expanded.delete(id); else expanded.add(id);
+  renderOrders();
 });
 
 // ---------- Settings (owner) ----------
@@ -259,8 +307,8 @@ async function loadSettings() {
     $('#pkLat').value = s.pickup.lat ?? '';
     $('#pkLon').value = s.pickup.lon ?? '';
     $('#pkSrLoc').value = s.pickup.shiprocketLocation || '';
-    $('#providerInfo').textContent = `Courier: ${courier === 'shiprocket' ? 'Shiprocket Quick (live)' : 'test courier'} · Online payments: ${
-      { razorpay: 'Razorpay (live)', mock: 'test gateway', none: 'off (cash on delivery only)' }[payments]}`;
+    $('#providerInfo').textContent = `Courier: ${courier === 'shiprocket' ? 'Shiprocket Quick (live)' : 'test courier'}. Online payments: ${
+      { razorpay: 'Razorpay (live)', mock: 'test gateway', none: 'off (cash on delivery only)' }[payments]}.`;
   } catch (e) {
     toast(e.message);
   }
@@ -319,7 +367,7 @@ async function loadReport() {
       stat('Orders', r.orders.toLocaleString('en-IN')),
       stat('Item sales', inr(r.sales)),
       stat('Delivery charges', inr(r.deliveryCharges), `${r.freeDeliveries} free deliveries`),
-      stat('Courier costs', inr(r.courierCosts), 'Actual Shiprocket fares, or estimates before dispatch'),
+      stat('Courier costs', inr(r.courierCosts), 'Shiprocket fares, or estimates before dispatch'),
       stat('Delivery margin', inr(r.deliveryContribution), 'Delivery charges minus courier costs'),
       stat('Rider tips', inr(r.tips)),
       stat('Cash still to collect', inr(r.cashToCollect)),

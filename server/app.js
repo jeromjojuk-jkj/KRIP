@@ -411,7 +411,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   // ---------- request handling ----------
   async function handle(req, res) {
     const url = new URL(req.url, 'http://localhost');
-    const ip = req.socket.remoteAddress || '';
+    const forwarded = config.trustProxy ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '';
+    const ip = forwarded || req.socket.remoteAddress || '';
     try {
       if (!url.pathname.startsWith('/api/')) {
         if ((req.method === 'GET' || req.method === 'HEAD') && serveStatic(config.root, url.pathname, res, req.method)) return;

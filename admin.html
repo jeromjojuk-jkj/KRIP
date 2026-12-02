@@ -3,127 +3,158 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>KRIP Staff · Orders &amp; Dispatch</title>
+  <title>KRIP Staff · Orders</title>
   <meta name="robots" content="noindex" />
-  <meta name="theme-color" content="#4b1489" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%234b1489'/%3E%3Cpath d='M13 3 5 14h5.5l-1 7 8-11H12l1-7z' fill='%23ffd23f'/%3E%3C/svg%3E" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <meta name="theme-color" content="#ffffff" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234c1d95'/%3E%3Ctext x='16' y='22' font-family='Arial,sans-serif' font-size='17' font-weight='700' text-anchor='middle' fill='%23fff'%3EK%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="admin.css" />
 </head>
 <body class="staff">
-  <header class="hdr staff-hdr">
-    <div class="wrap hdr-row">
-      <a href="/" class="logo" aria-label="Open the storefront">
-        <span class="logo-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg></span>
-        <span class="logo-text">KRIP</span>
+  <script src="icons.js"></script>
+  <header class="topbar">
+    <div class="container topbar-row staff-row">
+      <a href="/" class="brand" aria-label="Open the shop">
+        <span class="brand-name">KRIP</span>
+        <span class="brand-sub">Staff</span>
       </a>
-      <span class="staff-tag">Staff</span>
-      <nav class="staff-nav" id="staffNav" hidden>
+      <nav class="staff-nav" id="staffNav" aria-label="Staff sections" hidden>
         <button type="button" class="tab on" data-view="orders">Orders</button>
         <button type="button" class="tab owner-only" data-view="settings">Settings</button>
         <button type="button" class="tab owner-only" data-view="report">Report</button>
       </nav>
-      <span class="staff-user" id="staffUser"></span>
-      <button type="button" class="btn-ghost sm" id="signOut" hidden>Sign out</button>
+      <div class="staff-user">
+        <span id="staffUser" class="muted small"></span>
+        <button type="button" class="btn btn-secondary btn-sm" id="signOut" hidden>Sign out</button>
+      </div>
     </div>
   </header>
 
-  <main class="wrap staff-main">
+  <main class="container staff-main">
     <!-- Sign in -->
-    <section id="loginView" class="staff-card login-card" hidden>
+    <section id="loginView" class="panel login-panel" hidden>
       <h1>Staff sign-in</h1>
-      <form id="loginForm" class="loc-form" novalidate>
-        <label class="fld-label" for="loginUser">Who are you?</label>
-        <select id="loginUser" class="text-input">
-          <option value="shop">Shopkeeper</option>
-          <option value="owner">Owner</option>
-        </select>
-        <label class="fld-label" for="loginPass">Password</label>
-        <input id="loginPass" class="text-input" type="password" autocomplete="current-password" />
+      <p class="muted">Madhuram Super Market</p>
+      <form id="loginForm" class="form" novalidate>
+        <label class="field"><span class="field-label">Role</span>
+          <select id="loginUser" class="input">
+            <option value="shop">Shopkeeper</option>
+            <option value="owner">Owner</option>
+          </select>
+        </label>
+        <label class="field"><span class="field-label">Password</span>
+          <input id="loginPass" class="input" type="password" autocomplete="current-password" />
+        </label>
         <p class="field-err" id="loginErr" role="alert"></p>
-        <button type="submit" class="btn-pink block">Sign in</button>
+        <button type="submit" class="btn btn-primary btn-block">Sign in</button>
       </form>
     </section>
 
     <!-- Orders -->
     <section id="ordersView" hidden>
-      <div class="staff-bar">
-        <div class="seg" id="orderFilter">
-          <button type="button" class="on" data-filter="active">To do</button>
-          <button type="button" data-filter="unpaid">Waiting for payment</button>
-          <button type="button" data-filter="done">Delivered &amp; cancelled</button>
+      <div class="toolbar">
+        <div class="seg" id="orderFilter" role="tablist" aria-label="Order status">
+          <button type="button" class="on" data-filter="active" role="tab">To do</button>
+          <button type="button" data-filter="unpaid" role="tab">Awaiting payment</button>
+          <button type="button" data-filter="done" role="tab">Completed</button>
         </div>
-        <span class="muted-sm" id="refreshedAt"></span>
+        <label class="search staff-search">
+          <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+          <input id="orderSearch" type="search" placeholder="Order number, name or phone" aria-label="Find an order" />
+        </label>
+        <span class="muted small" id="refreshedAt"></span>
+        <button type="button" class="icon-btn" id="refreshBtn" aria-label="Refresh orders">
+          <svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>
+        </button>
       </div>
-      <div id="orderList" class="order-list"></div>
+      <div class="orders" id="orderList" role="list"></div>
     </section>
 
     <!-- Owner settings -->
     <section id="settingsView" hidden>
-      <form id="settingsForm" class="staff-card settings" novalidate>
-        <h2>Delivery charges</h2>
-        <p class="muted-sm">Customers see one <b>Delivery charge</b>: the courier cost plus your store fee. The store fee is never shown separately.</p>
-        <div class="grid-2">
-          <label>Free delivery for orders of (₹)
-            <input id="setFree" class="text-input" inputmode="decimal" placeholder="Blank = free delivery off" />
-            <small>Orders at or above this item total pay ₹0 delivery, store fee included.</small>
-          </label>
-          <label>Store fee per delivery (₹)
-            <input id="setStoreFee" class="text-input" inputmode="decimal" />
-          </label>
-          <label>Courier estimate (₹ per road km)
-            <input id="setRate" class="text-input" inputmode="decimal" />
-          </label>
-          <label>Known courier minimum (₹)
-            <input id="setMin" class="text-input" inputmode="decimal" placeholder="Optional" />
-            <small>Short trips are charged at least this courier cost.</small>
-          </label>
+      <form id="settingsForm" class="panel settings" novalidate>
+        <div class="set-section">
+          <div class="set-intro">
+            <h2>Delivery charge</h2>
+            <p class="muted">Customers see one delivery charge: the courier cost plus your store fee. The store fee is never shown on its own.</p>
+          </div>
+          <div class="set-fields">
+            <label class="field"><span class="field-label">Free delivery for orders of (₹)</span>
+              <input id="setFree" class="input" inputmode="decimal" placeholder="Leave blank to turn off" />
+              <span class="hint-text">Item totals at or above this pay no delivery charge, store fee included.</span>
+            </label>
+            <label class="field"><span class="field-label">Store fee per delivery (₹)</span>
+              <input id="setStoreFee" class="input" inputmode="decimal" />
+            </label>
+            <label class="field"><span class="field-label">Courier estimate (₹ per road km)</span>
+              <input id="setRate" class="input" inputmode="decimal" />
+            </label>
+            <label class="field"><span class="field-label">Courier minimum (₹)</span>
+              <input id="setMin" class="input" inputmode="decimal" placeholder="Optional" />
+              <span class="hint-text">Short trips are charged at least this courier cost.</span>
+            </label>
+            <label class="check"><input type="checkbox" id="setLive" />
+              <span>Use live Shiprocket Quick fares at checkout<span class="hint-text">Needs the customer's PIN code. Falls back to the estimate if Shiprocket doesn't answer.</span></span>
+            </label>
+          </div>
         </div>
-        <label class="check"><input type="checkbox" id="setLive" /> Use live Shiprocket Quick fares at checkout (needs the customer's PIN code; falls back to the estimate)</label>
 
-        <h2>Pickup (your shop)</h2>
-        <div class="grid-2">
-          <label>Shop name <input id="pkName" class="text-input" /></label>
-          <label>Phone <input id="pkPhone" class="text-input" inputmode="tel" /></label>
-          <label class="span-2">Address <input id="pkAddress" class="text-input" /></label>
-          <label>PIN code <input id="pkPin" class="text-input" inputmode="numeric" maxlength="6" /></label>
-          <label>Email (used on Shiprocket orders) <input id="pkEmail" class="text-input" type="email" /></label>
-          <label>Latitude <input id="pkLat" class="text-input" inputmode="decimal" /></label>
-          <label>Longitude <input id="pkLon" class="text-input" inputmode="decimal" /></label>
-          <label class="span-2">Shiprocket pickup location name <input id="pkSrLoc" class="text-input" />
-            <small>Exactly as it appears under Settings → Pickup Addresses in your Shiprocket account.</small></label>
+        <div class="set-section">
+          <div class="set-intro">
+            <h2>Pickup</h2>
+            <p class="muted">Where riders collect orders. The Shiprocket pickup name must match your Shiprocket account exactly.</p>
+          </div>
+          <div class="set-fields two">
+            <label class="field"><span class="field-label">Shop name</span><input id="pkName" class="input" /></label>
+            <label class="field"><span class="field-label">Phone</span><input id="pkPhone" class="input" inputmode="tel" /></label>
+            <label class="field span-2"><span class="field-label">Address</span><input id="pkAddress" class="input" /></label>
+            <label class="field"><span class="field-label">PIN code</span><input id="pkPin" class="input" inputmode="numeric" maxlength="6" /></label>
+            <label class="field"><span class="field-label">Email (used on Shiprocket orders)</span><input id="pkEmail" class="input" type="email" /></label>
+            <label class="field"><span class="field-label">Latitude</span><input id="pkLat" class="input" inputmode="decimal" /></label>
+            <label class="field"><span class="field-label">Longitude</span><input id="pkLon" class="input" inputmode="decimal" /></label>
+            <label class="field span-2"><span class="field-label">Shiprocket pickup location name</span><input id="pkSrLoc" class="input" /></label>
+          </div>
         </div>
-        <p class="field-err" id="settingsErr" role="alert"></p>
-        <button type="submit" class="btn-pink">Save settings</button>
-        <p class="muted-sm" id="providerInfo"></p>
+
+        <div class="set-foot">
+          <p class="muted small" id="providerInfo"></p>
+          <p class="field-err" id="settingsErr" role="alert"></p>
+          <button type="submit" class="btn btn-primary">Save settings</button>
+        </div>
       </form>
 
-      <form id="passwordForm" class="staff-card settings" novalidate>
-        <h2>Passwords</h2>
-        <div class="grid-2">
-          <label>Change password for
-            <select id="pwUser" class="text-input"><option value="shop">Shopkeeper</option><option value="owner">Owner (you)</option></select>
-          </label>
-          <label>New password (8+ characters) <input id="pwNew" class="text-input" type="password" autocomplete="new-password" /></label>
+      <form id="passwordForm" class="panel settings" novalidate>
+        <div class="set-section">
+          <div class="set-intro">
+            <h2>Passwords</h2>
+            <p class="muted">Changing a password signs that person out everywhere.</p>
+          </div>
+          <div class="set-fields two">
+            <label class="field"><span class="field-label">Account</span>
+              <select id="pwUser" class="input"><option value="shop">Shopkeeper</option><option value="owner">Owner (you)</option></select>
+            </label>
+            <label class="field"><span class="field-label">New password (8 or more characters)</span>
+              <input id="pwNew" class="input" type="password" autocomplete="new-password" />
+            </label>
+          </div>
         </div>
-        <p class="field-err" id="pwErr" role="alert"></p>
-        <button type="submit" class="btn-ghost">Change password</button>
+        <div class="set-foot">
+          <p class="field-err" id="pwErr" role="alert"></p>
+          <button type="submit" class="btn btn-secondary">Change password</button>
+        </div>
       </form>
     </section>
 
     <!-- Owner report -->
     <section id="reportView" hidden>
-      <div class="staff-bar">
-        <div class="seg" id="reportDays">
+      <div class="toolbar">
+        <div class="seg" id="reportDays" aria-label="Period">
           <button type="button" data-days="1">Today</button>
           <button type="button" class="on" data-days="7">7 days</button>
           <button type="button" data-days="30">30 days</button>
         </div>
       </div>
-      <div id="reportBody" class="report-grid"></div>
+      <div class="panel report" id="reportBody"></div>
     </section>
   </main>
 

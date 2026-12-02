@@ -60,10 +60,10 @@ function cookie(name, value, { maxAge, secure }) {
 // Only these files are served. Everything else in the folder (server code, tests, spreadsheets, the full
 // delivery data with the store fee, private/) stays private even though it sits next to the site.
 const PUBLIC_FILES = new Set([
-  'index.html', 'admin.html', 'styles.css', 'admin.css', 'app.js', 'admin.js',
-  'data/products.js', 'data/chennai-areas.js', 'assets/banners/credits.js',
+  'index.html', 'admin.html', 'styles.css', 'admin.css', 'app.js', 'admin.js', 'icons.js',
+  'data/products.js', 'data/chennai-areas.js',
 ]);
-const PUBLIC_DIRS = [/^assets\/banners\/[\w-]+\.(jpg|png|webp)$/];
+const PUBLIC_DIRS = [];
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
@@ -82,6 +82,7 @@ function serveStatic(root, urlPath, res, method) {
     'Cache-Control': rel.endsWith('.html') ? 'no-cache' : 'public, max-age=300',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
+    ...(rel.endsWith('.html') ? { 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" } : {}),
   });
   res.end(method === 'HEAD' ? undefined : body);
   return true;

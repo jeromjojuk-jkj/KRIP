@@ -3,217 +3,191 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>KRIP · Madhuram Super Market online</title>
-  <meta name="description" content="Order groceries, vegetables and daily essentials from Madhuram Super Market, Manapakkam, Chennai." />
-  <meta name="theme-color" content="#4b1489" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%234b1489'/%3E%3Cpath d='M13 3 5 14h5.5l-1 7 8-11H12l1-7z' fill='%23ffd23f'/%3E%3C/svg%3E" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <title>KRIP · Madhuram Super Market, Manapakkam</title>
+  <meta name="description" content="Order groceries, vegetables and household essentials from Madhuram Super Market, Manapakkam, for delivery across Chennai." />
+  <meta name="theme-color" content="#ffffff" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234c1d95'/%3E%3Ctext x='16' y='22' font-family='Arial,sans-serif' font-size='17' font-weight='700' text-anchor='middle' fill='%23fff'%3EK%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <header class="hdr">
-    <div class="wrap hdr-row">
-      <a href="#" class="logo" id="logo" aria-label="KRIP home">
-        <span class="logo-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg></span>
-        <span class="logo-text">KRIP</span>
+  <script src="icons.js"></script>
+  <a class="skip-link" href="#main">Skip to products</a>
+
+  <header class="topbar">
+    <div class="container topbar-row">
+      <a href="/" class="brand" id="logo" aria-label="KRIP home">
+        <span class="brand-name">KRIP</span>
+        <span class="brand-sub">Madhuram Super Market</span>
       </a>
 
-      <button class="loc" id="locationBtn" type="button" aria-label="Change delivery address">
-        <span class="loc-eta" id="locEta">Select delivery area</span>
-        <span class="loc-addr"><span id="address">Chennai</span><svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5z"/></svg></span>
+      <button class="deliver-btn" id="locationBtn" type="button" aria-label="Change delivery address">
+        <svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>
+        <span class="deliver-text">
+          <strong id="locEta">Set delivery address</strong>
+          <span id="address">Chennai</span>
+        </span>
+        <svg class="ic ic-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
       </button>
 
       <label class="search" for="search">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2a8 8 0 0 1 6.32 12.9l5.39 5.4-1.41 1.4-5.4-5.38A8 8 0 1 1 10 2zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/></svg>
-        <input id="search" type="search" placeholder='Search for "milk"' autocomplete="off" aria-label="Search products" />
+        <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+        <input id="search" type="search" placeholder="Search for atta, onion, shampoo…" autocomplete="off" aria-label="Search products" />
       </label>
 
       <div class="acct">
-        <button class="hdr-btn" id="accountBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Log in">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-3.3 0-9 1.7-9 5v2h18v-2c0-3.3-5.7-5-9-5z"/></svg>
-          <span id="accountLabel">Login</span>
+        <button class="icon-text-btn" id="accountBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Log in">
+          <svg class="ic" aria-hidden="true"><use href="#i-user"/></svg>
+          <span id="accountLabel">Log in</span>
         </button>
-        <div class="acct-menu" id="acctMenu" hidden>
-          <div class="acct-hi"><b id="acctName"></b><small id="acctPhone"></small></div>
-          <button type="button" data-act="orders">My Orders</button>
-          <button type="button" data-act="addr">Saved Address</button>
-          <button type="button" data-act="logout">Log Out</button>
+        <div class="menu" id="acctMenu" hidden>
+          <div class="menu-head"><strong id="acctName"></strong><span id="acctPhone"></span></div>
+          <button type="button" data-act="orders"><svg class="ic" aria-hidden="true"><use href="#i-receipt"/></svg>My orders</button>
+          <button type="button" data-act="addr"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg>Delivery address</button>
+          <button type="button" data-act="logout"><svg class="ic" aria-hidden="true"><use href="#i-logout"/></svg>Log out</button>
         </div>
       </div>
 
       <button class="cart-btn" id="cartBtn" type="button" aria-label="Open cart">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42a.25.25 0 0 1-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1 1 0 0 0 20 4H5.21l-.94-2H1zm16 16c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
-        <span class="cart-text">Cart</span>
+        <svg class="ic" aria-hidden="true"><use href="#i-bag"/></svg>
+        <span class="cart-label" id="cartLabel">Cart</span>
         <span class="cart-count" id="cartCount" hidden>0</span>
       </button>
     </div>
-    <nav class="wrap tabs" id="tabs" aria-label="Categories"></nav>
+    <nav class="container dept-nav" id="tabs" aria-label="Departments"></nav>
   </header>
 
-  <main class="wrap">
-    <section id="home">
-      <div class="carousel">
-        <div class="banners" id="banners">
-          <div class="slide slide-1">
-            <div class="slide-copy">
-              <p class="kicker">MADHURAM SUPER MARKET · MANAPAKKAM</p>
-              <h1>Your neighbourhood<br />supermarket, online</h1>
-              <p>Over <span id="productCount">6,000</span> groceries, vegetables and daily essentials, delivered to your door.</p>
-              <button class="btn-light" type="button" data-act="shop">Start shopping</button>
-            </div>
-            <div class="slide-art">
-              <img src="assets/banners/bananas.jpg" alt="" data-emoji="🍌" />
-              <img src="assets/banners/eggs.jpg" alt="" data-emoji="🥚" />
-              <img src="assets/banners/chips.jpg" alt="" data-emoji="🥔" />
-            </div>
-          </div>
-          <div class="slide slide-2">
-            <div class="slide-copy">
-              <p class="kicker">FRESH</p>
-              <h2>Fruits &amp; vegetables<br />by weight</h2>
-              <p>Pick exactly how much you need, 250 g at a time.</p>
-              <button class="btn-light" type="button" data-tab="fresh">Shop fresh</button>
-            </div>
-            <div class="slide-art">
-              <img src="assets/banners/strawberry.jpg" alt="" data-emoji="🍓" />
-              <img src="assets/banners/avocado.jpg" alt="" data-emoji="🥑" />
-              <img src="assets/banners/apple.jpg" alt="" data-emoji="🍎" />
-            </div>
-          </div>
-          <div class="slide slide-3">
-            <div class="slide-copy">
-              <p class="kicker">SNACK TIME</p>
-              <h2>Snacks, drinks<br />&amp; treats</h2>
-              <p>Chips, biscuits, chocolates and cold drinks for every craving.</p>
-              <button class="btn-light" type="button" data-tab="snacks">Shop snacks</button>
-            </div>
-            <div class="slide-art">
-              <img src="assets/banners/popcorn.jpg" alt="" data-emoji="🍿" />
-              <img src="assets/banners/cola.jpg" alt="" data-emoji="🥤" />
-              <img src="assets/banners/peanuts.jpg" alt="" data-emoji="🥜" />
-            </div>
-          </div>
-        </div>
-        <div class="dots" id="dots"></div>
-      </div>
+  <main id="main">
+    <section id="home" class="container">
+      <p class="store-line" id="storeLine">
+        <svg class="ic ic-sm" aria-hidden="true"><use href="#i-store"/></svg>
+        <span><b>Madhuram Super Market</b>, Manapakkam Main Road. Delivered across Chennai by bike. Pay online or cash on delivery.</span>
+      </p>
 
-      <h2 class="sec-title" id="shopByCat">Shop by category</h2>
-      <div class="cat-grid" id="catGrid"></div>
+      <section class="block" aria-labelledby="shopByCat">
+        <div class="block-head"><h2 id="shopByCat">Shop by department</h2></div>
+        <div class="cat-grid" id="catGrid"></div>
+      </section>
       <div id="shelves"></div>
     </section>
 
-    <section id="listing" hidden>
-      <div class="list-head">
-        <div>
-          <h2 id="listTitle">All products</h2>
-          <small id="listCount"></small>
+    <section id="listing" class="container listing" hidden>
+      <aside class="side-nav" id="sideNav" aria-label="Departments"></aside>
+      <div class="listing-main">
+        <div class="list-head">
+          <div>
+            <h1 id="listTitle">All products</h1>
+            <p class="muted" id="listCount"></p>
+          </div>
+          <label class="sort">
+            <span>Sort by</span>
+            <select id="sort">
+              <option value="rel">Relevance</option>
+              <option value="low">Price: low to high</option>
+              <option value="high">Price: high to low</option>
+              <option value="off">Discount</option>
+            </select>
+          </label>
         </div>
-        <select id="sort" aria-label="Sort products">
-          <option value="rel">Relevance</option>
-          <option value="low">Price: low to high</option>
-          <option value="high">Price: high to low</option>
-          <option value="off">Biggest discount</option>
-        </select>
-      </div>
-      <div class="grid" id="grid"></div>
-      <div class="more-wrap" id="moreWrap"></div>
-      <div class="empty" id="empty" hidden>
-        <div>🔍</div>
-        <h3>No results found</h3>
-        <p>Try searching for something else.</p>
+        <div class="grid" id="grid"></div>
+        <div class="more-wrap" id="moreWrap"></div>
+        <div class="empty" id="empty" hidden>
+          <svg class="ic ic-xl" aria-hidden="true"><use href="#i-search"/></svg>
+          <h2>No products found</h2>
+          <p>Check the spelling, or try a shorter word such as “dal” or “soap”.</p>
+        </div>
       </div>
     </section>
   </main>
 
-  <footer class="ftr">
-    <div class="wrap ftr-grid">
+  <footer class="site-footer">
+    <div class="container footer-grid">
       <div>
-        <a href="#" class="logo" aria-label="KRIP home" data-tab="all">
-          <span class="logo-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg></span>
-          <span class="logo-text">KRIP</span>
-        </a>
-        <p>Groceries and daily essentials, delivered in minutes.</p>
+        <p class="brand-name">KRIP</p>
+        <p>Madhuram Super Market<br />Manapakkam Main Road, Chennai 600125</p>
       </div>
       <div>
-        <h4>Categories</h4>
-        <div class="ftr-links" id="ftrCats"></div>
+        <h2>Departments</h2>
+        <div class="footer-links" id="ftrCats"></div>
       </div>
       <div>
-        <h4>About this demo</h4>
-        <p>This storefront is still in testing. No real orders, payments or SMS messages are processed yet.</p>
-        <button class="link-btn" type="button" data-act="credits">Photo credits</button>
-        <p class="ftr-small">Area names and map points © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.</p>
+        <h2>About</h2>
+        <p>This shop is in testing. Orders, payments and SMS are not live yet.</p>
+        <button class="text-btn" type="button" data-act="credits">Image and map credits</button>
       </div>
     </div>
   </footer>
 
-  <!-- Floating cart bar (mobile) -->
+  <!-- Cart bar (phones) -->
   <button class="cart-bar" id="cartBar" type="button" hidden>
     <span class="cb-thumbs" id="cbThumbs"></span>
     <span class="cb-text"><b>View cart</b><small id="cbInfo"></small></span>
-    <span class="cb-go" aria-hidden="true">›</span>
+    <svg class="ic" aria-hidden="true"><use href="#i-chevron-right"/></svg>
   </button>
 
-  <!-- Cart / orders drawer -->
+  <!-- Cart / orders / tracking panel -->
   <div class="overlay" id="overlay" hidden></div>
-  <aside class="drawer" id="drawer" aria-hidden="true" aria-labelledby="drawerTitle">
+  <aside class="drawer" id="drawer" aria-hidden="true" aria-labelledby="drawerTitle" tabindex="-1">
     <div class="drawer-head">
-      <button class="icon-btn" type="button" data-act="close" aria-label="Close">✕</button>
-      <h3 id="drawerTitle">Your Cart</h3>
+      <h2 id="drawerTitle">Cart</h2>
+      <button class="icon-btn" type="button" data-act="close" aria-label="Close">
+        <svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>
+      </button>
     </div>
     <div class="drawer-body" id="drawerBody"></div>
     <div class="drawer-foot" id="drawerFoot"></div>
   </aside>
 
-  <!-- Login -->
-  <dialog id="loginDialog" class="modal login" aria-labelledby="loginTitle">
-    <div class="login-top">
-      <button class="icon-btn modal-x" type="button" data-act="close-dialog" aria-label="Close">✕</button>
-      <span class="logo">
-        <span class="logo-mark light"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg></span>
-        <span class="logo-text">KRIP</span>
-      </span>
-      <p>Groceries in minutes. Log in to place your order.</p>
+  <!-- Log in -->
+  <dialog id="loginDialog" class="modal" aria-labelledby="loginTitle">
+    <div class="modal-head">
+      <h2 id="loginTitle">Log in</h2>
+      <button class="icon-btn" type="button" data-act="close-dialog" aria-label="Close">
+        <svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>
+      </button>
     </div>
-    <div class="login-body">
-      <form id="stepPhone" class="login-step" novalidate>
-        <h3 id="loginTitle">Log in or Sign up</h3>
-        <div class="phone-field">
-          <span>+91</span>
-          <input id="phoneInput" inputmode="numeric" maxlength="10" placeholder="Enter mobile number" autocomplete="tel-national" aria-label="Mobile number" />
-        </div>
+    <div class="modal-body">
+      <form id="stepPhone" class="form" novalidate>
+        <p class="muted">Enter your mobile number. We use it for order updates and the rider's call.</p>
+        <label class="field">
+          <span class="field-label">Mobile number</span>
+          <span class="phone-field">
+            <span class="prefix">+91</span>
+            <input id="phoneInput" inputmode="numeric" maxlength="10" placeholder="10-digit number" autocomplete="tel-national" />
+          </span>
+        </label>
         <p class="field-err" id="phoneErr" role="alert"></p>
-        <button class="btn-pink block" type="submit">Continue</button>
-        <p class="fine">By continuing, you agree to KRIP's Terms of Service and Privacy Policy.</p>
+        <button class="btn btn-primary btn-block" type="submit">Continue</button>
       </form>
 
-      <form id="stepOtp" class="login-step" hidden novalidate>
-        <button type="button" class="back-link" data-act="otp-back">‹ Change number</button>
-        <h3>OTP Verification</h3>
-        <p class="sub">Enter the 4-digit code sent to <b id="otpPhone"></b></p>
+      <form id="stepOtp" class="form" hidden novalidate>
+        <button type="button" class="text-btn back" data-act="otp-back">
+          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-chevron-left"/></svg>Change number
+        </button>
+        <p class="muted">Enter the 4-digit code sent to <b id="otpPhone"></b></p>
         <div class="otp-boxes" id="otpBoxes">
-          <input inputmode="numeric" maxlength="1" aria-label="OTP digit 1" autocomplete="one-time-code" />
-          <input inputmode="numeric" maxlength="1" aria-label="OTP digit 2" />
-          <input inputmode="numeric" maxlength="1" aria-label="OTP digit 3" />
-          <input inputmode="numeric" maxlength="1" aria-label="OTP digit 4" />
+          <input inputmode="numeric" maxlength="1" aria-label="Digit 1" autocomplete="one-time-code" />
+          <input inputmode="numeric" maxlength="1" aria-label="Digit 2" />
+          <input inputmode="numeric" maxlength="1" aria-label="Digit 3" />
+          <input inputmode="numeric" maxlength="1" aria-label="Digit 4" />
         </div>
         <p class="field-err" id="otpErr" role="alert"></p>
-        <div class="demo-otp">Demo mode — no SMS is sent. Your code is <b id="demoOtp"></b></div>
-        <p class="resend">
-          <span id="resendWrap">Resend OTP in <b id="resendSec">30</b>s</span>
-          <button type="button" class="link-btn" id="resendBtn" data-act="resend" hidden>Resend OTP</button>
+        <p class="note note-warn">Test mode: no SMS is sent. Your code is <b id="demoOtp"></b>.</p>
+        <p class="muted small">
+          <span id="resendWrap">Resend code in <b id="resendSec">30</b> s</span>
+          <button type="button" class="text-btn" id="resendBtn" data-act="resend" hidden>Resend code</button>
         </p>
       </form>
 
-      <form id="stepName" class="login-step" hidden novalidate>
-        <h3>Welcome to KRIP!</h3>
-        <p class="sub">Tell us your name to finish setting up your account.</p>
-        <input id="nameInput" class="text-input" placeholder="Full name" autocomplete="name" aria-label="Full name" />
-        <input id="emailInput" class="text-input" type="email" placeholder="Email (optional)" autocomplete="email" aria-label="Email" />
+      <form id="stepName" class="form" hidden novalidate>
+        <p class="muted">One last step: what should the rider call you?</p>
+        <label class="field"><span class="field-label">Full name</span>
+          <input id="nameInput" class="input" autocomplete="name" />
+        </label>
+        <label class="field"><span class="field-label">Email <span class="muted">(optional, for receipts)</span></span>
+          <input id="emailInput" class="input" type="email" autocomplete="email" />
+        </label>
         <p class="field-err" id="nameErr" role="alert"></p>
-        <button class="btn-pink block" type="submit">Get started</button>
+        <button class="btn btn-primary btn-block" type="submit">Save and continue</button>
       </form>
     </div>
   </dialog>
@@ -221,59 +195,69 @@
   <!-- Delivery address -->
   <dialog id="locDialog" class="modal" aria-labelledby="locTitle">
     <div class="modal-head">
-      <h3 id="locTitle">Delivery address</h3>
-      <button class="icon-btn" type="button" data-act="close-dialog" aria-label="Close">✕</button>
+      <h2 id="locTitle">Delivery address</h2>
+      <button class="icon-btn" type="button" data-act="close-dialog" aria-label="Close">
+        <svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>
+      </button>
     </div>
-    <form id="locForm" class="loc-form" novalidate>
-      <label class="fld-label" for="areaInput">Area in Chennai</label>
-      <div class="area-search">
-        <input id="areaInput" class="text-input" placeholder="Search your area, e.g. Velachery" autocomplete="off"
-               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="areaList" />
-        <ul id="areaList" class="area-list" role="listbox" hidden></ul>
-      </div>
-      <button type="button" class="geo-btn" data-act="geo">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.94 3A9 9 0 0 0 13 3.06V1h-2v2.06A9 9 0 0 0 3.06 11H1v2h2.06A9 9 0 0 0 11 20.94V23h2v-2.06A9 9 0 0 0 20.94 13H23v-2h-2.06zM12 19a7 7 0 1 1 0-14 7 7 0 0 1 0 14z"/></svg>
+    <form id="locForm" class="modal-body form" novalidate>
+      <button type="button" class="btn btn-secondary btn-block" data-act="geo">
+        <svg class="ic" aria-hidden="true"><use href="#i-locate"/></svg>
         <span id="geoText">Detect my location</span>
       </button>
-      <p class="geo-status" id="geoStatus" role="status" hidden></p>
+      <p class="note" id="geoStatus" role="status" hidden></p>
+
+      <label class="field area-search">
+        <span class="field-label">Area</span>
+        <input id="areaInput" class="input" placeholder="Search your area, e.g. Velachery" autocomplete="off"
+               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="areaList" />
+      </label>
+      <ul id="areaList" class="area-list" role="listbox" hidden></ul>
       <div class="area-quote" id="areaQuote" hidden></div>
-      <label class="fld-label" for="addrInput">House / flat no., street, landmark</label>
-      <input id="addrInput" class="text-input" placeholder="e.g. 12, 2nd Cross Street, near the temple" autocomplete="street-address" />
-      <label class="fld-label" for="pinInput">PIN code</label>
-      <input id="pinInput" class="text-input" inputmode="numeric" maxlength="6" placeholder="6-digit PIN, e.g. 600125" autocomplete="postal-code" />
+
+      <label class="field"><span class="field-label">House / flat number, street, landmark</span>
+        <input id="addrInput" class="input" placeholder="e.g. 12, 2nd Cross Street, near the temple" autocomplete="street-address" />
+      </label>
+      <label class="field field-pin"><span class="field-label">PIN code</span>
+        <input id="pinInput" class="input" inputmode="numeric" maxlength="6" placeholder="600125" autocomplete="postal-code" />
+      </label>
       <p class="field-err" id="locErr" role="alert"></p>
-      <div class="loc-actions">
-        <button type="button" class="btn-ghost" data-act="close-dialog">Cancel</button>
-        <button type="submit" class="btn-pink">Save address</button>
+      <div class="actions-row">
+        <button type="button" class="btn btn-secondary" data-act="close-dialog">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save address</button>
       </div>
     </form>
   </dialog>
 
-  <!-- Test payment page (development only; real payments open Razorpay) -->
-  <dialog id="payDialog" class="modal pay-dialog" aria-labelledby="payTitle">
-    <form method="dialog" class="loc-form">
-      <h3 id="payTitle">Test payment</h3>
-      <p class="muted-sm">This shop is running with a test payment gateway. No money will move.</p>
-      <p class="pay-amount">Amount: <b id="payAmount"></b></p>
-      <div class="loc-actions">
-        <button type="button" class="btn-ghost" id="payCancel">Cancel</button>
-        <button type="button" class="btn-pink" id="payConfirm">Pay (test)</button>
+  <!-- Test payment page (development only; live payments open Razorpay) -->
+  <dialog id="payDialog" class="modal modal-sm" aria-labelledby="payTitle">
+    <div class="modal-head"><h2 id="payTitle">Test payment</h2></div>
+    <div class="modal-body form">
+      <p class="muted">The shop is using a test payment gateway. No money moves.</p>
+      <p class="pay-amount">Amount <b id="payAmount"></b></p>
+      <div class="actions-row">
+        <button type="button" class="btn btn-secondary" id="payCancel">Cancel</button>
+        <button type="button" class="btn btn-primary" id="payConfirm">Pay (test)</button>
       </div>
-    </form>
-  </dialog>
-
-  <!-- Photo credits -->
-  <dialog id="creditsDialog" class="modal credits">
-    <div class="modal-head">
-      <h3>Photo credits</h3>
-      <button class="icon-btn" type="button" data-act="close-dialog" aria-label="Close">✕</button>
     </div>
-    <div class="credits-body" id="creditsBody"></div>
+  </dialog>
+
+  <!-- Credits -->
+  <dialog id="creditsDialog" class="modal" aria-labelledby="creditsTitle">
+    <div class="modal-head">
+      <h2 id="creditsTitle">Image and map credits</h2>
+      <button class="icon-btn" type="button" data-act="close-dialog" aria-label="Close">
+        <svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <div class="modal-body prose">
+      <p>Product images are shown from the image links in the store's product list and belong to their owners. Some come from <a href="https://world.openfoodfacts.org/" target="_blank" rel="noopener">Open Food Facts</a> (CC BY-SA).</p>
+      <p>Area names and map positions © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL). Street addresses are looked up with OpenStreetMap Nominatim.</p>
+    </div>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="assets/banners/credits.js"></script>
   <script src="data/products.js"></script>
   <script src="data/chennai-areas.js"></script>
   <script src="app.js"></script>

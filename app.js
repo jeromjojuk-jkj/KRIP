@@ -4,11 +4,11 @@
 
 // The catalogue is built from the store's spreadsheets by tools/build_products.py (data/products.js).
 const CATALOG = window.KRIP_CATALOG || { departments: [], products: [] };
-const DEPTS = CATALOG.departments;                 // { id, name, short, emoji, tint }
+const DEPTS = CATALOG.departments;                 // { id, name, short }
 const deptById = Object.fromEntries(DEPTS.map(d => [d.id, d]));
 const KG_STEP = 0.25;                              // loose items sold per kg are added 250 g at a time
 const PRODUCTS = CATALOG.products.map(([id, name, d, price, mrp, size, img, kg]) => ({
-  id: String(id), name, dept: DEPTS[d].id, emoji: DEPTS[d].emoji, price, mrp: mrp || price, size, img,
+  id: String(id), name, dept: DEPTS[d].id, price, mrp: mrp || price, size, img,
   kg: !!kg, step: kg ? KG_STEP : 1, max: kg ? 20 : 10, // up to 5 kg, or 10 packs, of one item
 }));
 const byId = Object.fromEntries(PRODUCTS.map(p => [p.id, p]));
@@ -55,16 +55,15 @@ const fmtKg = kg => (kg < 1 ? `${Math.round(kg * 1000)} g` : `${+kg.toFixed(2)} 
 const qtyText = (p, q) => (p.kg ? fmtKg(q * p.step) : String(q));
 const round2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
 const lineTotal = (p, q, price = p.price) => round2(price * q * p.step);
+/** Icons come from icons.js (one consistent line style). */
+const icon = (name, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const FALLBACK = `<span class="img-fallback" aria-hidden="true">${icon('box')}</span>`;
 // Product images are links from the store's product list; most live on other websites. If one fails to load,
-// the department emoji is shown instead (see the 'error' listener below).
+// a neutral placeholder takes its place (see the 'error' listener below).
 const photo = (p, alt = p.name) => (p.img
-  ? `<img src="${esc(p.img)}" alt="${esc(alt)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-emoji="${p.emoji}">`
-  : `<span class="emoji-fallback" role="img" aria-label="${esc(alt)}">${p.emoji}</span>`);
+  ? `<img data-ph src="${esc(p.img)}" alt="${esc(alt)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
+  : FALLBACK);
 PRODUCTS.forEach(p => { p.key = ' ' + norm(p.name) + ' '; });
-const ICON = {
-  bolt: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg>',
-  pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>',
-};
 
 // ---------- State ----------
 let cart = store.get('krip.cart', {});        // { productId: qty } — qty is packs, or 250 g steps for loose items
@@ -104,30 +103,37 @@ function control(p) {
   const id = esc(p.id);
   const unit = p.kg ? '250 g' : 'one';
   return q
-    ? `<div class="stepper${p.kg ? ' wide' : ''}"><button type="button" data-dec="${id}" aria-label="Remove ${unit} of ${esc(p.name)}">−</button><span>${qtyText(p, q)}</span><button type="button" data-inc="${id}" aria-label="Add ${unit} more of ${esc(p.name)}">+</button></div>`
-    : `<button type="button" class="add" data-inc="${id}" aria-label="Add ${esc(p.name)} to cart">ADD</button>`;
+    ? `<div class="stepper${p.kg ? ' wide' : ''}">
+        <button type="button" data-dec="${id}" aria-label="Remove ${unit} of ${esc(p.name)}">${icon('minus')}</button>
+        <span>${qtyText(p, q)}</span>
+        <button type="button" data-inc="${id}" aria-label="Add ${unit} more of ${esc(p.name)}">${icon('plus')}</button>
+      </div>`
+    : `<button type="button" class="add" data-inc="${id}" aria-label="Add ${esc(p.name)} to cart">Add</button>`;
 }
 
 function card(p) {
   const off = pct(p);
   return `
     <article class="card">
-      <div class="pimg">
-        ${photo(p)}
-        ${off > 0 ? `<span class="off">${off}% OFF</span>` : ''}
+      <div class="card-media">${photo(p)}${off >= 5 ? `<span class="tag-off">${off}% off</span>` : ''}</div>
+      <p class="card-size">${esc(p.size)}</p>
+      <h4 class="card-name">${esc(p.name)}</h4>
+      <div class="card-foot">
+        <div class="price"><b>${inr(p.price)}${p.kg ? '<small> /kg</small>' : ''}</b>${p.mrp > p.price ? `<s>${inr(p.mrp)}</s>` : ''}</div>
         <div class="ctl" data-ctl="${esc(p.id)}">${control(p)}</div>
-      </div>
-      <div class="pinfo">
-        <div class="prow"><b>${inr(p.price)}</b>${p.kg ? '<small>/kg</small>' : ''}${p.mrp > p.price ? `<s>${inr(p.mrp)}</s>` : ''}</div>
-        <h4>${esc(p.name)}</h4>
-        <div class="unit">${esc(p.size)}</div>
       </div>
     </article>`;
 }
 
+const deptCounts = {};
+PRODUCTS.forEach(p => { deptCounts[p.dept] = (deptCounts[p.dept] || 0) + 1; });
+
 function renderTabs() {
   $('#tabs').innerHTML = [{ id: 'all', short: 'All' }, ...DEPTS]
     .map(d => `<button type="button" class="tab" data-tab="${d.id}">${esc(d.short)}</button>`).join('');
+  $('#sideNav').innerHTML = [{ id: 'all', name: 'All products' }, ...DEPTS]
+    .map(d => `<button type="button" class="side-link" data-tab="${d.id}"><span>${esc(d.name)}</span>
+      <span>${(d.id === 'all' ? PRODUCTS.length : deptCounts[d.id] || 0).toLocaleString('en-IN')}</span></button>`).join('');
   $('#ftrCats').innerHTML = DEPTS.map(d => `<button type="button" data-tab="${d.id}">${esc(d.name)}</button>`).join('');
 }
 
@@ -135,22 +141,38 @@ function renderHome() {
   const byDept = Object.fromEntries(DEPTS.map(d => [d.id, []]));
   PRODUCTS.forEach(p => byDept[p.dept].push(p)); // catalogue order: products with photos first
 
-  $('#catGrid').innerHTML = DEPTS.map(d => `
-    <button type="button" class="tile" data-tab="${d.id}" style="--tint:${d.tint}">
-      <span class="tile-img"><span class="tile-emoji" aria-hidden="true">${d.emoji}</span></span>
-      <span class="tile-name">${esc(d.name)}</span>
-    </button>`).join('');
+  // Department tiles: name and size first; one real product photo when it loads (removed if it fails).
+  $('#catGrid').innerHTML = DEPTS.map(d => {
+    const pic = byDept[d.id].find(p => p.img);
+    return `
+      <button type="button" class="tile" data-tab="${d.id}">
+        <span class="tile-text"><span class="tile-name">${esc(d.name)}</span><span class="tile-count">${plural(byDept[d.id].length, 'item')}</span></span>
+        ${pic ? `<span class="tile-pic">${photo(pic, '')}</span>` : ''}
+      </button>`;
+  }).join('');
 
   const shelf = (title, list, tabId, total) => `
-    <section class="shelf">
-      <div class="shelf-head"><h2>${esc(title)}</h2>${tabId ? `<button type="button" class="see-all" data-tab="${tabId}">See all (${total.toLocaleString('en-IN')}) ›</button>` : ''}</div>
+    <section class="shelf" aria-label="${esc(title)}">
+      <div class="block-head">
+        <h2>${esc(title)}${total ? `<span class="count">${total.toLocaleString('en-IN')}</span>` : ''}</h2>
+        <div class="head-actions">
+          <button type="button" class="rail-btn" data-rail="-1" aria-label="Scroll ${esc(title)} back">${icon('chevron-left', 'ic-sm')}</button>
+          <button type="button" class="rail-btn" data-rail="1" aria-label="Scroll ${esc(title)} forward">${icon('chevron-right', 'ic-sm')}</button>
+          ${tabId ? `<button type="button" class="text-btn see-all" data-tab="${tabId}">See all${icon('chevron-right', 'ic-sm')}</button>` : ''}
+        </div>
+      </div>
       <div class="rail">${list.map(card).join('')}</div>
     </section>`;
-  const deals = PRODUCTS.filter(p => p.img && pct(p) >= 10).sort((a, b) => pct(b) - pct(a)).slice(0, 12);
-  $('#shelves').innerHTML = (deals.length ? shelf('Top deals for you', deals) : '') +
+  const offers = PRODUCTS.filter(p => p.img && pct(p) >= 10).sort((a, b) => pct(b) - pct(a)).slice(0, 12);
+  $('#shelves').innerHTML = (offers.length ? shelf('Offers', offers) : '') +
     DEPTS.map(d => shelf(d.name, byDept[d.id].slice(0, 12), d.id, byDept[d.id].length)).join('');
-  const count = $('#productCount');
-  if (count && PRODUCTS.length >= 1000) count.textContent = `${(Math.floor(PRODUCTS.length / 1000) * 1000).toLocaleString('en-IN')}`;
+}
+
+function renderStoreLine() {
+  const t = CONFIG.freeDeliveryThreshold;
+  const pay = CONFIG.payments.online ? 'Pay online or cash on delivery.' : 'Cash on delivery.';
+  $('#storeLine span').innerHTML = `<b>${esc(CONFIG.store.name || 'Madhuram Super Market')}</b>, Manapakkam Main Road. Delivered across Chennai by bike. ${pay}` +
+    (t ? ` <span class="free-note">Free delivery on orders of ${inr(t)} or more.</span>` : '');
 }
 
 // Search: every word must appear. Ranking: the query as whole word(s) → name starts with it → a word starts
@@ -167,7 +189,7 @@ function searchProducts(text) {
   return hits.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(h => h[2]);
 }
 
-let listed = [];  // products in the current category / search listing
+let listed = [];  // products in the current department / search listing
 let shown = 0;    // how many of them are on screen
 
 function renderListing() {
@@ -182,9 +204,9 @@ function renderListing() {
   }
   listed = list;
   shown = Math.min(PAGE, list.length);
-  const where = tab === 'all' ? '' : ` in ${deptById[tab].short}`;
-  $('#listTitle').textContent = q ? `Results for “${q}”${where}` : deptById[tab].name;
-  $('#listCount').textContent = plural(list.length, 'item');
+  const where = tab === 'all' ? '' : ` in ${deptById[tab].name}`;
+  $('#listTitle').textContent = q ? `Results for “${q}”${where}` : deptById[tab]?.name || 'All products';
+  $('#listCount').textContent = plural(list.length, 'product');
   $('#grid').innerHTML = list.slice(0, shown).map(card).join('');
   $('#empty').hidden = list.length > 0;
   renderMore();
@@ -193,7 +215,7 @@ function renderListing() {
 function renderMore() {
   const left = listed.length - shown;
   $('#moreWrap').innerHTML = left > 0
-    ? `<button type="button" class="btn-ghost" data-act="more">Show more · ${left.toLocaleString('en-IN')} left</button>` : '';
+    ? `<button type="button" class="btn btn-secondary" data-act="more">Show more (${left.toLocaleString('en-IN')} left)</button>` : '';
 }
 
 function showMore() {
@@ -208,7 +230,7 @@ function renderView() {
   $('#home').hidden = listing;
   $('#listing').hidden = !listing;
   if (listing) renderListing();
-  $$('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  $$('.tab, .side-link').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
 }
 
 function setTab(id) {
@@ -287,6 +309,8 @@ function renderCartSummary() {
   const t = totals();
   $('#cartCount').hidden = !t.count;
   $('#cartCount').textContent = t.count;
+  $('#cartLabel').innerHTML = t.count ? `${plural(t.count, 'item')}<small>${inr(t.total)}</small>` : 'Cart';
+  $('#cartBtn').setAttribute('aria-label', t.count ? `Open cart, ${plural(t.count, 'item')}, ${inr(t.total)}` : 'Open cart');
   $('#cartBar').hidden = !t.count;
   $('#cbThumbs').innerHTML = t.items.slice(0, 3).map(({ p }) => `<span>${photo(p, '')}</span>`).join('');
   $('#cbInfo').textContent = `${plural(t.count, 'item')} · ${inr(t.total)}`;
@@ -300,21 +324,29 @@ function renderAll() {
 }
 
 // ---------- Drawer ----------
+let lastFocus = null;
+
 function openDrawer(mode = 'cart') {
   drawerMode = mode;
   renderDrawer();
-  $('#drawer').classList.add('open');
-  $('#drawer').setAttribute('aria-hidden', 'false');
+  const drawer = $('#drawer');
+  if (!drawer.classList.contains('open')) lastFocus = document.activeElement;
+  drawer.classList.add('open');
+  drawer.setAttribute('aria-hidden', 'false');
   $('#overlay').hidden = false;
   document.body.classList.add('lock');
+  drawer.focus({ preventScroll: true });
 }
 
 function closeDrawer() {
   clearTimeout(trackTimer);
-  $('#drawer').classList.remove('open');
-  $('#drawer').setAttribute('aria-hidden', 'true');
+  const drawer = $('#drawer');
+  const wasOpen = drawer.classList.contains('open');
+  drawer.classList.remove('open');
+  drawer.setAttribute('aria-hidden', 'true');
   $('#overlay').hidden = true;
   document.body.classList.remove('lock');
+  if (wasOpen && lastFocus && document.contains(lastFocus)) lastFocus.focus({ preventScroll: true });
 }
 
 function renderDrawer() {
@@ -323,20 +355,20 @@ function renderDrawer() {
   else renderCart();
 }
 
+function emptyPanel(iconName, title, text, action = 'Browse products') {
+  return `<div class="empty-panel">${icon(iconName, 'ic-xl')}<h3>${title}</h3><p>${text}</p>
+    <button type="button" class="btn btn-primary" data-act="close">${action}</button></div>`;
+}
+
 function renderCart() {
-  $('#drawerTitle').textContent = 'Your Cart';
+  $('#drawerTitle').textContent = 'Cart';
   const t = totals();
   const body = $('#drawerBody');
   const foot = $('#drawerFoot');
+  delete body.dataset.track;
 
   if (!t.count) {
-    body.innerHTML = `
-      <div class="empty-cart">
-        <div class="ec-icon">🛒</div>
-        <h3>Your cart is empty</h3>
-        <p>Add items from the store to get them delivered in minutes.</p>
-        <button type="button" class="btn-pink" data-act="close">Start shopping</button>
-      </div>`;
+    body.innerHTML = emptyPanel('bag', 'Your cart is empty', 'Add products to see the delivery time and charge.');
     foot.innerHTML = '';
     return;
   }
@@ -347,69 +379,69 @@ function renderCart() {
   const threshold = CONFIG.freeDeliveryThreshold;
   const need = q ? q.amountToFreeDelivery : threshold ? round2(threshold - t.subtotal) : null;
   const deliveryCell = !area
-    ? '<button type="button" class="link-btn" data-act="addr">Add address</button>'
-    : !ONLINE ? '<span class="muted-sm">at checkout</span>'
-    : !q ? `<span class="muted-sm">${quoteError ? 'unavailable' : 'calculating…'}</span>`
-    : q.free ? `<s>${inr(q.paidDelivery)}</s><span class="free">FREE</span>` : inr(q.deliveryCharge);
+    ? '<button type="button" class="text-btn" data-act="addr">Add address</button>'
+    : !ONLINE ? '<span class="muted">At checkout</span>'
+    : !q ? `<span class="muted">${quoteError ? 'Unavailable' : 'Calculating…'}</span>`
+    : q.free ? `<span><s>${inr(q.paidDelivery)}</s><span class="free">Free</span></span>` : inr(q.deliveryCharge);
   const online = CONFIG.payments.online;
   if (!online) payMethod = 'cod';
 
   body.innerHTML = `
-    ${saved > 0 ? `<div class="saved-strip">🎉 You're saving <b>${inr(saved)}</b> on this order</div>` : ''}
-    <div class="box">
-      <div class="eta-row">
-        <span class="eta-ic">${ICON.bolt}</span>
-        <div><b>${area ? `Delivery in ${fmtEta(etaMins())}` : 'Add your address to see the delivery time'}</b><small>Shipment of ${plural(t.count, 'item')}</small></div>
+    ${saved > 0 ? `<p class="saving">You save ${inr(saved)} on this order</p>` : ''}
+    <section class="sec">
+      <div class="eta">${icon('clock')}
+        <div><b>${area ? `Delivery in about ${fmtEta(etaMins())}` : 'Add an address to see the delivery time'}</b><small>${plural(t.count, 'item')}</small></div>
       </div>
       ${t.items.map(({ p, qty }) => `
         <div class="line">
           <div class="mini">${photo(p)}</div>
-          <div class="info"><p>${esc(p.name)}</p><small>${p.kg ? `${inr(p.price)}/kg` : esc(p.size)}</small></div>
+          <div class="line-info"><p>${esc(p.name)}</p><small>${p.kg ? `${inr(p.price)} per kg` : esc(p.size)}</small></div>
           <div class="line-r">
             <div class="ctl" data-ctl="${esc(p.id)}">${control(p)}</div>
-            <div class="lp"><b>${inr(lineTotal(p, qty))}</b>${p.mrp > p.price ? `<s>${inr(lineTotal(p, qty, p.mrp))}</s>` : ''}</div>
+            <div class="line-price">${p.mrp > p.price ? `<s>${inr(lineTotal(p, qty, p.mrp))}</s>` : ''}${inr(lineTotal(p, qty))}</div>
           </div>
         </div>`).join('')}
-      <button type="button" class="add-more" data-act="close">+ Add more items</button>
-    </div>
+      <button type="button" class="add-more" data-act="close">${icon('plus', 'ic-sm')}Add more items</button>
+    </section>
     ${need !== null && need > 0 && threshold ? `
-      <div class="hint">Add items worth <b>${inr(need)}</b> more to get <b>FREE delivery</b>
-        <div class="meter"><i style="width:${Math.min(100, (t.subtotal / threshold) * 100)}%"></i></div>
-      </div>` : ''}
-    <div class="box">
-      <h4>Tip your delivery partner</h4>
-      <div class="tips">${[0, 10, 20, 30, 50].map(v =>
-        `<button type="button" class="tip ${tip === v ? 'on' : ''}" data-tip="${v}">${v ? '₹' + v : 'No tip'}</button>`).join('')}</div>
-    </div>
-    <div class="box bill">
-      <h4>Bill summary</h4>
+      <section class="sec hint">
+        <p class="progress-note">Add items worth <b>${inr(need)}</b> more for free delivery</p>
+        <div class="bar"><i style="width:${Math.min(100, (t.subtotal / threshold) * 100)}%"></i></div>
+      </section>` : ''}
+    <section class="sec">
+      <h3 class="sec-title">Tip your delivery partner</h3>
+      <div class="chips">${[0, 10, 20, 30, 50].map(v =>
+        `<button type="button" class="chip ${tip === v ? 'on' : ''}" data-tip="${v}" aria-pressed="${tip === v}">${v ? '₹' + v : 'No tip'}</button>`).join('')}</div>
+    </section>
+    <section class="sec bill">
+      <h3 class="sec-title">Bill details</h3>
       <div class="bill-row"><span>Item total</span><span>${t.mrp > t.subtotal ? `<s>${inr(t.mrp)}</s>` : ''}${inr(t.subtotal)}</span></div>
-      <div class="bill-row"><span>Delivery charge</span><span>${deliveryCell}</span></div>
+      <div class="bill-row"><span>Delivery charge</span>${deliveryCell}</div>
       ${t.tip ? `<div class="bill-row"><span>Delivery partner tip</span><span>${inr(t.tip)}</span></div>` : ''}
       <div class="bill-row total"><span>To pay</span><span>${inr(t.total)}</span></div>
       ${quoteError ? `<p class="bill-note err">${esc(quoteError)}</p>` : q ? '' : '<p class="bill-note">The delivery charge is added once you choose your area.</p>'}
-    </div>
-    <div class="box pay-box">
-      <h4>Payment</h4>
+    </section>
+    <section class="sec">
+      <h3 class="sec-title">Payment</h3>
       ${online ? `
         <label class="pay-opt"><input type="radio" name="pay" value="online" ${payMethod === 'online' ? 'checked' : ''}>
-          <span><b>Pay online</b><small>UPI, cards or net banking</small></span></label>
+          ${icon('card')}<span><b>Pay online</b><small>UPI, cards or net banking</small></span></label>
         <label class="pay-opt"><input type="radio" name="pay" value="cod" ${payMethod === 'cod' ? 'checked' : ''}>
-          <span><b>Cash on delivery</b><small>Pay the rider in cash or UPI</small></span></label>`
-      : '<p class="muted-sm">Cash on delivery: pay the rider when your order arrives.</p>'}
-    </div>`;
+          ${icon('cash')}<span><b>Cash on delivery</b><small>Pay the rider by cash or UPI</small></span></label>`
+      : '<p class="muted">Cash on delivery. Pay the rider when your order arrives.</p>'}
+    </section>`;
 
   let btn;
-  if (!user()) btn = '<button type="button" class="btn-pink pay center" data-act="login-checkout">Login to proceed</button>';
-  else if (!addressReady()) btn = '<button type="button" class="btn-pink pay center" data-act="addr">Add delivery address</button>';
-  else if (!ONLINE) btn = '<button type="button" class="btn-pink pay center" disabled>Ordering is offline</button>';
-  else if (!q) btn = `<button type="button" class="btn-pink pay center" disabled>${quoteError ? 'Delivery unavailable' : 'Calculating delivery…'}</button>`;
-  else btn = `<button type="button" class="btn-pink pay" data-act="pay"><span>${inr(t.total)}<small>TOTAL</small></span><span>${payMethod === 'online' ? 'Pay &amp; place order' : 'Place order'} ›</span></button>`;
+  if (!user()) btn = '<button type="button" class="pay-cta pay center" data-act="login-checkout">Log in to continue</button>';
+  else if (!addressReady()) btn = '<button type="button" class="pay-cta pay center" data-act="addr">Add delivery address</button>';
+  else if (!ONLINE) btn = '<button type="button" class="pay-cta pay center" disabled>Ordering is offline</button>';
+  else if (!q) btn = `<button type="button" class="pay-cta pay center" disabled>${quoteError ? 'Delivery unavailable' : 'Calculating delivery…'}</button>`;
+  else btn = `<button type="button" class="pay-cta pay" data-act="pay"><span>${inr(t.total)}<small>Total</small></span><span>${payMethod === 'online' ? 'Pay and place order' : 'Place order'}</span></button>`;
 
   foot.innerHTML = `
-    <div class="deliver-to">${ICON.pin}
+    <div class="deliver-to">${icon('pin')}
       <div><small>Delivering to</small><p>${addressReady() ? esc(fullAddress()) : 'No delivery address yet'}</p></div>
-      <button type="button" class="link-btn" data-act="addr">${addressReady() ? 'Change' : 'Add'}</button>
+      <button type="button" class="text-btn" data-act="addr">${addressReady() ? 'Change' : 'Add'}</button>
     </div>
     ${btn}`;
 }
@@ -473,7 +505,7 @@ async function razorpayCheckout(orderId, payment) {
       key: payment.keyId, order_id: payment.orderId, amount: payment.amountPaise, currency: payment.currency || 'INR',
       name: CONFIG.store.name || 'KRIP', description: `Order ${orderId}`,
       prefill: { name: u.name, contact: u.phone, email: u.email || undefined },
-      theme: { color: '#4b1489' },
+      theme: { color: '#4c1d95' },
       handler: resolve,
       modal: { ondismiss: () => reject(new Error('dismissed')) },
     });
@@ -486,16 +518,18 @@ async function razorpayCheckout(orderId, payment) {
 function testCheckout(payment) {
   return new Promise((resolve, reject) => {
     const dlg = $('#payDialog');
+    let settled = false;
     $('#payAmount').textContent = inr(payment.amountPaise / 100);
     const finish = async ok => {
-      dlg.close();
+      if (settled) return;
+      settled = true;
+      if (dlg.open) dlg.close();
       if (!ok) return reject(new Error('dismissed'));
       try { resolve(await api('/api/mock/pay', { method: 'POST', body: { orderId: payment.orderId } })); } catch (e) { reject(e); }
     };
     $('#payConfirm').onclick = () => finish(true);
     $('#payCancel').onclick = () => finish(false);
-    dlg.onclose = () => { if (dlg.returnValue === 'cancel') finish(false); };
-    dlg.returnValue = '';
+    dlg.onclose = () => finish(false); // Esc, a backdrop click or any other way of closing
     dlg.showModal();
   });
 }
@@ -505,7 +539,7 @@ async function payOnline(orderId, payment) {
   try {
     const result = payment.provider === 'razorpay' ? await razorpayCheckout(orderId, payment) : await testCheckout(payment);
     await api(`/api/orders/${orderId}/pay/verify`, { method: 'POST', body: { token: ref.token, ...result } });
-    toast('Payment received. Thank you!');
+    toast('Payment received');
   } catch (e) {
     toast(e.message === 'dismissed' ? 'Payment not completed. You can pay from this screen.' : e.message);
   }
@@ -524,47 +558,46 @@ function showTracking(id) {
   openDrawer('track');
 }
 
-const fmtTime = iso => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const fmtTime = iso => (iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
+const PAY_NOTE = { paid: 'Paid online', pending: 'Online payment pending', cod_due: 'Cash on delivery', cod_collected: 'Paid in cash', refund_due: 'Refund due' };
 
 function trackingHtml(o) {
   const reached = new Map(o.timeline.map(t => [t.status, t.at]));
   const rank = STEPS.findIndex(([s]) => s === o.status);
-  const progress = rank < 0 ? 0 : (rank / (STEPS.length - 1)) * 100;
+  const head = {
+    awaiting_payment: ['Waiting for payment', 'Pay to confirm your order.', ''],
+    cancelled: ['Order cancelled', o.payment.status === 'refund_due' ? 'Your payment will be refunded to the original method.' : 'This order will not be delivered.', 'bad'],
+    issue: ['Delivery problem', 'The shop will call you shortly.', 'bad'],
+    delivered: ['Delivered', `Delivered on ${fmtTime(reached.get('delivered'))}`, 'good'],
+  }[o.status] || [o.statusLabel, area ? `Arriving in about ${fmtEta(etaMins())}` : '', ''];
   const c = o.courier;
-  const banner = {
-    awaiting_payment: ['💳', 'Waiting for payment', 'Pay now to confirm your order.'],
-    cancelled: ['✖️', 'Order cancelled', o.payment.status === 'refund_due' ? 'Your payment will be refunded.' : ''],
-    issue: ['⚠️', 'Delivery problem', 'The shop will call you shortly.'],
-    delivered: ['🎉', 'Delivered', 'Enjoy your order!'],
-  }[o.status] || ['🛵', o.statusLabel, area ? `Arriving in about ${fmtEta(etaMins())}` : ''];
+  const showSteps = !['cancelled', 'awaiting_payment'].includes(o.status);
   return `
-    <div class="box track">
-      <div class="track-hero">${banner[0]}</div>
-      <h3>${esc(banner[1])}</h3>
-      <small>${esc(banner[2])}</small>
-      ${['cancelled', 'awaiting_payment'].includes(o.status) ? '' : `
-        <div class="progress"><i style="width:${progress}%"></i></div>
-        <ul class="steps">${STEPS.map(([s, label], i) => `
-          <li class="${i <= rank ? 'done' : i === rank + 1 && o.status !== 'issue' ? 'now' : ''}">
-            <span class="dot">✓</span><span>${label}</span>${reached.has(s) ? `<time>${fmtTime(reached.get(s))}</time>` : ''}
-          </li>`).join('')}</ul>`}
-    </div>
+    <section class="sec">
+      <div class="status-head ${head[2]}"><h3>${esc(head[0])}</h3>${head[1] ? `<p>${esc(head[1])}</p>` : ''}</div>
+      ${showSteps ? `<ol class="timeline">${STEPS.map(([s, label], i) => `
+        <li class="${i <= rank ? 'done' : i === rank + 1 && o.status !== 'issue' ? 'now' : ''}">
+          <span class="t-dot">${i <= rank ? icon('check') : ''}</span>
+          <span class="t-text"><span>${label}</span>${reached.has(s) ? `<time>${fmtTime(reached.get(s))}</time>` : ''}</span>
+        </li>`).join('')}</ol>` : ''}
+    </section>
     ${c ? `
-      <div class="box courier-box">
-        <h4>Delivery partner</h4>
-        <p><b>${esc(c.name || 'Shiprocket Quick')}</b>${c.awb ? ` · AWB ${esc(c.awb)}` : ''}</p>
-        ${c.rider?.name ? `<p>Rider: ${esc(c.rider.name)}${c.rider.phone ? ` · <a href="tel:${esc(c.rider.phone)}">${esc(c.rider.phone)}</a>` : ''}</p>` : ''}
-        ${c.trackUrl ? `<a class="btn-outline-pink" href="${esc(c.trackUrl)}" target="_blank" rel="noopener">Live tracking map</a>` : ''}
-      </div>` : ''}
-    <div class="box bill">
-      <h4>Order #${esc(o.id)} · ${fmtTime(o.createdAt)}</h4>
+      <section class="sec partner">
+        <h3 class="sec-title">Delivery partner</h3>
+        <div class="row">${icon('scooter')}<span>${esc(c.name || 'Shiprocket Quick')}${c.awb ? ` · AWB ${esc(c.awb)}` : ''}</span></div>
+        ${c.rider?.name ? `<div class="row">${icon('user')}<span>Rider: ${esc(c.rider.name)}</span>
+          ${c.rider.phone ? `<a href="tel:${esc(c.rider.phone)}" class="track-link">${icon('phone', 'ic-sm')}Call</a>` : ''}</div>` : ''}
+        ${c.trackUrl ? `<a class="track-link" href="${esc(c.trackUrl)}" target="_blank" rel="noopener">${icon('external', 'ic-sm')}Live tracking map</a>` : ''}
+      </section>` : ''}
+    <section class="sec bill">
+      <h3 class="sec-title">Order ${esc(o.id)} · ${fmtTime(o.createdAt)}</h3>
       ${o.items.map(i => `<div class="bill-row"><span>${esc(i.name)} × ${esc(i.qtyText)}</span><span>${inr(i.total)}</span></div>`).join('')}
-      <div class="bill-row"><span>Delivery charge</span><span>${o.deliveryFree ? '<span class="free">FREE</span>' : inr(o.deliveryCharge)}</span></div>
+      <div class="bill-row"><span>Delivery charge</span><span>${o.deliveryFree ? '<span class="free">Free</span>' : inr(o.deliveryCharge)}</span></div>
       ${o.tip ? `<div class="bill-row"><span>Delivery partner tip</span><span>${inr(o.tip)}</span></div>` : ''}
       <div class="bill-row total"><span>${o.payment.status === 'paid' ? 'Paid' : 'To pay'}</span><span>${inr(o.total)}</span></div>
-      <p class="bill-note">${{ paid: 'Paid online', pending: 'Online payment pending', cod_due: 'Cash on delivery', cod_collected: 'Paid in cash', refund_due: 'Refund due' }[o.payment.status] || ''}</p>
-    </div>
-    <div class="box"><div class="deliver-to">${ICON.pin}<div><small>Delivering to</small><p>${esc(`${o.address.line}, ${o.address.area} ${o.address.pin}`)}</p></div></div></div>`;
+      <p class="bill-note">${PAY_NOTE[o.payment.status] || ''}</p>
+    </section>
+    <section class="sec"><div class="deliver-to">${icon('pin')}<div><small>Delivering to</small><p>${esc(`${o.address.line}, ${o.address.area} ${o.address.pin}`)}</p></div></div></section>`;
 }
 
 async function renderTracking() {
@@ -572,26 +605,30 @@ async function renderTracking() {
   if (drawerMode !== 'track' || !trackId) return;
   const id = trackId;
   const ref = myOrders.find(o => o.id === id);
-  $('#drawerTitle').textContent = `Order #${id}`;
-  if (!$('#drawerBody').dataset.track || $('#drawerBody').dataset.track !== id) {
-    $('#drawerBody').innerHTML = '<div class="box track"><p class="muted-sm">Loading your order…</p></div>';
-    $('#drawerBody').dataset.track = id;
+  const body = $('#drawerBody');
+  $('#drawerTitle').textContent = `Order ${id}`;
+  if (body.dataset.track !== id) {
+    body.innerHTML = '<section class="sec"><p class="muted">Loading your order…</p></section>';
+    $('#drawerFoot').innerHTML = '';
+    body.dataset.track = id;
   }
   let o;
   try {
     o = (await api(`/api/orders/${encodeURIComponent(id)}?token=${encodeURIComponent(ref?.token || '')}`)).order;
   } catch (e) {
-    $('#drawerBody').innerHTML = `<div class="box"><p>${esc(e.message)}</p></div>`;
-    $('#drawerFoot').innerHTML = '<button type="button" class="btn-pink block" data-act="close">Continue shopping</button>';
+    body.innerHTML = `<section class="sec"><p>${esc(e.message)}</p></section>`;
+    $('#drawerFoot').innerHTML = '<button type="button" class="btn btn-secondary btn-block" data-act="close">Close</button>';
     return;
   }
   if (drawerMode !== 'track' || trackId !== id) return;
-  $('#drawerBody').innerHTML = trackingHtml(o);
+  body.innerHTML = trackingHtml(o);
   $('#drawerFoot').innerHTML = `
-    ${o.status === 'awaiting_payment' ? `<button type="button" class="btn-pink block" data-act="pay-now">Pay ${inr(o.total)} now</button>` : ''}
-    ${['awaiting_payment', 'placed'].includes(o.status) ? '<button type="button" class="btn-ghost block" data-act="cancel-order">Cancel order</button>' : ''}
-    <button type="button" class="btn-ghost block" data-act="orders">All my orders</button>
-    <button type="button" class="btn-pink block" data-act="close">Continue shopping</button>`;
+    ${o.status === 'awaiting_payment' ? `<button type="button" class="btn btn-primary btn-lg btn-block" data-act="pay-now">Pay ${inr(o.total)}</button>` : ''}
+    <div class="actions-row split">
+      ${['awaiting_payment', 'placed'].includes(o.status) ? '<button type="button" class="btn btn-danger" data-act="cancel-order">Cancel order</button>' : ''}
+      <button type="button" class="btn btn-secondary" data-act="orders">My orders</button>
+      <button type="button" class="btn btn-secondary" data-act="close">Keep shopping</button>
+    </div>`;
   if (!['delivered', 'cancelled'].includes(o.status)) trackTimer = setTimeout(renderTracking, 10000);
 }
 
@@ -618,32 +655,30 @@ async function cancelOrder() {
 }
 
 // ---------- My orders (placed on this device) ----------
+let lastOrders = [];
+
 async function renderOrders() {
-  $('#drawerTitle').textContent = 'My Orders';
+  $('#drawerTitle').textContent = 'My orders';
   $('#drawerFoot').innerHTML = '';
-  delete $('#drawerBody').dataset.track;
-  const empty = `
-    <div class="empty-cart">
-      <div class="ec-icon">📦</div>
-      <h3>No orders yet</h3>
-      <p>Orders you place on this device show up here.</p>
-      <button type="button" class="btn-pink" data-act="close">Start shopping</button>
-    </div>`;
-  if (!myOrders.length || !ONLINE) { $('#drawerBody').innerHTML = empty; return; }
-  $('#drawerBody').innerHTML = '<div class="box"><p class="muted-sm">Loading your orders…</p></div>';
+  const body = $('#drawerBody');
+  delete body.dataset.track;
+  const empty = emptyPanel('receipt', 'No orders yet', 'Orders you place on this device appear here.');
+  if (!myOrders.length || !ONLINE) { body.innerHTML = empty; return; }
+  body.innerHTML = '<section class="sec"><p class="muted">Loading your orders…</p></section>';
   let list;
   try {
     list = (await api('/api/orders/lookup', { method: 'POST', body: { orders: myOrders } })).orders;
   } catch (e) {
-    $('#drawerBody').innerHTML = `<div class="box"><p>${esc(e.message)}</p></div>`;
+    body.innerHTML = `<section class="sec"><p>${esc(e.message)}</p></section>`;
     return;
   }
   if (drawerMode !== 'orders') return;
-  $('#drawerBody').innerHTML = list.length ? list.map(o => `
-    <div class="box order">
+  lastOrders = list;
+  body.innerHTML = list.length ? list.map(o => `
+    <section class="sec order-row">
       <div class="order-top">
-        <div><b>Order #${esc(o.id)}</b><small>${fmtTime(o.createdAt)}</small></div>
-        <span class="status s-${esc(o.status)}">${esc(o.statusLabel)}</span>
+        <div><b>Order ${esc(o.id)}</b><small>${fmtTime(o.createdAt)}</small></div>
+        <span class="status-text s-${esc(o.status)}">${esc(o.statusLabel)}</span>
       </div>
       <div class="order-thumbs">
         ${o.items.slice(0, 5).map(i => (byId[i.id] ? `<span>${photo(byId[i.id])}</span>` : '')).join('')}
@@ -652,15 +687,13 @@ async function renderOrders() {
       <div class="order-bot">
         <span>${plural(o.items.length, 'item')} · <b>${inr(o.total)}</b></span>
         <span class="order-actions">
-          <button type="button" class="btn-ghost sm" data-track="${esc(o.id)}">Track</button>
-          <button type="button" class="btn-outline-pink" data-reorder="${esc(o.id)}">Reorder</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-track="${esc(o.id)}">Track</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-reorder="${esc(o.id)}">Reorder</button>
         </span>
       </div>
-    </div>`).join('') : empty;
-  lastOrders = list;
+    </section>`).join('') : empty;
 }
 
-let lastOrders = [];
 function reorder(id) {
   const o = lastOrders.find(x => x.id === id);
   if (!o) return;
@@ -800,7 +833,7 @@ function finishLogin(phone) {
   const resume = pendingCheckout;
   loginDlg.close();
   renderHeader();
-  toast(`Welcome, ${users[phone].name.split(' ')[0]}! You're logged in`);
+  toast(`Logged in as ${users[phone].name.split(' ')[0]}`);
   if (resume) openDrawer('cart');
   else if ($('#drawer').classList.contains('open')) renderDrawer();
 }
@@ -825,13 +858,13 @@ function logout() {
 // ---------- Header & account menu ----------
 function renderHeader() {
   const u = user();
-  $('#accountLabel').textContent = u ? u.name.split(' ')[0] : 'Login';
+  $('#accountLabel').textContent = u ? u.name.split(' ')[0] : 'Log in';
   $('#accountBtn').setAttribute('aria-label', u ? 'Account menu' : 'Log in');
   if (u) {
     $('#acctName').textContent = `Hi, ${u.name}`;
     $('#acctPhone').textContent = fmtPhone(u.phone);
   }
-  $('#locEta').textContent = area ? `Delivery in ${fmtEta(etaMins())}` : 'Select delivery area';
+  $('#locEta').textContent = area ? `Delivery in ${fmtEta(etaMins())}` : 'Set delivery address';
   $('#address').textContent = area ? withArea(addrLine, area) : 'Chennai';
 }
 
@@ -1000,13 +1033,13 @@ async function detectAddress() {
       const g = await api(`/api/geo/reverse?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`);
       if (g.line && !$('#addrInput').value.trim()) $('#addrInput').value = g.line;
       if (g.pin && !$('#pinInput').value.trim()) $('#pinInput').value = g.pin;
-      geoStatus(`📍 ${g.display || a.name}. Add your house / flat number and save.`);
+      geoStatus(`Found: ${g.display || a.name}. Add your house or flat number, then save.`);
       renderAreaQuote();
     } catch {
-      geoStatus(`📍 Near ${a.name}. Add your house / flat number, street and PIN code.`);
+      geoStatus(`You are near ${a.name}. Add your house or flat number, street and PIN code.`);
     }
   } else {
-    geoStatus(`📍 Near ${a.name}. Add your house / flat number, street and PIN code.`);
+    geoStatus(`You are near ${a.name}. Add your house or flat number, street and PIN code.`);
   }
   $('#addrInput').focus();
   return true;
@@ -1053,60 +1086,6 @@ $('#locForm').addEventListener('submit', e => {
   if ($('#drawer').classList.contains('open') && drawerMode === 'cart') renderCart();
 });
 
-// ---------- Photo credits ----------
-function openCredits() {
-  const credits = window.PHOTO_CREDITS || {};
-  const rows = Object.entries(credits).map(([file, c]) => {
-    const license = c.license_url ? `<a href="${esc(c.license_url)}" target="_blank" rel="noopener">${esc(c.license)}</a>` : esc(c.license);
-    return `<li><img src="assets/banners/${esc(file)}" alt="" loading="lazy"><div><b>${esc(c.label || file)}</b><small>
-      <a href="${esc(c.page)}" target="_blank" rel="noopener">${esc(c.title.replace(/^File:/, ''))}</a>
-      by ${esc(c.author || 'unknown author')} · ${license}</small></div></li>`;
-  }).join('');
-  $('#creditsBody').innerHTML = `
-    <p class="muted-sm">Banner photos come from Wikimedia Commons and are used under the licenses below.</p>
-    <ul class="credit-list">${rows}</ul>
-    <p class="muted-sm credits-note">Product images are shown from the links in the store's product list and belong to their owners.
-      Some come from <a href="https://world.openfoodfacts.org/" target="_blank" rel="noopener">Open Food Facts</a> (CC BY-SA).
-      Area names © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.</p>`;
-  $('#creditsDialog').showModal();
-}
-
-// ---------- Banner carousel ----------
-function initCarousel() {
-  const banners = $('#banners');
-  const slides = $$('.slide', banners);
-  const dots = $('#dots');
-  let idx = 0;
-  let paused = false;
-  dots.innerHTML = slides.map((_, i) => `<button type="button" data-dot="${i}" aria-label="Show banner ${i + 1}"></button>`).join('');
-  const mark = () => $$('button', dots).forEach((d, k) => d.classList.toggle('on', k === idx));
-  window.goSlide = i => {
-    idx = (i + slides.length) % slides.length;
-    banners.scrollTo({ left: idx * banners.clientWidth, behavior: 'smooth' });
-    mark();
-  };
-  banners.addEventListener('scroll', () => {
-    const i = Math.round(banners.scrollLeft / banners.clientWidth);
-    if (i !== idx) { idx = i; mark(); }
-  }, { passive: true });
-  banners.addEventListener('pointerenter', () => { paused = true; });
-  banners.addEventListener('pointerleave', () => { paused = false; });
-  mark();
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    setInterval(() => { if (!paused && !document.hidden && !$('#home').hidden) window.goSlide(idx + 1); }, 5000);
-  }
-}
-
-// ---------- Rotating search hint ----------
-const HINTS = ['atta', 'onion', 'shampoo', 'biscuits', 'tea', 'rice', 'soap', 'chocolate', 'oil', 'dal'];
-let hintIdx = 0;
-setInterval(() => {
-  const s = $('#search');
-  if (document.activeElement === s || s.value) return;
-  hintIdx = (hintIdx + 1) % HINTS.length;
-  s.placeholder = `Search for "${HINTS[hintIdx]}"`;
-}, 2500);
-
 // ---------- Toast ----------
 let toastTimer;
 function toast(msg) {
@@ -1118,16 +1097,14 @@ function toast(msg) {
 }
 
 // ---------- Events ----------
-// Swap any product photo that fails to load for its emoji.
+// A product photo that fails to load is replaced by a neutral placeholder.
 document.addEventListener('error', e => {
   const img = e.target;
-  if (img.tagName !== 'IMG' || !img.dataset.emoji) return;
-  const span = document.createElement('span');
-  span.className = 'emoji-fallback';
-  span.textContent = img.dataset.emoji;
-  span.setAttribute('role', 'img');
-  span.setAttribute('aria-label', img.alt || '');
-  img.replaceWith(span);
+  if (img.tagName !== 'IMG' || !img.hasAttribute('data-ph')) return;
+  const decorative = img.closest('.tile-pic'); // a department tile simply drops its photo
+  if (decorative) { decorative.remove(); return; }
+  img.insertAdjacentHTML('afterend', FALLBACK);
+  img.remove();
 }, true);
 
 function act(name, el) {
@@ -1141,12 +1118,11 @@ function act(name, el) {
     case 'logout': logout(); break;
     case 'otp-back': clearInterval(resendTimer); showStep('stepPhone'); $('#phoneInput').focus(); break;
     case 'resend': sendOtp(); otpBoxes[0].focus(); break;
-    case 'credits': openCredits(); break;
+    case 'credits': $('#creditsDialog').showModal(); break;
     case 'geo': detectAddress(); break;
     case 'pay-now': payNow(); break;
     case 'cancel-order': cancelOrder(); break;
     case 'more': showMore(); break;
-    case 'shop': $('#shopByCat').scrollIntoView({ behavior: 'smooth' }); break;
   }
 }
 
@@ -1157,6 +1133,10 @@ document.addEventListener('click', e => {
   const d = t.dataset;
   if (d.inc) change(d.inc, 1);
   else if (d.dec) change(d.dec, -1);
+  else if (d.rail) {
+    const rail = t.closest('.shelf').querySelector('.rail');
+    rail.scrollBy({ left: Number(d.rail) * rail.clientWidth * 0.9, behavior: 'smooth' });
+  }
   else if (d.tab) {
     e.preventDefault();
     closeDrawer();
@@ -1164,7 +1144,6 @@ document.addEventListener('click', e => {
     $('#search').value = '';
     setTab(d.tab);
   }
-  else if (d.dot) window.goSlide(+d.dot);
   else if (d.tip !== undefined) { tip = +d.tip; renderAll(); }
   else if (d.reorder) reorder(d.reorder);
   else if (d.track) showTracking(d.track);
@@ -1202,13 +1181,13 @@ renderHome();
 renderView();
 renderHeader();
 renderCartSummary();
-initCarousel();
 
 (async () => {
   if (ONLINE) {
     try {
       CONFIG = await api('/api/config');
     } catch { /* browsing still works; ordering shows a clear message */ }
+    renderStoreLine();
     refreshQuote();
     if ($('#drawer').classList.contains('open')) renderDrawer();
   }

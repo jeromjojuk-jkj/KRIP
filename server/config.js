@@ -14,6 +14,9 @@ function loadConfig(env = process.env) {
     host: env.HOST || '0.0.0.0',
     dbFile: env.KRIP_DB_FILE === ':memory:' ? null : env.KRIP_DB_FILE || path.join(ROOT, 'var', 'krip-db.json'),
     cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === '1' : production,
+    // Behind a reverse proxy or hosting platform every request comes from the proxy's address; set TRUST_PROXY=1
+    // there so rate limits use the customer's address from X-Forwarded-For. Never set it when exposed directly.
+    trustProxy: env.TRUST_PROXY === '1',
     staff: {
       ownerPassword: env.KRIP_OWNER_PASSWORD || '',
       shopPassword: env.KRIP_SHOP_PASSWORD || '',

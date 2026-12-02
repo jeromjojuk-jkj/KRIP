@@ -105,7 +105,7 @@ test('checkout (cash on delivery): address detected, one delivery charge, staff 
   await page.waitForFunction(() => /Order placed/.test(document.querySelector('#drawerBody').innerText));
   assert.match(await page.innerText('#drawerBody'), rx(inr(total)));
   assert.match(await page.innerText('#drawerBody'), /Cash on delivery/);
-  const orderId = (await page.textContent('#drawerTitle')).replace('Order #', '');
+  const orderId = (await page.textContent('#drawerTitle')).replace('Order ', '');
 
   // Shopkeeper dispatches it with Shiprocket Quick from the dashboard.
   const staff = await staffDashboard('shop');
@@ -128,7 +128,7 @@ test('checkout (cash on delivery): address detected, one delivery charge, staff 
   await staff.page.click('#orderFilter [data-filter="done"]');
   await staff.page.waitForSelector(`[data-act="cash"][data-id="${orderId}"]`);
   await staff.page.click(`[data-act="cash"][data-id="${orderId}"]`);
-  await staff.page.waitForFunction(() => /Cash collected/.test(document.querySelector('.ocard .badges').innerText));
+  await staff.page.waitForFunction(id => [...document.querySelectorAll('.orow')].some(r => r.innerText.includes(id) && /Cash collected/.test(r.innerText)), orderId);
   assert.deepEqual([...errors, ...staff.errors], []);
 });
 
@@ -141,16 +141,16 @@ test('online payment: test gateway confirms the payment; the shop sees it paid a
   await page.click('input[name=pay][value=online]');
   await page.click('#drawerFoot .pay');
   await login(page, '9123456780', 'Online Payer');
-  await page.waitForFunction(() => /Pay &|Pay & place/.test(document.querySelector('#drawerFoot .pay')?.innerText || ''));
+  await page.waitForFunction(() => /Pay and place order/.test(document.querySelector('#drawerFoot .pay')?.innerText || ''));
   await page.click('#drawerFoot .pay');
   await page.waitForSelector('#payDialog[open]');
   await page.click('#payConfirm');
   await page.waitForFunction(() => /Paid online/.test(document.querySelector('#drawerBody').innerText));
   assert.match(await page.innerText('#drawerBody'), /Order placed/);
-  const orderId = (await page.textContent('#drawerTitle')).replace('Order #', '');
+  const orderId = (await page.textContent('#drawerTitle')).replace('Order ', '');
 
   const staff = await staffDashboard('shop');
-  const card = staff.page.locator('.ocard', { hasText: `#${orderId}` });
+  const card = staff.page.locator('.orow', { hasText: orderId });
   assert.match(await card.innerText(), /Paid online/);
   assert.equal(await card.locator('[data-act="quote"]').count(), 1, 'a paid order can be dispatched');
   assert.deepEqual([...errors, ...staff.errors], []);
@@ -165,7 +165,7 @@ test('cancelled payment leaves the order waiting, and the customer can pay later
   await page.click('input[name=pay][value=online]');
   await page.click('#drawerFoot .pay');
   await login(page, '9000012345', 'Later Payer');
-  await page.waitForFunction(() => /Pay &/.test(document.querySelector('#drawerFoot .pay')?.innerText || ''));
+  await page.waitForFunction(() => /Pay and place order/.test(document.querySelector('#drawerFoot .pay')?.innerText || ''));
   await page.click('#drawerFoot .pay');
   await page.waitForSelector('#payDialog[open]');
   await page.click('#payCancel');
@@ -194,10 +194,10 @@ test('owner sets free delivery in the dashboard; the cart shows FREE delivery at
     await page.waitForFunction(t => document.querySelector('#listTitle').textContent.includes(t), item.name);
     await page.click(`#grid [data-inc="${item.id}"]`);
     await page.click('#cartBtn');
-    await page.waitForFunction(() => /FREE delivery/.test(document.querySelector('#drawerBody').innerText));
+    await page.waitForFunction(() => /for free delivery/.test(document.querySelector('#drawerBody').innerText));
     assert.match(await page.innerText('.hint'), rx(`Add items worth ${inr(round2(100 - item.price))} more`));
     await page.click(`#drawerBody [data-inc="${item.id}"]`); // now at or over ₹100
-    await page.waitForFunction(() => /Delivery charge\s+₹30\.90\s*FREE/.test(document.querySelector('.bill').innerText));
+    await page.waitForFunction(() => /Delivery charge\s+₹30\.90\s*Free/.test(document.querySelector('.bill').innerText));
     assert.deepEqual(errors, []);
   } finally {
     await owner.page.fill('#setFree', '');

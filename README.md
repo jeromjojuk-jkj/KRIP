@@ -150,7 +150,7 @@ The customer's delivery charge uses the spreadsheet estimate unless the owner sw
 ## Going live checklist
 
 1. Set `NODE_ENV=production`. The server then refuses test payments and test couriers, turns off test controls and uses secure cookies.
-2. Serve it over **HTTPS**, behind a host or reverse proxy.
+2. Serve it over **HTTPS**, behind a host or reverse proxy. Behind a proxy, set `TRUST_PROXY=1` so rate limits apply per customer.
 3. Set the Razorpay keys and webhook, check Shiprocket with `npm run check:shiprocket`, and set the Shiprocket settings above.
 4. Set staff passwords, the shop phone and email, and the pickup-location name in **Settings**. Decide on the **courier minimum**: the spreadsheet's ₹10/km estimate makes very short trips cost less than a real rider.
 5. Set `NOMINATIM_EMAIL`. OpenStreetMap's free address lookup allows about one request per second; for heavy traffic, switch to a paid geocoder.
@@ -188,6 +188,18 @@ npm i -D playwright && npx playwright install chromium
 npm run test:e2e
 ```
 
+## Design rules
+
+The interface deliberately avoids the patterns that make sites look machine-made. Keep to these when changing it:
+
+- **Colour:** one flat brand colour (`--brand`), used for actions and the current selection; everything else is neutral grey. No gradients, glows or glass effects. Green, red and amber only carry meaning (savings, errors, warnings).
+- **Type:** the phone's own system font, with tabular figures for prices.
+- **Icons:** one line-icon set (`icons.js`). Never use emoji as icons.
+- **Shape:** one 8px corner radius. Borders, not shadows; only things that float (the cart panel, dialogs, menus) get a shadow.
+- **Controls:** three heights: 32px (small buttons, chips), 44px (fields and buttons) and 48px (the checkout button).
+- **Content:** real data only: real products and counts, plain factual copy, no stock photos or invented claims. When a product image is missing or fails, a neutral placeholder is shown.
+- **States:** visible keyboard focus, loading text, disabled and error states. Colour contrast meets WCAG AA (4.5:1).
+
 ## Customize
 
 - **Products:** see [Product catalogue](#product-catalogue). Departments (names, icons, colours) are defined in `DEPARTMENTS` in `tools/build_products.py`.
@@ -195,6 +207,5 @@ npm run test:e2e
 
 ## Credits
 
-- **Banner photos:** [Wikimedia Commons](https://commons.wikimedia.org/), under the licenses listed in [CREDITS.md](CREDITS.md) and under **Photo credits** in the site footer. Some licenses (CC BY, CC BY-SA) require attribution, so keep the credits. If you replace a banner photo, update `assets/banners/credits.json` and run `python3 tools/build_credits.py`.
 - **Product images:** loaded from the links in the store's product list (see [Product images](#product-images)).
 - **Area names and coordinates:** © OpenStreetMap contributors (ODbL 1.0). **Road distances:** OSRM. Both come via the delivery-estimates spreadsheet.

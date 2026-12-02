@@ -9,7 +9,7 @@ test.before(async () => { s = await startServer(); });
 test.after(() => s.close());
 
 test('only the website files are served — not code, spreadsheets, delivery pricing or the database', async () => {
-  for (const path of ['/', '/index.html', '/admin', '/app.js', '/styles.css', '/data/products.js', '/data/chennai-areas.js', '/assets/banners/apple.jpg']) {
+  for (const path of ['/', '/index.html', '/admin', '/app.js', '/styles.css', '/data/products.js', '/data/chennai-areas.js', '/icons.js']) {
     assert.equal((await s.get(path)).status, 200, path);
   }
   for (const path of ['/data/chennai-areas.json', '/data/Chennai_Delivery_Estimates.xlsx', '/pricing.js', '/server/app.js',
@@ -43,6 +43,26 @@ test('owner can change a password; the old one stops working and old sign-ins en
   assert.equal((await s.get('/api/staff/orders', { as: 'shop' })).status, 401, 'existing shopkeeper session ended');
   assert.equal((await s.post('/api/staff/login', { username: 'shop', password: 'shop-pass-1' })).status, 401);
   assert.equal((await s.post('/api/staff/login', { username: 'shop', password: 'brand-new-pass' })).status, 200);
+});
+
+test('pages cannot be framed by other sites (clickjacking)', async () => {
+  for (const path of ['/', '/admin']) {
+    const r = await s.get(path);
+    assert.equal(r.headers.get('x-frame-options'), 'DENY', path);
+    assert.match(r.headers.get('content-security-policy'), /frame-ancestors 'none'/, path);
+  }
+});
+
+test('behind a proxy (TRUST_PROXY=1), rate limits apply per customer, not to everyone', async () => {
+  const proxied = await startServer({ TRUST_PROXY: '1' });
+  try {
+    const login = ip => proxied.call('POST', '/api/staff/login', { username: 'shop', password: 'wrong' }, { headers: { 'x-forwarded-for': `${ip}, 10.0.0.1` } });
+    for (let i = 0; i < 10; i++) assert.equal((await login('203.0.113.7')).status, 401);
+    assert.equal((await login('203.0.113.7')).status, 429, 'the same customer is slowed down');
+    assert.equal((await login('198.51.100.9')).status, 401, 'another customer behind the same proxy is not');
+  } finally {
+    await proxied.close();
+  }
 });
 
 test('bad requests: wrong content type, oversized body, unknown routes', async () => {
