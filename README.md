@@ -1,6 +1,11 @@
 # KRIP — Quick Commerce
 
-A fast, mobile-friendly quick-commerce storefront for Madhuram Super Market in Chennai, built with plain HTML, CSS and JavaScript. It has no build step and no runtime dependencies. The layout follows common quick-commerce apps: a delivery-time header, category tabs, a banner carousel, product rows and a slide-in cart.
+A quick-commerce shop for Madhuram Super Market in Chennai. It has:
+- a mobile-friendly **storefront**
+- a **staff dashboard** for the shopkeeper and the owner
+- a small **Node.js server** behind them that handles delivery charges, orders, online payment (Razorpay), Shiprocket Quick dispatch and tracking
+
+There are no npm dependencies and no build step. The layout follows common quick-commerce apps: a delivery-time header, category tabs, a banner carousel, product rows and a slide-in cart.
 
 ## Features
 
@@ -9,11 +14,18 @@ A fast, mobile-friendly quick-commerce storefront for Madhuram Super Market in C
 - **Category and search pages:** a grid you can sort by price or discount
 - **Catalogue:** about 6,100 products from the store's own product list, sorted into 18 departments. Loose fruit and vegetables are sold by weight, 250 g at a time.
 - **Product cards:** an ADD button that turns into a − qty + counter. Category and search pages show 48 products at a time, with a "Show more" button.
-- **Delivery address:** a searchable list of 637 Chennai localities (also finds alternate names, e.g. "T Nagar"), or "Use my current location", plus house/street details
-- **Cart:** one combined **Delivery charge** line (see below), savings banner, optional delivery-partner tip and bill summary
+- **Automatic address detection:** on the first visit, the shop asks for the customer's location and does the rest:
+  - picks the nearest of 637 Chennai localities
+  - looks up the street and PIN code (OpenStreetMap)
+  - leaves the customer to add only their house / flat number
+
+  Customers can also search areas by name, including alternate names such as "T Nagar".
+- **Cart:** one combined **Delivery charge** line (see below), worked out by the server, plus a savings banner, an optional delivery-partner tip and a bill summary
+- **Payment:** online (UPI, cards, net banking through Razorpay) or **cash on delivery**. A failed or cancelled online payment can be retried from the order.
 - **Login:** phone number → 4-digit OTP → name (first time only), then an account menu with My Orders, Saved Address and Log Out
-- **Checkout:** asks you to log in and add an address, then places the order and shows animated tracking
-- **My Orders:** past orders with a one-click **Reorder**
+- **Live tracking:** order placed → packed → rider booked → rider on the way to the shop → on the way to you → delivered, with the rider's name and phone and Shiprocket's tracking link when available
+- **My Orders:** orders placed on this device, with **Track** and one-click **Reorder**
+- **Staff dashboard** (`/admin`): see [Staff dashboard](#staff-dashboard)
 - **Phones:** a sticky "View cart" bar at the bottom of the screen
 
 ## Product catalogue
@@ -52,19 +64,19 @@ For a live store, use manufacturer images or your own photos and host them yours
 
 ## Delivery pricing
 
-Pricing follows `data/Chennai_Delivery_Estimates.xlsx`, and is implemented in `pricing.js`:
+Pricing follows `data/Chennai_Delivery_Estimates.xlsx`, and is implemented in `pricing.js`. It runs **on the server**, so customers' browsers never receive the store fee or courier costs:
 
 | Part | Rule |
 |---|---|
 | Courier cost | road km from the shop × **₹10/km** (Shiprocket Quick bike rate), or a known courier minimum if higher |
 | Store fee | **₹20** per paid delivery |
 | **Delivery charge (what the customer sees)** | courier cost + store fee, shown as **one line**. The store fee is never shown separately. |
-| Free delivery | off by default. When the owner sets a threshold and the item total reaches it (exact match counts), the delivery charge is ₹0, store fee included. |
+| Free delivery | off by default. The owner sets a threshold in **Settings**. When the item total reaches it (exact match counts), the delivery charge is ₹0, store fee included. |
 | Delivery time | about 10 min packing + 3 min per road km, rounded up to 5 min (an assumption, not a courier promise) |
 
 Example: Porur is 4.31 road km away, so ₹43.10 + ₹20 = **₹63.10** delivery charge.
 
-The area distances are **planning estimates**. As the spreadsheet notes, the final charge should come from a live Shiprocket Quick quote; `pricing.js` already accepts one (`liveCourierQuote`), and that quote replaces the distance estimate.
+The area distances are **planning estimates**. As the spreadsheet notes, the final charge should come from a live Shiprocket Quick quote. Switch that on in **Settings**, and the live fare replaces the distance estimate (see [Shiprocket Quick](#shiprocket-quick)).
 
 ### Updating areas or prices
 
@@ -74,41 +86,99 @@ Edit `data/Chennai_Delivery_Estimates.xlsx`, then regenerate the app data and te
 python3 tools/build_areas.py
 ```
 
-## Not built yet: Shiprocket Quick dispatch, owner settings, online payments
+## Running the shop
 
-These are waiting for the integration spec (`Claude_Code_Shiprocket_Quick_Prompt.md`):
-
-- **Owner settings:** the free-delivery threshold, store fee, ₹/km and courier minimum. The rules exist in `pricing.js`, but there's no settings screen yet.
-- **Shopkeeper's "Dispatch with Shiprocket Quick" button**
-- **Live quotes and tracking**
-- **Online payment (UPI/cards) alongside cash on delivery**
-
-They need a small backend, because courier and payment keys can't live in a web page.
-
-## Important: this is still a front-end demo
-
-- **Login is simulated.** No SMS is sent: the OTP is shown on screen. Accounts, the cart and orders are stored only in the visitor's browser (`localStorage`). Anyone can log in as any number, so this is **not** secure.
-- **No payments are taken** and no real orders are placed.
-
-## Run
-
-Open `index.html` in a browser, or serve the folder:
+Needs Node.js 20 or later. With no settings, the server runs in **test mode**: online payments use a test gateway (no money moves) and a simulated rider moves through the delivery stages.
 
 ```bash
-python3 -m http.server 8000
+npm start
 ```
 
-Then visit http://localhost:8000.
+Open http://localhost:8080 for the shop and http://localhost:8080/admin for staff. On the first start the server prints an owner and a shopkeeper password, unless you set `KRIP_OWNER_PASSWORD` and `KRIP_SHOP_PASSWORD`; change them in **Settings**.
+
+All settings are environment variables; see [.env.example](.env.example). Orders and settings are saved in `var/krip-db.json`, which git ignores. Back it up.
+
+The server only publishes the website files. Server code, tests, spreadsheets, the full delivery data (with the store fee), `private/`, `var/` and `.env` are never served.
+
+## Staff dashboard
+
+Sign in at `/admin` as **Shopkeeper** or **Owner**.
+
+| Who | Can |
+|---|---|
+| Shopkeeper | See new orders (refreshed every 15 s), **Mark packed**, **Dispatch with Shiprocket Quick** (choose from live rider quotes, cheapest first), refresh tracking, **Mark delivered**, **Cash collected**, cancel (which also cancels the rider booking) |
+| Owner | Everything above, plus **Settings**: free-delivery threshold, store fee, ₹/km, courier minimum, live Shiprocket quotes at checkout, pickup address and Shiprocket pickup-location name, and passwords. Also a **Report**: sales, delivery charges, courier costs, delivery margin and cash still to collect. Each order shows the delivery economics. |
+
+Online orders can only be dispatched once the payment is confirmed.
+
+## Shiprocket Quick
+
+Dispatch books a bike rider through Shiprocket's API:
+1. Sign in as the API user.
+2. Ask for hyperlocal serviceability using the shop's and the customer's coordinates.
+3. Create the order.
+4. Assign the chosen rider (AWB).
+5. Request pickup.
+
+Tracking polls by AWB, and Shiprocket's webhook can push updates. All Shiprocket-specific fields live in `server/couriers.js`.
+
+> **Before going live, verify the API details.** Shiprocket's API docs couldn't be reached while this was built, so the request and response fields follow Shiprocket's standard external API as mirrored by the open-source `shiprocket-gosdk`. The code is tested against a fake Shiprocket server built to those shapes, not against Shiprocket itself. Run the check below with your API user, then book one real test delivery.
+
+```bash
+SHIPROCKET_EMAIL=api-user@example.com SHIPROCKET_PASSWORD=... npm run check:shiprocket
+```
+
+The check signs in and lists the riders and fares for a test address. It never books anything.
+
+Then set:
+- `COURIER_PROVIDER=shiprocket`
+- `SHIPROCKET_EMAIL` and `SHIPROCKET_PASSWORD`
+- `SHIPROCKET_WEBHOOK_TOKEN`: set the same token on Shiprocket's webhook pointing to `/api/webhooks/shiprocket`
+- the **pickup-location name** in Settings, exactly as it appears in your Shiprocket account
+
+The customer's delivery charge uses the spreadsheet estimate unless the owner switches on **live Shiprocket fares at checkout**. The live fare then replaces the estimate; the ₹20 store fee is still added, and the free-delivery rule still applies.
+
+## Payments
+
+- **Online:** Razorpay. The server creates a Razorpay order, the customer pays in Razorpay Checkout, and the server checks Razorpay's signature before marking the order paid. The `/api/webhooks/razorpay` webhook (events `payment.captured` and `order.paid`) also confirms payments if the customer closes the page early. To go live, set:
+  - `PAYMENT_PROVIDER=razorpay`
+  - `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`
+  - `RAZORPAY_WEBHOOK_SECRET`
+- **Cash on delivery:** the rider collects the full total (items + delivery charge + tip); the shopkeeper marks **Cash collected**. With `PAYMENT_PROVIDER=none` the shop takes cash on delivery only.
+- **Refunds:** paid orders that are cancelled are marked **Refund due**. Issue the refund from the Razorpay dashboard.
+
+## Going live checklist
+
+1. Set `NODE_ENV=production`. The server then refuses test payments and test couriers, turns off test controls and uses secure cookies.
+2. Serve it over **HTTPS**, behind a host or reverse proxy.
+3. Set the Razorpay keys and webhook, check Shiprocket with `npm run check:shiprocket`, and set the Shiprocket settings above.
+4. Set staff passwords, the shop phone and email, and the pickup-location name in **Settings**. Decide on the **courier minimum**: the spreadsheet's ₹10/km estimate makes very short trips cost less than a real rider.
+5. Set `NOMINATIM_EMAIL`. OpenStreetMap's free address lookup allows about one request per second; for heavy traffic, switch to a paid geocoder.
+6. **Customer login is still simulated:** the OTP is shown on screen. Add an SMS provider (e.g. MSG91 or Twilio) before launch. Orders are protected by a secret per-order link stored on the customer's device.
+7. Replace product images that point to other shops' websites.
 
 ## Tests
-
-`npm test` runs two sets of checks. The catalogue tests confirm that `data/products.js` has only customer-facing fields and sellable products. The pricing tests check `pricing.js` against the figures the spreadsheet calculated itself: all 637 localities, all 200 ward reference points and the Quote calculator. They need Node 20 or later and nothing else:
 
 ```bash
 npm test
 ```
 
-Browser tests cover searching the real catalogue, buying vegetables by weight, area search, the single delivery charge, login and placing an order. They need Playwright:
+`npm test` needs only Node and covers:
+- **Checkout:** the store fee is never sent to customers, prices are checked on the server, the owner's free-delivery setting works, and bad input is rejected.
+- **Payments:** Razorpay signatures and webhooks, retrying a payment, and cash on delivery.
+- **Dispatch and tracking:** staff roles, booking a Shiprocket Quick rider, the rider's progress, Shiprocket webhooks, cancellation and the owner's report.
+- **Live connections:** the real Shiprocket, Razorpay and OpenStreetMap code, run against local fake services.
+- **Security:** private files and staff areas.
+- **Data:** the catalogue, and delivery pricing checked against all 637 localities and 200 wards in the spreadsheet.
+
+Browser tests run the whole journey against the server:
+- address detection, a cash-on-delivery order, the shopkeeper's dispatch and tracking to the door
+- online payment, including a cancelled payment paid later
+- the owner's free-delivery setting reaching the cart
+- area search when location is off
+- the catalogue, and the phone layout
+
+They need Playwright:
 
 ```bash
 npm i -D playwright && npx playwright install chromium

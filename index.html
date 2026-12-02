@@ -233,15 +233,31 @@
       </div>
       <button type="button" class="geo-btn" data-act="geo">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.94 3A9 9 0 0 0 13 3.06V1h-2v2.06A9 9 0 0 0 3.06 11H1v2h2.06A9 9 0 0 0 11 20.94V23h2v-2.06A9 9 0 0 0 20.94 13H23v-2h-2.06zM12 19a7 7 0 1 1 0-14 7 7 0 0 1 0 14z"/></svg>
-        <span id="geoText">Use my current location</span>
+        <span id="geoText">Detect my location</span>
       </button>
+      <p class="geo-status" id="geoStatus" role="status" hidden></p>
       <div class="area-quote" id="areaQuote" hidden></div>
       <label class="fld-label" for="addrInput">House / flat no., street, landmark</label>
       <input id="addrInput" class="text-input" placeholder="e.g. 12, 2nd Cross Street, near the temple" autocomplete="street-address" />
+      <label class="fld-label" for="pinInput">PIN code</label>
+      <input id="pinInput" class="text-input" inputmode="numeric" maxlength="6" placeholder="6-digit PIN, e.g. 600125" autocomplete="postal-code" />
       <p class="field-err" id="locErr" role="alert"></p>
       <div class="loc-actions">
         <button type="button" class="btn-ghost" data-act="close-dialog">Cancel</button>
         <button type="submit" class="btn-pink">Save address</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Test payment page (development only; real payments open Razorpay) -->
+  <dialog id="payDialog" class="modal pay-dialog" aria-labelledby="payTitle">
+    <form method="dialog" class="loc-form">
+      <h3 id="payTitle">Test payment</h3>
+      <p class="muted-sm">This shop is running with a test payment gateway. No money will move.</p>
+      <p class="pay-amount">Amount: <b id="payAmount"></b></p>
+      <div class="loc-actions">
+        <button type="button" class="btn-ghost" id="payCancel">Cancel</button>
+        <button type="button" class="btn-pink" id="payConfirm">Pay (test)</button>
       </div>
     </form>
   </dialog>
@@ -260,7 +276,6 @@
   <script src="assets/banners/credits.js"></script>
   <script src="data/products.js"></script>
   <script src="data/chennai-areas.js"></script>
-  <script src="pricing.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

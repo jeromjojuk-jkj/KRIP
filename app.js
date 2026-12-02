@@ -1,5 +1,6 @@
-// KRIP — quick-commerce storefront for Madhuram Super Market. Front-end only: the cart, login and orders live in
-// localStorage. Login is simulated (the OTP is shown on screen, no SMS is sent); a real store needs a backend.
+// KRIP — quick-commerce storefront for Madhuram Super Market.
+// Delivery charges, orders, payment and tracking come from the KRIP server (server/). The browser never sees the
+// store fee or courier costs. Customer login is still simulated (the OTP is shown on screen; no SMS is sent).
 
 // The catalogue is built from the store's spreadsheets by tools/build_products.py (data/products.js).
 const CATALOG = window.KRIP_CATALOG || { departments: [], products: [] };
@@ -13,13 +14,30 @@ const PRODUCTS = CATALOG.products.map(([id, name, d, price, mrp, size, img, kg])
 const byId = Object.fromEntries(PRODUCTS.map(p => [p.id, p]));
 const PAGE = 48;                                   // products per "page" in category and search results
 
-// Delivery areas and pricing come from data/Chennai_Delivery_Estimates.xlsx (built by tools/build_areas.py).
-const DELIVERY = window.CHENNAI_DELIVERY || { store: {}, pricingDefaults: {}, areas: [] };
+// Chennai delivery areas (from data/Chennai_Delivery_Estimates.xlsx). No prices or fees here: the server works
+// out the delivery charge, so the store fee never reaches the browser.
+const DELIVERY = window.CHENNAI_DELIVERY || { store: {}, areas: [] };
 const AREAS = DELIVERY.areas;
 const areaById = new Map(AREAS.map(a => [a.id, a]));
-// Owner settings (free-delivery threshold — off by default — store fee, ₹/km, courier minimum).
-// The store fee is folded into the one "Delivery charge" customers see; it is never shown on its own.
-const PRICING = KripPricing.settings(DELIVERY.pricingDefaults);
+
+// ---------- Server ----------
+const ONLINE = location.protocol === 'http:' || location.protocol === 'https:';
+let CONFIG = { store: {}, freeDeliveryThreshold: null, payments: { online: false }, addressLookup: false };
+
+async function api(path, { method = 'GET', body } = {}) {
+  if (!ONLINE) throw new Error('To order, open the shop through the KRIP server (npm start).');
+  let res;
+  try {
+    res = await fetch(path, {
+      method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new Error('No connection. Please check your internet and try again.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: res.status, data });
+  return data;
+}
 
 // ---------- Helpers ----------
 const store = {
@@ -35,7 +53,8 @@ const plural = (n, w) => `${n.toLocaleString('en-IN')} ${w}${n === 1 ? '' : 's'}
 const norm = v => String(v || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim();
 const fmtKg = kg => (kg < 1 ? `${Math.round(kg * 1000)} g` : `${+kg.toFixed(2)} kg`);
 const qtyText = (p, q) => (p.kg ? fmtKg(q * p.step) : String(q));
-const lineTotal = (p, q, price = p.price) => KripPricing.round2(price * q * p.step);
+const round2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
+const lineTotal = (p, q, price = p.price) => round2(price * q * p.step);
 // Product images are links from the store's product list; most live on other websites. If one fails to load,
 // the department emoji is shown instead (see the 'error' listener below).
 const photo = (p, alt = p.name) => (p.img
@@ -53,6 +72,12 @@ let cartOrder = store.get('krip.cartOrder', []); // product ids in the order the
                                                  // like numbers are always listed in numeric order, not insertion order)
 let area = areaById.get(store.get('krip.area', null)) || null;          // chosen Chennai locality
 let addrLine = store.get('krip.addrLine', store.get('krip.addr', ''));  // house / street (older versions kept one free-text address)
+let addrPin = store.get('krip.addrPin', '');                            // 6-digit PIN code (the courier needs it)
+let addrGeo = store.get('krip.addrGeo', null);                          // { lat, lon } when the customer let us detect it
+let payMethod = store.get('krip.payMethod', 'online');                  // online | cod
+let myOrders = store.get('krip.myOrders', []);                          // [{ id, token }] orders placed on this device
+let quote = null;                                                      // the server's delivery quote for this cart
+let trackId = null;                                                    // order shown on the tracking screen
 let users = store.get('krip.users', {});      // { phone: { name, email, joined } }
 let session = store.get('krip.session', null); // logged-in phone number
 let tab = 'all';
@@ -63,11 +88,13 @@ let drawerMode = 'cart';                      // cart | orders | track
 let pendingCheckout = false;
 
 const user = () => (session && users[session] ? { phone: session, ...users[session] } : null);
-const ordersKey = () => 'krip.orders.' + session;
 const fmtPhone = p => `+91 ${p.slice(0, 5)} ${p.slice(5)}`;
-const fullAddress = () => (area ? [addrLine, area.name, 'Chennai'].filter(Boolean).join(', ') : '');
-const addressReady = () => !!(area && addrLine);
-const etaMins = (a = area) => (a ? KripPricing.etaMinutes(a.km) : null);
+// The detected street often already names the area; don't repeat it.
+const withArea = (line, a) => (!a ? line : !line ? a.name : line.toLowerCase().includes(a.name.toLowerCase()) ? line : `${line}, ${a.name}`);
+const fullAddress = () => (area ? [withArea(addrLine, area), `Chennai ${addrPin}`.trim()].join(', ') : '');
+const addressReady = () => !!(area && addrLine && /^6\d{5}$/.test(addrPin));
+// Same rule as the server: about 10 min packing + 3 min per road km, rounded up to 5 minutes.
+const etaMins = (a = area) => (a ? Math.max(10, Math.ceil((10 + a.km * 3) / 5) * 5) : null);
 const fmtEta = m => (m < 60 ? `${m} mins` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}`);
 const zoneLabel = a => (a.insideGcc ? `${a.zone} · Ward ${a.ward}` : 'Near Chennai');
 
@@ -192,17 +219,47 @@ function setTab(id) {
 }
 
 // ---------- Cart ----------
-function totals() {
+function cartItems() {
   const ids = [...cartOrder.filter(id => cart[id]), ...Object.keys(cart).filter(id => !cartOrder.includes(id))];
-  const items = ids.map(id => ({ p: byId[id], qty: cart[id] })).filter(x => x.p && x.qty > 0);
+  return ids.map(id => ({ p: byId[id], qty: cart[id] })).filter(x => x.p && x.qty > 0);
+}
+
+const quoteKeyFor = subtotal => [area?.id, addrPin, addrGeo?.lat, subtotal, payMethod].join('|');
+
+function totals() {
+  const items = cartItems();
   const count = items.reduce((s, x) => s + (x.p.kg ? 1 : x.qty), 0); // a loose item counts once, whatever it weighs
-  const subtotal = KripPricing.round2(items.reduce((s, x) => s + lineTotal(x.p, x.qty), 0));
-  const mrp = KripPricing.round2(items.reduce((s, x) => s + lineTotal(x.p, x.qty, x.p.mrp), 0));
-  // One delivery charge = courier estimate + store fee (or ₹0 under the owner's free-delivery rule).
-  const quote = count && area ? KripPricing.deliveryQuote({ km: area.km, merchandise: subtotal }, PRICING) : null;
-  const delivery = quote ? quote.deliveryCharge : 0;
+  const subtotal = round2(items.reduce((s, x) => s + lineTotal(x.p, x.qty), 0));
+  const mrp = round2(items.reduce((s, x) => s + lineTotal(x.p, x.qty, x.p.mrp), 0));
+  // One delivery charge, worked out by the server (courier cost + store fee, or ₹0 with free delivery).
+  const q = count && area && quote && quote.key === quoteKeyFor(subtotal) ? quote : null;
+  const delivery = q ? q.deliveryCharge : 0;
   const tipAmt = count ? tip : 0;
-  return { items, count, subtotal, mrp, quote, delivery, tip: tipAmt, total: KripPricing.round2(subtotal + delivery + tipAmt) };
+  return { items, count, subtotal, mrp, quote: q, delivery, tip: tipAmt, total: round2(subtotal + delivery + tipAmt) };
+}
+
+let quoteTimer;
+function refreshQuote() {
+  clearTimeout(quoteTimer);
+  const t = totals();
+  if (!ONLINE || !area || !t.count || t.quote) return;
+  const key = quoteKeyFor(t.subtotal);
+  quoteTimer = setTimeout(async () => {
+    try {
+      const q = await api('/api/quote', {
+        method: 'POST',
+        body: {
+          areaId: area.id, pin: addrPin, lat: addrGeo?.lat, lon: addrGeo?.lon, payment: payMethod,
+          items: t.items.map(x => ({ id: x.p.id, qty: x.qty })),
+        },
+      });
+      quote = { ...q, key };
+    } catch (e) {
+      quote = { error: e.message, key: 'error' };
+    }
+    renderCartSummary();
+    if ($('#drawer').classList.contains('open') && drawerMode === 'cart') renderCart();
+  }, 150);
 }
 
 function change(id, delta) {
@@ -238,7 +295,8 @@ function renderCartSummary() {
 function renderAll() {
   renderCartSummary();
   refreshControls();
-  if ($('#drawer').classList.contains('open')) renderDrawer();
+  refreshQuote();
+  if ($('#drawer').classList.contains('open') && drawerMode === 'cart') renderCart();
 }
 
 // ---------- Drawer ----------
@@ -252,6 +310,7 @@ function openDrawer(mode = 'cart') {
 }
 
 function closeDrawer() {
+  clearTimeout(trackTimer);
   $('#drawer').classList.remove('open');
   $('#drawer').setAttribute('aria-hidden', 'true');
   $('#overlay').hidden = true;
@@ -260,8 +319,8 @@ function closeDrawer() {
 
 function renderDrawer() {
   if (drawerMode === 'orders') renderOrders();
-  else if (drawerMode === 'cart') renderCart();
-  // 'track' is drawn once by placeOrder and animates itself
+  else if (drawerMode === 'track') renderTracking();
+  else renderCart();
 }
 
 function renderCart() {
@@ -283,17 +342,24 @@ function renderCart() {
   }
 
   const q = t.quote;
-  const saved = KripPricing.round2(t.mrp - t.subtotal + (q && q.free ? q.paidDelivery : 0));
-  const need = KripPricing.amountToFreeDelivery(t.subtotal, PRICING);
-  const deliveryCell = !q
+  const quoteError = quote?.key === 'error' ? quote.error : '';
+  const saved = round2(t.mrp - t.subtotal + (q && q.free ? q.paidDelivery : 0));
+  const threshold = CONFIG.freeDeliveryThreshold;
+  const need = q ? q.amountToFreeDelivery : threshold ? round2(threshold - t.subtotal) : null;
+  const deliveryCell = !area
     ? '<button type="button" class="link-btn" data-act="addr">Add address</button>'
+    : !ONLINE ? '<span class="muted-sm">at checkout</span>'
+    : !q ? `<span class="muted-sm">${quoteError ? 'unavailable' : 'calculating…'}</span>`
     : q.free ? `<s>${inr(q.paidDelivery)}</s><span class="free">FREE</span>` : inr(q.deliveryCharge);
+  const online = CONFIG.payments.online;
+  if (!online) payMethod = 'cod';
+
   body.innerHTML = `
     ${saved > 0 ? `<div class="saved-strip">🎉 You're saving <b>${inr(saved)}</b> on this order</div>` : ''}
     <div class="box">
       <div class="eta-row">
         <span class="eta-ic">${ICON.bolt}</span>
-        <div><b>${area ? `Delivery in ${fmtEta(etaMins())}` : 'Add your area to see the delivery time'}</b><small>Shipment of ${plural(t.count, 'item')}</small></div>
+        <div><b>${area ? `Delivery in ${fmtEta(etaMins())}` : 'Add your address to see the delivery time'}</b><small>Shipment of ${plural(t.count, 'item')}</small></div>
       </div>
       ${t.items.map(({ p, qty }) => `
         <div class="line">
@@ -306,9 +372,9 @@ function renderCart() {
         </div>`).join('')}
       <button type="button" class="add-more" data-act="close">+ Add more items</button>
     </div>
-    ${need !== null ? `
+    ${need !== null && need > 0 && threshold ? `
       <div class="hint">Add items worth <b>${inr(need)}</b> more to get <b>FREE delivery</b>
-        <div class="meter"><i style="width:${Math.min(100, (t.subtotal / PRICING.freeDeliveryThreshold) * 100)}%"></i></div>
+        <div class="meter"><i style="width:${Math.min(100, (t.subtotal / threshold) * 100)}%"></i></div>
       </div>` : ''}
     <div class="box">
       <h4>Tip your delivery partner</h4>
@@ -321,13 +387,24 @@ function renderCart() {
       <div class="bill-row"><span>Delivery charge</span><span>${deliveryCell}</span></div>
       ${t.tip ? `<div class="bill-row"><span>Delivery partner tip</span><span>${inr(t.tip)}</span></div>` : ''}
       <div class="bill-row total"><span>To pay</span><span>${inr(t.total)}</span></div>
-      ${q ? '' : '<p class="bill-note">The delivery charge is added once you choose your area.</p>'}
+      ${quoteError ? `<p class="bill-note err">${esc(quoteError)}</p>` : q ? '' : '<p class="bill-note">The delivery charge is added once you choose your area.</p>'}
+    </div>
+    <div class="box pay-box">
+      <h4>Payment</h4>
+      ${online ? `
+        <label class="pay-opt"><input type="radio" name="pay" value="online" ${payMethod === 'online' ? 'checked' : ''}>
+          <span><b>Pay online</b><small>UPI, cards or net banking</small></span></label>
+        <label class="pay-opt"><input type="radio" name="pay" value="cod" ${payMethod === 'cod' ? 'checked' : ''}>
+          <span><b>Cash on delivery</b><small>Pay the rider in cash or UPI</small></span></label>`
+      : '<p class="muted-sm">Cash on delivery: pay the rider when your order arrives.</p>'}
     </div>`;
 
   let btn;
-  if (!user()) btn = `<button type="button" class="btn-pink pay center" data-act="login-checkout">Login to proceed</button>`;
-  else if (!addressReady()) btn = `<button type="button" class="btn-pink pay center" data-act="addr">Add delivery address</button>`;
-  else btn = `<button type="button" class="btn-pink pay" data-act="pay"><span>${inr(t.total)}<small>TOTAL</small></span><span>Place order ›</span></button>`;
+  if (!user()) btn = '<button type="button" class="btn-pink pay center" data-act="login-checkout">Login to proceed</button>';
+  else if (!addressReady()) btn = '<button type="button" class="btn-pink pay center" data-act="addr">Add delivery address</button>';
+  else if (!ONLINE) btn = '<button type="button" class="btn-pink pay center" disabled>Ordering is offline</button>';
+  else if (!q) btn = `<button type="button" class="btn-pink pay center" disabled>${quoteError ? 'Delivery unavailable' : 'Calculating delivery…'}</button>`;
+  else btn = `<button type="button" class="btn-pink pay" data-act="pay"><span>${inr(t.total)}<small>TOTAL</small></span><span>${payMethod === 'online' ? 'Pay &amp; place order' : 'Place order'} ›</span></button>`;
 
   foot.innerHTML = `
     <div class="deliver-to">${ICON.pin}
@@ -337,104 +414,255 @@ function renderCart() {
     ${btn}`;
 }
 
-function placeOrder() {
+async function placeOrder() {
   if (!user()) return startLogin(true);
   if (!addressReady()) return askAddress();
   const t = totals();
   if (!t.count || !t.quote) return;
-
-  const q = t.quote;
-  const order = {
-    id: 'KR' + Date.now().toString().slice(-8),
-    at: Date.now(),
-    items: t.items.map(({ p, qty }) => ({ id: p.id, qty, price: p.price, total: lineTotal(p, qty) })),
-    count: t.count,
-    merchandise: t.subtotal,
-    // Customers see delivery.charge only; the breakdown is for the shop's records.
-    delivery: {
-      charge: q.deliveryCharge, paidDelivery: q.paidDelivery, free: q.free, source: q.source,
-      courierEstimate: q.courierCost, storeFee: q.storeFee, areaId: area.id, area: area.name, km: area.km,
-    },
-    tip: t.tip,
-    total: t.total,
-    address: fullAddress(),
-    payment: 'cod',
-  };
-  store.set(ordersKey(), [order, ...store.get(ordersKey(), [])].slice(0, 50));
-
-  cart = {};
-  tip = 0;
-  saveCart();
-  renderCartSummary();
-  refreshControls();
-
-  drawerMode = 'track';
-  const steps = ['Order confirmed', 'Packing your items', 'Rider picked up your order', 'Arriving at your door', 'Delivered 🎉'];
-  $('#drawerTitle').textContent = 'Order placed';
-  $('#drawerBody').innerHTML = `
-    <div class="box track">
-      <div class="track-hero">🛵</div>
-      <h3>Order #${order.id}</h3>
-      <small>${plural(order.count, 'item')} · ${inr(order.total)} · Cash on delivery</small>
-      <div class="progress"><i id="prog"></i></div>
-      <ul class="steps" id="steps">${steps.map(s => `<li><span class="dot">✓</span>${s}</li>`).join('')}</ul>
-    </div>
-    <div class="box"><div class="deliver-to">${ICON.pin}<div><small>Delivering to</small><p>${esc(order.address)}</p></div></div></div>`;
-  $('#drawerFoot').innerHTML = `
-    <button type="button" class="btn-ghost block" data-act="orders">View my orders</button>
-    <button type="button" class="btn-pink block" data-act="close">Continue shopping</button>`;
-
-  let i = 0;
-  const tick = () => {
-    if (drawerMode !== 'track') return;
-    const lis = $$('#steps li');
-    if (!lis.length) return;
-    lis.forEach((li, k) => { li.className = k < i ? 'done' : k === i ? 'now' : ''; });
-    $('#prog').style.width = (i / (steps.length - 1)) * 100 + '%';
-    if (i === steps.length - 1) { lis[i].className = 'done'; return; }
-    i++;
-    setTimeout(tick, 1800);
-  };
-  tick();
+  const btn = $('#drawerFoot .pay');
+  btn.disabled = true;
+  btn.innerHTML = '<span>Placing your order…</span>';
+  const u = user();
+  try {
+    const res = await api('/api/orders', {
+      method: 'POST',
+      body: {
+        customer: { phone: u.phone, name: u.name, email: u.email || '' },
+        address: { areaId: area.id, line: addrLine, pin: addrPin, lat: addrGeo?.lat, lon: addrGeo?.lon },
+        items: t.items.map(x => ({ id: x.p.id, qty: x.qty })),
+        tip: t.tip,
+        payment: CONFIG.payments.online ? payMethod : 'cod',
+        expectedTotal: t.total,
+      },
+    });
+    myOrders = [{ id: res.order.id, token: res.token }, ...myOrders.filter(o => o.id !== res.order.id)].slice(0, 30);
+    store.set('krip.myOrders', myOrders);
+    cart = {};
+    tip = 0;
+    quote = null;
+    saveCart();
+    renderCartSummary();
+    refreshControls();
+    showTracking(res.order.id);
+    if (res.payment) await payOnline(res.order.id, res.payment);
+  } catch (e) {
+    if (e.status === 409) quote = null; // prices changed: fetch a fresh quote
+    toast(e.message);
+    renderCart();
+    refreshQuote();
+  }
 }
 
-function renderOrders() {
-  $('#drawerTitle').textContent = 'My Orders';
-  $('#drawerFoot').innerHTML = '';
-  const list = session ? store.get(ordersKey(), []) : [];
-  if (!list.length) {
-    $('#drawerBody').innerHTML = `
-      <div class="empty-cart">
-        <div class="ec-icon">📦</div>
-        <h3>No orders yet</h3>
-        <p>Your past orders will show up here.</p>
-        <button type="button" class="btn-pink" data-act="close">Start shopping</button>
-      </div>`;
+// ---------- Online payment ----------
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    if (document.querySelector(`script[src="${src}"]`)) return resolve();
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error('Could not open the payment page. Please check your connection.'));
+    document.head.appendChild(s);
+  });
+}
+
+async function razorpayCheckout(orderId, payment) {
+  await loadScript('https://checkout.razorpay.com/v1/checkout.js');
+  const u = user() || {};
+  return new Promise((resolve, reject) => {
+    const rzp = new window.Razorpay({
+      key: payment.keyId, order_id: payment.orderId, amount: payment.amountPaise, currency: payment.currency || 'INR',
+      name: CONFIG.store.name || 'KRIP', description: `Order ${orderId}`,
+      prefill: { name: u.name, contact: u.phone, email: u.email || undefined },
+      theme: { color: '#4b1489' },
+      handler: resolve,
+      modal: { ondismiss: () => reject(new Error('dismissed')) },
+    });
+    rzp.on('payment.failed', r => reject(new Error(r.error?.description || 'Payment failed')));
+    rzp.open();
+  });
+}
+
+// Test gateway (development only): the server signs the payment the same way Razorpay does.
+function testCheckout(payment) {
+  return new Promise((resolve, reject) => {
+    const dlg = $('#payDialog');
+    $('#payAmount').textContent = inr(payment.amountPaise / 100);
+    const finish = async ok => {
+      dlg.close();
+      if (!ok) return reject(new Error('dismissed'));
+      try { resolve(await api('/api/mock/pay', { method: 'POST', body: { orderId: payment.orderId } })); } catch (e) { reject(e); }
+    };
+    $('#payConfirm').onclick = () => finish(true);
+    $('#payCancel').onclick = () => finish(false);
+    dlg.onclose = () => { if (dlg.returnValue === 'cancel') finish(false); };
+    dlg.returnValue = '';
+    dlg.showModal();
+  });
+}
+
+async function payOnline(orderId, payment) {
+  const ref = myOrders.find(o => o.id === orderId);
+  try {
+    const result = payment.provider === 'razorpay' ? await razorpayCheckout(orderId, payment) : await testCheckout(payment);
+    await api(`/api/orders/${orderId}/pay/verify`, { method: 'POST', body: { token: ref.token, ...result } });
+    toast('Payment received. Thank you!');
+  } catch (e) {
+    toast(e.message === 'dismissed' ? 'Payment not completed. You can pay from this screen.' : e.message);
+  }
+  if (drawerMode === 'track' && trackId === orderId) renderTracking();
+}
+
+// ---------- Tracking ----------
+const STEPS = [
+  ['placed', 'Order placed'], ['packed', 'Packed'], ['dispatched', 'Rider booked'],
+  ['rider_assigned', 'Rider on the way to the shop'], ['picked_up', 'On the way to you'], ['delivered', 'Delivered'],
+];
+let trackTimer;
+
+function showTracking(id) {
+  trackId = id;
+  openDrawer('track');
+}
+
+const fmtTime = iso => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+function trackingHtml(o) {
+  const reached = new Map(o.timeline.map(t => [t.status, t.at]));
+  const rank = STEPS.findIndex(([s]) => s === o.status);
+  const progress = rank < 0 ? 0 : (rank / (STEPS.length - 1)) * 100;
+  const c = o.courier;
+  const banner = {
+    awaiting_payment: ['💳', 'Waiting for payment', 'Pay now to confirm your order.'],
+    cancelled: ['✖️', 'Order cancelled', o.payment.status === 'refund_due' ? 'Your payment will be refunded.' : ''],
+    issue: ['⚠️', 'Delivery problem', 'The shop will call you shortly.'],
+    delivered: ['🎉', 'Delivered', 'Enjoy your order!'],
+  }[o.status] || ['🛵', o.statusLabel, area ? `Arriving in about ${fmtEta(etaMins())}` : ''];
+  return `
+    <div class="box track">
+      <div class="track-hero">${banner[0]}</div>
+      <h3>${esc(banner[1])}</h3>
+      <small>${esc(banner[2])}</small>
+      ${['cancelled', 'awaiting_payment'].includes(o.status) ? '' : `
+        <div class="progress"><i style="width:${progress}%"></i></div>
+        <ul class="steps">${STEPS.map(([s, label], i) => `
+          <li class="${i <= rank ? 'done' : i === rank + 1 && o.status !== 'issue' ? 'now' : ''}">
+            <span class="dot">✓</span><span>${label}</span>${reached.has(s) ? `<time>${fmtTime(reached.get(s))}</time>` : ''}
+          </li>`).join('')}</ul>`}
+    </div>
+    ${c ? `
+      <div class="box courier-box">
+        <h4>Delivery partner</h4>
+        <p><b>${esc(c.name || 'Shiprocket Quick')}</b>${c.awb ? ` · AWB ${esc(c.awb)}` : ''}</p>
+        ${c.rider?.name ? `<p>Rider: ${esc(c.rider.name)}${c.rider.phone ? ` · <a href="tel:${esc(c.rider.phone)}">${esc(c.rider.phone)}</a>` : ''}</p>` : ''}
+        ${c.trackUrl ? `<a class="btn-outline-pink" href="${esc(c.trackUrl)}" target="_blank" rel="noopener">Live tracking map</a>` : ''}
+      </div>` : ''}
+    <div class="box bill">
+      <h4>Order #${esc(o.id)} · ${fmtTime(o.createdAt)}</h4>
+      ${o.items.map(i => `<div class="bill-row"><span>${esc(i.name)} × ${esc(i.qtyText)}</span><span>${inr(i.total)}</span></div>`).join('')}
+      <div class="bill-row"><span>Delivery charge</span><span>${o.deliveryFree ? '<span class="free">FREE</span>' : inr(o.deliveryCharge)}</span></div>
+      ${o.tip ? `<div class="bill-row"><span>Delivery partner tip</span><span>${inr(o.tip)}</span></div>` : ''}
+      <div class="bill-row total"><span>${o.payment.status === 'paid' ? 'Paid' : 'To pay'}</span><span>${inr(o.total)}</span></div>
+      <p class="bill-note">${{ paid: 'Paid online', pending: 'Online payment pending', cod_due: 'Cash on delivery', cod_collected: 'Paid in cash', refund_due: 'Refund due' }[o.payment.status] || ''}</p>
+    </div>
+    <div class="box"><div class="deliver-to">${ICON.pin}<div><small>Delivering to</small><p>${esc(`${o.address.line}, ${o.address.area} ${o.address.pin}`)}</p></div></div></div>`;
+}
+
+async function renderTracking() {
+  clearTimeout(trackTimer);
+  if (drawerMode !== 'track' || !trackId) return;
+  const id = trackId;
+  const ref = myOrders.find(o => o.id === id);
+  $('#drawerTitle').textContent = `Order #${id}`;
+  if (!$('#drawerBody').dataset.track || $('#drawerBody').dataset.track !== id) {
+    $('#drawerBody').innerHTML = '<div class="box track"><p class="muted-sm">Loading your order…</p></div>';
+    $('#drawerBody').dataset.track = id;
+  }
+  let o;
+  try {
+    o = (await api(`/api/orders/${encodeURIComponent(id)}?token=${encodeURIComponent(ref?.token || '')}`)).order;
+  } catch (e) {
+    $('#drawerBody').innerHTML = `<div class="box"><p>${esc(e.message)}</p></div>`;
+    $('#drawerFoot').innerHTML = '<button type="button" class="btn-pink block" data-act="close">Continue shopping</button>';
     return;
   }
-  $('#drawerBody').innerHTML = list.map(o => {
-    const items = o.items.filter(i => byId[i.id]);
-    const when = new Date(o.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-    return `
-      <div class="box order">
-        <div class="order-top">
-          <div><b>Order #${esc(o.id)}</b><small>${when}</small></div>
-          <span class="status">Delivered</span>
-        </div>
-        <div class="order-thumbs">
-          ${items.slice(0, 5).map(i => `<span>${photo(byId[i.id])}</span>`).join('')}
-          ${items.length > 5 ? `<span>+${items.length - 5}</span>` : ''}
-        </div>
-        <div class="order-bot">
-          <span>${plural(o.count, 'item')} · <b>${inr(o.total)}</b></span>
-          <button type="button" class="btn-outline-pink" data-reorder="${esc(o.id)}">Reorder</button>
-        </div>
-      </div>`;
-  }).join('');
+  if (drawerMode !== 'track' || trackId !== id) return;
+  $('#drawerBody').innerHTML = trackingHtml(o);
+  $('#drawerFoot').innerHTML = `
+    ${o.status === 'awaiting_payment' ? `<button type="button" class="btn-pink block" data-act="pay-now">Pay ${inr(o.total)} now</button>` : ''}
+    ${['awaiting_payment', 'placed'].includes(o.status) ? '<button type="button" class="btn-ghost block" data-act="cancel-order">Cancel order</button>' : ''}
+    <button type="button" class="btn-ghost block" data-act="orders">All my orders</button>
+    <button type="button" class="btn-pink block" data-act="close">Continue shopping</button>`;
+  if (!['delivered', 'cancelled'].includes(o.status)) trackTimer = setTimeout(renderTracking, 10000);
 }
 
+async function payNow() {
+  const ref = myOrders.find(o => o.id === trackId);
+  try {
+    const { payment } = await api(`/api/orders/${trackId}/pay`, { method: 'POST', body: { token: ref.token } });
+    await payOnline(trackId, payment);
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+async function cancelOrder() {
+  if (!window.confirm('Cancel this order?')) return;
+  const ref = myOrders.find(o => o.id === trackId);
+  try {
+    await api(`/api/orders/${trackId}/cancel`, { method: 'POST', body: { token: ref.token } });
+    toast('Order cancelled');
+  } catch (e) {
+    toast(e.message);
+  }
+  renderTracking();
+}
+
+// ---------- My orders (placed on this device) ----------
+async function renderOrders() {
+  $('#drawerTitle').textContent = 'My Orders';
+  $('#drawerFoot').innerHTML = '';
+  delete $('#drawerBody').dataset.track;
+  const empty = `
+    <div class="empty-cart">
+      <div class="ec-icon">📦</div>
+      <h3>No orders yet</h3>
+      <p>Orders you place on this device show up here.</p>
+      <button type="button" class="btn-pink" data-act="close">Start shopping</button>
+    </div>`;
+  if (!myOrders.length || !ONLINE) { $('#drawerBody').innerHTML = empty; return; }
+  $('#drawerBody').innerHTML = '<div class="box"><p class="muted-sm">Loading your orders…</p></div>';
+  let list;
+  try {
+    list = (await api('/api/orders/lookup', { method: 'POST', body: { orders: myOrders } })).orders;
+  } catch (e) {
+    $('#drawerBody').innerHTML = `<div class="box"><p>${esc(e.message)}</p></div>`;
+    return;
+  }
+  if (drawerMode !== 'orders') return;
+  $('#drawerBody').innerHTML = list.length ? list.map(o => `
+    <div class="box order">
+      <div class="order-top">
+        <div><b>Order #${esc(o.id)}</b><small>${fmtTime(o.createdAt)}</small></div>
+        <span class="status s-${esc(o.status)}">${esc(o.statusLabel)}</span>
+      </div>
+      <div class="order-thumbs">
+        ${o.items.slice(0, 5).map(i => (byId[i.id] ? `<span>${photo(byId[i.id])}</span>` : '')).join('')}
+        ${o.items.length > 5 ? `<span>+${o.items.length - 5}</span>` : ''}
+      </div>
+      <div class="order-bot">
+        <span>${plural(o.items.length, 'item')} · <b>${inr(o.total)}</b></span>
+        <span class="order-actions">
+          <button type="button" class="btn-ghost sm" data-track="${esc(o.id)}">Track</button>
+          <button type="button" class="btn-outline-pink" data-reorder="${esc(o.id)}">Reorder</button>
+        </span>
+      </div>
+    </div>`).join('') : empty;
+  lastOrders = list;
+}
+
+let lastOrders = [];
 function reorder(id) {
-  const o = store.get(ordersKey(), []).find(x => x.id === id);
+  const o = lastOrders.find(x => x.id === id);
   if (!o) return;
   o.items.forEach(i => { if (byId[i.id]) cart[i.id] = Math.min(byId[i.id].max, (cart[i.id] || 0) + i.qty); });
   saveCart();
@@ -604,7 +832,7 @@ function renderHeader() {
     $('#acctPhone').textContent = fmtPhone(u.phone);
   }
   $('#locEta').textContent = area ? `Delivery in ${fmtEta(etaMins())}` : 'Select delivery area';
-  $('#address').textContent = area ? [addrLine, area.name].filter(Boolean).join(', ') : 'Chennai';
+  $('#address').textContent = area ? withArea(addrLine, area) : 'Chennai';
 }
 
 function toggleMenu() {
@@ -617,9 +845,10 @@ function closeMenu() {
   $('#accountBtn').setAttribute('aria-expanded', 'false');
 }
 
-// ---------- Delivery address (Chennai areas from the spreadsheet) ----------
+// ---------- Delivery address: detect automatically, or search the Chennai areas ----------
 const locDlg = $('#locDialog');
-let pickedArea = null; // area chosen in the open dialog; saved on submit
+let pickedArea = null;  // area chosen in the open dialog; saved on submit
+let detected = null;    // { lat, lon } found by "Detect my location" in the open dialog
 let areaMatches = [];
 let areaActive = -1;
 
@@ -656,24 +885,36 @@ function renderAreaList() {
   else input.removeAttribute('aria-activedescendant');
 }
 
-function renderAreaQuote() {
+let areaQuoteSeq = 0;
+async function renderAreaQuote() {
   const box = $('#areaQuote');
   box.hidden = !pickedArea;
   if (!pickedArea) return;
-  const q = KripPricing.deliveryQuote({ km: pickedArea.km, merchandise: totals().subtotal }, PRICING);
-  box.innerHTML = `<b>${esc(pickedArea.name)}</b> <small>${esc(zoneLabel(pickedArea))}</small>
-    <span>Delivery in about ${fmtEta(etaMins(pickedArea))} · Delivery charge ${q.free ? 'FREE' : inr(q.deliveryCharge)}</span>`;
+  const a = pickedArea;
+  const base = `<b>${esc(a.name)}</b> <small>${esc(zoneLabel(a))}</small><span>Delivery in about ${fmtEta(etaMins(a))}`;
+  box.innerHTML = `${base}</span>`;
+  if (!ONLINE) return;
+  const seq = ++areaQuoteSeq;
+  const pin = $('#pinInput').value.trim();
+  try {
+    const q = await api('/api/quote', {
+      method: 'POST',
+      body: { areaId: a.id, pin: /^6\d{5}$/.test(pin) ? pin : '', lat: detected?.lat, lon: detected?.lon, items: cartItems().map(x => ({ id: x.p.id, qty: x.qty })) },
+    });
+    if (seq === areaQuoteSeq && pickedArea === a) box.innerHTML = `${base} · Delivery charge ${q.free ? 'FREE' : inr(q.deliveryCharge)}</span>`;
+  } catch { /* the estimate line is enough */ }
 }
 
-function pickArea(a) {
+function pickArea(a, { fromSearch = true } = {}) {
   pickedArea = a;
+  if (fromSearch) detected = null; // a hand-picked area replaces a detected location
   $('#areaInput').value = a.name;
   areaMatches = [];
   areaActive = -1;
   renderAreaList();
   renderAreaQuote();
   $('#locErr').textContent = '';
-  $('#addrInput').focus();
+  if (fromSearch) $('#addrInput').focus();
 }
 
 $('#areaInput').addEventListener('input', e => {
@@ -697,6 +938,10 @@ $('#areaList').addEventListener('click', e => {
   const li = e.target.closest('[data-area]');
   if (li) pickArea(areaById.get(li.dataset.area));
 });
+$('#pinInput').addEventListener('input', e => {
+  e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+  if (e.target.value.length === 6) renderAreaQuote();
+});
 locDlg.addEventListener('click', e => {
   if (!e.target.closest('.area-search')) { areaMatches = []; renderAreaList(); }
 });
@@ -718,50 +963,94 @@ function nearestArea(lat, lon) {
   return { area: best, km: bestKm };
 }
 
-function useMyLocation() {
-  const err = $('#locErr');
-  const label = $('#geoText');
-  if (!navigator.geolocation) { err.textContent = 'Location is not available here. Please search for your area.'; return; }
-  err.textContent = '';
-  label.textContent = 'Finding your location…';
-  navigator.geolocation.getCurrentPosition(pos => {
-    label.textContent = 'Use my current location';
-    const { area: a, km } = nearestArea(pos.coords.latitude, pos.coords.longitude);
-    if (!a || km > 3) { err.textContent = "Sorry, we don't deliver to your location yet. Search for a nearby area instead."; return; }
-    pickArea(a);
-  }, () => {
-    label.textContent = 'Use my current location';
-    err.textContent = "Couldn't get your location. Please search for your area.";
-  }, { timeout: 10000, maximumAge: 300000 });
+function geoStatus(text, isError = false) {
+  const el = $('#geoStatus');
+  el.hidden = !text;
+  el.textContent = text || '';
+  el.classList.toggle('err', isError);
 }
 
-function askAddress() {
+/**
+ * Detects the customer's address: browser location → nearest of our Chennai areas → street and PIN code
+ * looked up by the server (OpenStreetMap). The customer only adds their house / flat number.
+ */
+async function detectAddress() {
+  const label = $('#geoText');
+  if (!navigator.geolocation) { geoStatus('Location is not available on this device. Please search for your area.', true); return false; }
+  geoStatus('Finding your location…');
+  label.textContent = 'Detecting…';
+  let pos;
+  try {
+    pos = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject,
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 120000 }));
+  } catch (e) {
+    geoStatus(e.code === 1 ? 'Location permission is off. Search for your area instead.' : "Couldn't get your location. Search for your area instead.", true);
+    return false;
+  } finally {
+    label.textContent = 'Detect my location';
+  }
+  const { latitude: lat, longitude: lon } = pos.coords;
+  const { area: a, km } = nearestArea(lat, lon);
+  if (!a || km > 3) { geoStatus("Sorry, we don't deliver to your location yet. Search for a nearby area instead.", true); return false; }
+  detected = { lat, lon };
+  pickArea(a, { fromSearch: false });
+  geoStatus(`Found you near ${a.name}. Looking up your street…`);
+  if (CONFIG.addressLookup && ONLINE) {
+    try {
+      const g = await api(`/api/geo/reverse?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`);
+      if (g.line && !$('#addrInput').value.trim()) $('#addrInput').value = g.line;
+      if (g.pin && !$('#pinInput').value.trim()) $('#pinInput').value = g.pin;
+      geoStatus(`📍 ${g.display || a.name}. Add your house / flat number and save.`);
+      renderAreaQuote();
+    } catch {
+      geoStatus(`📍 Near ${a.name}. Add your house / flat number, street and PIN code.`);
+    }
+  } else {
+    geoStatus(`📍 Near ${a.name}. Add your house / flat number, street and PIN code.`);
+  }
+  $('#addrInput').focus();
+  return true;
+}
+
+function askAddress({ detect = false } = {}) {
   closeMenu();
   pickedArea = area;
+  detected = addrGeo;
   areaMatches = [];
   areaActive = -1;
   $('#areaInput').value = area ? area.name : '';
   $('#addrInput').value = addrLine;
+  $('#pinInput').value = addrPin;
   $('#locErr').textContent = '';
+  geoStatus('');
   renderAreaList();
   renderAreaQuote();
   if (!locDlg.open) locDlg.showModal();
   (area ? $('#addrInput') : $('#areaInput')).focus();
+  if (detect) detectAddress();
 }
 
 $('#locForm').addEventListener('submit', e => {
   e.preventDefault();
   const line = $('#addrInput').value.trim().replace(/\s+/g, ' ');
+  const pin = $('#pinInput').value.trim();
   if (!pickedArea) { $('#locErr').textContent = 'Please choose your area from the list'; $('#areaInput').focus(); return; }
   if (line.length < 5) { $('#locErr').textContent = 'Please enter your house / flat number and street'; $('#addrInput').focus(); return; }
+  if (!/^6\d{5}$/.test(pin)) { $('#locErr').textContent = 'Please enter your 6-digit PIN code'; $('#pinInput').focus(); return; }
   area = pickedArea;
   addrLine = line;
+  addrPin = pin;
+  addrGeo = detected;
   store.set('krip.area', area.id);
   store.set('krip.addrLine', addrLine);
+  store.set('krip.addrPin', addrPin);
+  store.set('krip.addrGeo', addrGeo);
   locDlg.close();
+  quote = null;
   renderHeader();
   toast('Delivery address saved');
-  if ($('#drawer').classList.contains('open')) renderDrawer();
+  refreshQuote();
+  if ($('#drawer').classList.contains('open') && drawerMode === 'cart') renderCart();
 });
 
 // ---------- Photo credits ----------
@@ -853,7 +1142,9 @@ function act(name, el) {
     case 'otp-back': clearInterval(resendTimer); showStep('stepPhone'); $('#phoneInput').focus(); break;
     case 'resend': sendOtp(); otpBoxes[0].focus(); break;
     case 'credits': openCredits(); break;
-    case 'geo': useMyLocation(); break;
+    case 'geo': detectAddress(); break;
+    case 'pay-now': payNow(); break;
+    case 'cancel-order': cancelOrder(); break;
     case 'more': showMore(); break;
     case 'shop': $('#shopByCat').scrollIntoView({ behavior: 'smooth' }); break;
   }
@@ -876,6 +1167,7 @@ document.addEventListener('click', e => {
   else if (d.dot) window.goSlide(+d.dot);
   else if (d.tip !== undefined) { tip = +d.tip; renderAll(); }
   else if (d.reorder) reorder(d.reorder);
+  else if (d.track) showTracking(d.track);
   else if (d.act) act(d.act, t);
   else if (t.id === 'cartBtn' || t.id === 'cartBar') openDrawer('cart');
   else if (t.id === 'accountBtn') (user() ? toggleMenu() : startLogin());
@@ -897,6 +1189,12 @@ $('#search').addEventListener('input', e => {
   searchTimer = setTimeout(() => { query = e.target.value; renderView(); }, 120); // wait for a pause in typing
 });
 $('#sort').addEventListener('change', e => { sortBy = e.target.value; renderListing(); });
+document.addEventListener('change', e => {
+  if (e.target.name !== 'pay') return;
+  payMethod = e.target.value;
+  store.set('krip.payMethod', payMethod);
+  renderAll();
+});
 
 // ---------- Init ----------
 renderTabs();
@@ -905,3 +1203,18 @@ renderView();
 renderHeader();
 renderCartSummary();
 initCarousel();
+
+(async () => {
+  if (ONLINE) {
+    try {
+      CONFIG = await api('/api/config');
+    } catch { /* browsing still works; ordering shows a clear message */ }
+    refreshQuote();
+    if ($('#drawer').classList.contains('open')) renderDrawer();
+  }
+  // First visit: ask for the address once and try to detect it (the browser asks the customer's permission).
+  if (!addressReady() && !store.get('krip.locAsked', false)) {
+    store.set('krip.locAsked', true);
+    askAddress({ detect: true });
+  }
+})();

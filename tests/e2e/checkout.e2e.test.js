@@ -1,46 +1,49 @@
-// End-to-end checkout tests in a real browser, using the store's real catalogue.
+// End-to-end tests in a real browser against the KRIP server (test payment gateway and test courier).
 // Needs Playwright with Chromium:  npm i -D playwright && npx playwright install chromium
 // Run:  npm run test:e2e
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const path = require('node:path');
+const { startServer } = require('../api/helpers');
 
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { /* optional dependency */ }
-const PAGE = 'file://' + path.resolve(__dirname, '../../index.html');
 const skip = !chromium && 'playwright is not installed';
 
+const MUGALIVAKKAM_GPS = { latitude: 13.0207, longitude: 80.1686 };
 const round2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
 const inr = n => '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 const rx = s => new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 
-async function openShop(browser, viewport = { width: 1280, height: 900 }) {
-  const page = await browser.newPage({ viewport });
+let server;
+let browser;
+test.before(async () => {
+  if (skip) return;
+  server = await startServer();
+  browser = await chromium.launch();
+});
+test.after(async () => {
+  if (skip) return;
+  await browser.close();
+  await server.close();
+});
+
+async function newPage({ geo = true, viewport = { width: 1280, height: 900 } } = {}) {
+  const ctx = await browser.newContext({ viewport, ...(geo ? { geolocation: MUGALIVAKKAM_GPS, permissions: ['geolocation'] } : {}) });
+  await ctx.route(/^https:\/\//, route => route.abort()); // product images and fonts live elsewhere; keep tests offline
+  const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  // Product images live on other websites; keep tests offline and fast.
-  await page.route(/^https?:\/\//, route => route.abort());
-  await page.goto(PAGE);
   return { page, errors };
 }
 
-// A packaged product (sold per piece) and a loose vegetable (sold per kg) from the real catalogue.
-const pickProducts = page => page.evaluate(() => {
-  const pack = PRODUCTS.find(p => p.dept === 'snacks' && !p.kg && p.price >= 20 && p.price <= 100);
-  const loose = PRODUCTS.find(p => p.dept === 'fresh' && p.kg);
-  return { pack: { id: pack.id, name: pack.name, price: pack.price }, loose: { id: loose.id, name: loose.name, price: loose.price } };
-});
-
-async function search(page, text) {
-  await page.fill('#search', text);
-  await page.waitForFunction(t => document.querySelector('#listTitle').textContent.includes(t), text);
-}
-
-async function pickArea(page, text, expectFirst) {
-  await page.fill('#areaInput', text);
-  const first = page.locator('#areaList .area-opt').first();
-  if (expectFirst) assert.match(await first.innerText(), expectFirst);
-  await page.press('#areaInput', 'Enter');
+/** First visit: the address dialog opens and detects the location; the customer adds a flat number. */
+async function acceptDetectedAddress(page) {
+  await page.waitForSelector('#locDialog[open]');
+  await page.waitForFunction(() => /Add your house/.test(document.querySelector('#geoStatus').textContent));
+  assert.equal(await page.inputValue('#areaInput'), 'Mugalivakkam');
+  assert.equal(await page.inputValue('#pinInput'), '600125');
+  await page.fill('#addrInput', `Flat 2B, ${await page.inputValue('#addrInput')}`);
+  await page.click('#locForm button[type=submit]');
 }
 
 async function login(page, phone = '9876543210', name = 'Test Customer') {
@@ -53,115 +56,195 @@ async function login(page, phone = '9876543210', name = 'Test Customer') {
   }
 }
 
-test('checkout: search, loose vegetables by weight, one delivery charge, login, order', { skip }, async () => {
-  const browser = await chromium.launch();
+const pickProducts = page => page.evaluate(() => {
+  const pack = PRODUCTS.find(p => p.dept === 'snacks' && !p.kg && p.price >= 20 && p.price <= 100);
+  const loose = PRODUCTS.find(p => p.dept === 'fresh' && p.kg);
+  return { pack: { id: pack.id, name: pack.name, price: pack.price }, loose: { id: loose.id, price: loose.price } };
+});
+
+async function staffDashboard(user = 'shop') {
+  const { page, errors } = await newPage({ geo: false });
+  await page.goto(server.base + '/admin');
+  await page.waitForSelector('#loginView:not([hidden])');
+  await page.selectOption('#loginUser', user);
+  await page.fill('#loginPass', user === 'owner' ? 'owner-pass-1' : 'shop-pass-1');
+  await page.click('#loginForm button[type=submit]');
+  await page.waitForSelector('#ordersView:not([hidden])');
+  return { page, errors };
+}
+
+test('checkout (cash on delivery): address detected, one delivery charge, staff dispatch, tracking to the door', { skip }, async () => {
+  const { page, errors } = await newPage();
+  await page.goto(server.base + '/');
+  await acceptDetectedAddress(page);
+  assert.equal(await page.textContent('#locEta'), 'Delivery in 15 mins');
+
+  // Cart: a packaged item × 2 and 500 g of a loose vegetable.
+  const { pack, loose } = await pickProducts(page);
+  await page.fill('#search', pack.name);
+  await page.waitForFunction(t => document.querySelector('#listTitle').textContent.includes(t), pack.name);
+  await page.click(`#grid [data-inc="${pack.id}"]`);
+  await page.click(`#grid [data-inc="${pack.id}"]`);
+  await page.click('.tab[data-tab="fresh"]');
+  await page.click(`#grid [data-inc="${loose.id}"]`);
+  await page.click(`#grid [data-inc="${loose.id}"]`);
+  assert.equal(await page.textContent(`#grid [data-ctl="${loose.id}"] .stepper span`), '500 g');
+
+  const items = round2(pack.price * 2 + loose.price * 0.5);
+  const total = round2(items + 30.9); // Mugalivakkam: ₹10.90 courier + ₹20 store fee, shown as one charge
+  await page.click('#cartBtn');
+  await page.waitForFunction(() => /Delivery charge\s+₹30\.90/.test(document.querySelector('.bill').innerText));
+  assert.match(await page.innerText('.bill'), rx(`To pay\n${inr(total)}`));
+  assert.doesNotMatch(await page.innerText('#drawer'), /store fee|handling|courier cost/i);
+
+  await page.click('input[name=pay][value=cod]');
+  await page.click('#drawerFoot .pay');           // Login to proceed
+  await login(page);
+  await page.waitForFunction(() => /Place order/.test(document.querySelector('#drawerFoot .pay')?.innerText || ''));
+  await page.click('#drawerFoot .pay');           // Place order
+  await page.waitForFunction(() => /Order placed/.test(document.querySelector('#drawerBody').innerText));
+  assert.match(await page.innerText('#drawerBody'), rx(inr(total)));
+  assert.match(await page.innerText('#drawerBody'), /Cash on delivery/);
+  const orderId = (await page.textContent('#drawerTitle')).replace('Order #', '');
+
+  // Shopkeeper dispatches it with Shiprocket Quick from the dashboard.
+  const staff = await staffDashboard('shop');
+  await staff.page.click(`[data-act="quote"][data-id="${orderId}"]`);
+  await staff.page.waitForSelector('.riders');
+  await staff.page.click(`[data-act="book"][data-id="${orderId}"]`);
+  await staff.page.waitForSelector('.courier-line');
+  const awb = /AWB (\S+)/.exec(await staff.page.innerText('.courier-line'))[1];
+
+  // The rider moves; the customer's tracking screen follows.
+  const refresh = () => page.evaluate(() => renderTracking());
+  await refresh();
+  await page.waitForFunction(() => /Rider booked/.test(document.querySelector('#drawerBody h3').textContent));
+  for (let i = 0; i < 4; i++) await server.post('/api/mock/courier/advance', { awb });
+  await refresh();
+  await page.waitForFunction(() => /Delivered/.test(document.querySelector('#drawerBody h3').textContent));
+  assert.match(await page.innerText('#drawerBody'), /Rider: Test Rider/);
+
+  // Cash collected at the door.
+  await staff.page.click('#orderFilter [data-filter="done"]');
+  await staff.page.waitForSelector(`[data-act="cash"][data-id="${orderId}"]`);
+  await staff.page.click(`[data-act="cash"][data-id="${orderId}"]`);
+  await staff.page.waitForFunction(() => /Cash collected/.test(document.querySelector('.ocard .badges').innerText));
+  assert.deepEqual([...errors, ...staff.errors], []);
+});
+
+test('online payment: test gateway confirms the payment; the shop sees it paid and can dispatch', { skip }, async () => {
+  const { page, errors } = await newPage();
+  await page.goto(server.base + '/');
+  await acceptDetectedAddress(page);
+  await page.click('#shelves [data-inc] >> nth=0');
+  await page.click('#cartBtn');
+  await page.click('input[name=pay][value=online]');
+  await page.click('#drawerFoot .pay');
+  await login(page, '9123456780', 'Online Payer');
+  await page.waitForFunction(() => /Pay &|Pay & place/.test(document.querySelector('#drawerFoot .pay')?.innerText || ''));
+  await page.click('#drawerFoot .pay');
+  await page.waitForSelector('#payDialog[open]');
+  await page.click('#payConfirm');
+  await page.waitForFunction(() => /Paid online/.test(document.querySelector('#drawerBody').innerText));
+  assert.match(await page.innerText('#drawerBody'), /Order placed/);
+  const orderId = (await page.textContent('#drawerTitle')).replace('Order #', '');
+
+  const staff = await staffDashboard('shop');
+  const card = staff.page.locator('.ocard', { hasText: `#${orderId}` });
+  assert.match(await card.innerText(), /Paid online/);
+  assert.equal(await card.locator('[data-act="quote"]').count(), 1, 'a paid order can be dispatched');
+  assert.deepEqual([...errors, ...staff.errors], []);
+});
+
+test('cancelled payment leaves the order waiting, and the customer can pay later', { skip }, async () => {
+  const { page, errors } = await newPage();
+  await page.goto(server.base + '/');
+  await acceptDetectedAddress(page);
+  await page.click('#shelves [data-inc] >> nth=1');
+  await page.click('#cartBtn');
+  await page.click('input[name=pay][value=online]');
+  await page.click('#drawerFoot .pay');
+  await login(page, '9000012345', 'Later Payer');
+  await page.waitForFunction(() => /Pay &/.test(document.querySelector('#drawerFoot .pay')?.innerText || ''));
+  await page.click('#drawerFoot .pay');
+  await page.waitForSelector('#payDialog[open]');
+  await page.click('#payCancel');
+  await page.waitForFunction(() => /Waiting for payment/.test(document.querySelector('#drawerBody').innerText));
+  await page.click('[data-act="pay-now"]');
+  await page.waitForSelector('#payDialog[open]');
+  await page.click('#payConfirm');
+  await page.waitForFunction(() => /Paid online/.test(document.querySelector('#drawerBody').innerText));
+  assert.deepEqual(errors, []);
+});
+
+test('owner sets free delivery in the dashboard; the cart shows FREE delivery at the threshold', { skip }, async () => {
+  const owner = await staffDashboard('owner');
+  await owner.page.click('[data-view="settings"]');
+  await owner.page.waitForFunction(() => document.querySelector('#setStoreFee').value !== '');
+  await owner.page.fill('#setFree', '100');
+  await owner.page.click('#settingsForm button[type=submit]');
+  await owner.page.waitForFunction(() => /Settings saved/.test(document.querySelector('#toast').textContent));
+
   try {
-    const { page, errors } = await openShop(browser);
-    const { pack, loose } = await pickProducts(page);
-
-    // Packaged item: find it by search, add two.
-    await search(page, pack.name);
-    await page.click(`#grid [data-inc="${pack.id}"]`);
-    await page.click(`#grid [data-inc="${pack.id}"]`);
-    assert.equal(await page.textContent(`#grid [data-ctl="${pack.id}"] .stepper span`), '2');
-
-    // Loose vegetable: 250 g per tap.
-    await page.click('.tab[data-tab="fresh"]');
-    await page.click(`#grid [data-inc="${loose.id}"]`);
-    assert.equal(await page.textContent(`#grid [data-ctl="${loose.id}"] .stepper span`), '250 g');
-    await page.click(`#grid [data-inc="${loose.id}"]`);
-    assert.equal(await page.textContent(`#grid [data-ctl="${loose.id}"] .stepper span`), '500 g');
-
-    const items = round2(pack.price * 2 + loose.price * 0.5);
+    const { page, errors } = await newPage();
+    await page.goto(server.base + '/');
+    await acceptDetectedAddress(page);
+    const item = await page.evaluate(() => PRODUCTS.find(p => !p.kg && p.price >= 40 && p.price <= 60));
+    await page.fill('#search', item.name);
+    await page.waitForFunction(t => document.querySelector('#listTitle').textContent.includes(t), item.name);
+    await page.click(`#grid [data-inc="${item.id}"]`);
     await page.click('#cartBtn');
-    const bill = page.locator('.bill');
-    assert.match(await bill.innerText(), /Delivery charge\s+Add address/);
-    assert.match(await bill.innerText(), rx(`To pay\n${inr(items)}`));
-
-    // Mugalivakkam is 1.09 road km: ₹10.90 courier + ₹20 store fee = ₹30.90, shown as ONE charge.
-    await page.click('#drawerFoot [data-act="addr"] >> nth=0');
-    await pickArea(page, 'mugali', /Mugalivakkam\s+Alandur · Ward 156 · 1\.1 km away/);
-    await page.fill('#addrInput', '12, 2nd Cross Street');
-    await page.click('#locForm button[type=submit]');
-    const total = round2(items + 30.9);
-    assert.match(await bill.innerText(), /Delivery charge\s+₹30\.90/);
-    assert.match(await bill.innerText(), rx(`To pay\n${inr(total)}`));
-    assert.doesNotMatch(await page.innerText('#drawer'), /store fee|handling/i, 'store fee must not be shown separately');
-    assert.equal(await page.textContent('#locEta'), 'Delivery in 15 mins');
-
-    // Login is required, then the order is placed.
-    await page.click('#drawerFoot .pay');
-    await login(page);
-    await page.click('[data-act="pay"]');
-    assert.match(await page.innerText('#drawerBody'), rx(`3 items · ${inr(total)}`)); // 2 packs + 1 loose item
-    assert.doesNotMatch(await page.innerText('#drawer'), /store fee|handling/i);
-
-    const [order] = await page.evaluate(() => JSON.parse(localStorage.getItem('krip.orders.9876543210')));
-    assert.equal(order.merchandise, items);
-    assert.deepEqual(order.items.map(i => [i.id, i.qty, i.total]),
-      [[pack.id, 2, round2(pack.price * 2)], [loose.id, 2, round2(loose.price * 0.5)]]);
-    assert.deepEqual({ charge: order.delivery.charge, storeFee: order.delivery.storeFee }, { charge: 30.9, storeFee: 20 });
-    assert.equal(order.total, total);
+    await page.waitForFunction(() => /FREE delivery/.test(document.querySelector('#drawerBody').innerText));
+    assert.match(await page.innerText('.hint'), rx(`Add items worth ${inr(round2(100 - item.price))} more`));
+    await page.click(`#drawerBody [data-inc="${item.id}"]`); // now at or over ₹100
+    await page.waitForFunction(() => /Delivery charge\s+₹30\.90\s*FREE/.test(document.querySelector('.bill').innerText));
     assert.deepEqual(errors, []);
   } finally {
-    await browser.close();
+    await owner.page.fill('#setFree', '');
+    await owner.page.click('#settingsForm button[type=submit]');
   }
 });
 
-test('catalogue: departments, "show more", and search across 6,000+ products', { skip }, async () => {
-  const browser = await chromium.launch();
-  try {
-    const { page, errors } = await openShop(browser);
-    assert.equal(await page.locator('#catGrid .tile').count(), await page.evaluate(() => DEPTS.length));
-    await page.click('.tab[data-tab="personal"]');
-    const count = Number((await page.textContent('#listCount')).replace(/\D/g, ''));
-    assert.ok(count > 48);
-    assert.equal(await page.locator('#grid .card').count(), 48);
-    await page.click('#moreWrap button');
-    assert.equal(await page.locator('#grid .card').count(), Math.min(96, count));
-
-    await page.click('.tab[data-tab="all"]');
-    await search(page, 'bru');
-    assert.match(await page.locator('#grid h4').first().textContent(), /^Bru\b/i, 'whole-word matches come first');
-    await search(page, 'zzzzqq');
-    assert.equal(await page.isVisible('#empty'), true);
-    assert.deepEqual(errors, []);
-  } finally {
-    await browser.close();
-  }
+test('no location permission: search the area by name (alternate names work) and type the PIN', { skip }, async () => {
+  const { page, errors } = await newPage({ geo: false });
+  await page.goto(server.base + '/');
+  await page.waitForSelector('#locDialog[open]');
+  await page.waitForFunction(() => /Search for your area/.test(document.querySelector('#geoStatus').textContent));
+  await page.fill('#areaInput', 't nagar');
+  assert.match(await page.locator('#areaList .area-opt').first().innerText(), /Thiyagaraya Nagar\s+Kodambakkam · Ward 133/);
+  await page.press('#areaInput', 'Enter');
+  await page.fill('#addrInput', '4, Usman Road');
+  await page.click('#locForm button[type=submit]');
+  assert.equal(await page.textContent('#locErr'), 'Please enter your 6-digit PIN code');
+  await page.fill('#pinInput', '600017');
+  await page.click('#locForm button[type=submit]');
+  assert.equal(await page.textContent('#address'), '4, Usman Road, Thiyagaraya Nagar');
+  assert.deepEqual(errors, []);
 });
 
-test('checkout: far areas cost more; search finds alternate area names', { skip }, async () => {
-  const browser = await chromium.launch();
-  try {
-    const { page, errors } = await openShop(browser);
-    await page.click('#shelves [data-inc] >> nth=0');
-    await page.click('#locationBtn');
-    await pickArea(page, 't nagar', /Thiyagaraya Nagar\s+Kodambakkam · Ward 133/); // found via its alternate name
-    const charge = Number(/Delivery charge ₹([\d.]+)/.exec(await page.innerText('#areaQuote'))[1]);
-    const area = await page.evaluate(() => CHENNAI_DELIVERY.areas.find(a => a.name === 'Thiyagaraya Nagar'));
-    assert.equal(charge, round2(area.km * 10 + 20));
-    assert.ok(charge > 100, 'a farther area costs more');
-    assert.deepEqual(errors, []);
-  } finally {
-    await browser.close();
-  }
+test('catalogue: departments, "show more" and search across 6,000+ products', { skip }, async () => {
+  const { page, errors } = await newPage({ geo: false });
+  await page.goto(server.base + '/');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#catGrid .tile').count(), await page.evaluate(() => DEPTS.length));
+  await page.click('.tab[data-tab="personal"]');
+  assert.equal(await page.locator('#grid .card').count(), 48);
+  await page.click('#moreWrap button');
+  assert.equal(await page.locator('#grid .card').count(), 96);
+  await page.click('.tab[data-tab="all"]');
+  await page.fill('#search', 'bru');
+  await page.waitForFunction(() => /bru/.test(document.querySelector('#listTitle').textContent));
+  assert.match(await page.locator('#grid h4').first().textContent(), /^Bru\b/i);
+  assert.deepEqual(errors, []);
 });
 
-test('checkout works on a phone screen without sideways scrolling', { skip }, async () => {
-  const browser = await chromium.launch();
-  try {
-    const { page, errors } = await openShop(browser, { width: 390, height: 844 });
-    await page.click('#shelves [data-inc] >> nth=0');
-    await page.click('#cartBar');
-    await page.click('#drawerFoot [data-act="addr"] >> nth=0');
-    await pickArea(page, 'Velachery');
-    await page.fill('#addrInput', 'Flat 4B, Lake View Road');
-    await page.click('#locForm button[type=submit]');
-    assert.match(await page.innerText('.bill'), /Delivery charge\s+₹[\d.]+/);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-    assert.deepEqual(errors, []);
-  } finally {
-    await browser.close();
-  }
+test('phone screen: checkout works without sideways scrolling', { skip }, async () => {
+  const { page, errors } = await newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(server.base + '/');
+  await acceptDetectedAddress(page);
+  await page.click('#shelves [data-inc] >> nth=0');
+  await page.click('#cartBar');
+  await page.waitForFunction(() => /Delivery charge\s+₹[\d.]+/.test(document.querySelector('.bill').innerText));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  assert.deepEqual(errors, []);
 });

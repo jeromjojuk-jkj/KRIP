@@ -507,3 +507,26 @@ dialog.modal::backdrop { background: rgba(20, 10, 35, .55); }
 .credits-note { margin-top: 16px; }
 .credits-note a { color: var(--purple); }
 .tile-emoji { position: absolute; inset: 0; display: grid; place-items: center; font-size: clamp(34px, 4vw, 48px); }
+
+/* ---------- Checkout: payment, address detection, tracking ---------- */
+.pay-box h4 { margin-bottom: 8px; }
+.pay-opt { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 12px; cursor: pointer; margin-top: 8px; }
+.pay-opt:has(input:checked) { border-color: var(--purple); background: var(--purple-soft); }
+.pay-opt input { margin-top: 3px; accent-color: var(--purple); }
+.pay-opt b { display: block; font-size: 14px; }
+.pay-opt small { color: var(--muted); font-size: 12.5px; }
+.bill-note.err { color: #d1173d; }
+.btn-pink:disabled { background: #f3a9bd; cursor: not-allowed; }
+.geo-status { margin: -4px 0 0; font-size: 13px; color: var(--purple); background: var(--purple-soft); border-radius: 10px; padding: 8px 12px; }
+.geo-status.err { color: #8a1030; background: #fdecef; }
+.pay-amount { margin: 0; font-size: 16px; }
+.steps li time { margin-left: auto; font-size: 12px; color: var(--muted); font-weight: 500; }
+.courier-box p { margin: 4px 0; font-size: 14px; }
+.courier-box .btn-outline-pink { display: inline-block; margin-top: 8px; text-decoration: none; }
+.courier-box a[href^="tel:"] { color: var(--purple); font-weight: 700; }
+.order-actions { display: flex; gap: 6px; }
+.btn-ghost.sm { padding: 7px 12px; font-size: 13px; border-radius: 10px; }
+.status.s-cancelled, .status.s-issue { background: #fdecef; color: #b3123a; }
+.status.s-awaiting_payment { background: #fff4d6; color: #7a5600; }
+.status.s-dispatched, .status.s-rider_assigned, .status.s-picked_up, .status.s-placed, .status.s-packed { background: var(--purple-soft); color: var(--purple); }
+.drawer-foot .block + .block { margin-top: 0; }

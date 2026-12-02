@@ -1,5 +1,9 @@
 # Store spreadsheets with cost prices and other private data. Never commit or publish.
 private/
 
+# Server data (orders, customer details, staff password hashes) and secrets
+var/
+.env
+
 # Local tooling
 node_modules/
