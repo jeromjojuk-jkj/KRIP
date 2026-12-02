@@ -3,14 +3,15 @@
 //   shop    the customer storefront (checkout, payment, tracking)
 //   admin   the owner's portal (orders, prices and settings, vendor accounts, stock, report)
 //   vendor  the shop staff's portal (orders, Shiprocket Quick dispatch and tracking, stock)
-// Each site answers only its own pages and API routes.
+// Each site answers only its own pages and API routes. Data lives in the store (server/store.js): a JSON file for
+// one long-running server, or Upstash Redis when many short-lived copies run at once (Vercel).
 const crypto = require('node:crypto');
 const P = require('../pricing.js');
-const { send, readBody, parseCookies, cookie, serveStatic, rateLimiter } = require('./http');
+const { send, readBody, parseCookies, cookie, serveStatic } = require('./http');
 const { HttpError, ProviderError } = require('./errors');
-const { createDb } = require('./db');
+const { createStore } = require('./store');
 const { loadCatalog } = require('./catalog');
-const { ensureStaff, createSessions, checkPassword, hashPassword, ROLES } = require('./auth');
+const { ensureStaff, createSessions, createLimits, checkPassword, hashPassword, ROLES } = require('./auth');
 const { createQuoter, customerView: quoteForCustomer } = require('./quote');
 const { createPayments } = require('./payments');
 const { createCourier } = require('./couriers');
@@ -19,6 +20,7 @@ const O = require('./orders');
 
 const FINAL = ['delivered', 'cancelled'];
 const TRACK_EVERY_MS = 20 * 1000;
+const SETTINGS_FRESH_MS = 5000; // each copy of the server re-reads the owner's settings at least this often
 // Who may sign in to each portal, and its sign-in cookie. One cookie per portal, so signing in to one portal
 // never signs you out of the other in the same browser.
 const PORTALS = { admin: { role: ROLES.owner, cookie: 'krip_admin' }, vendor: { role: ROLES.shop, cookie: 'krip_vendor' } };
@@ -26,21 +28,32 @@ const USERNAME = /^[a-z0-9][a-z0-9._-]{2,29}$/;
 
 function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   const catalog = loadCatalog(config.root);
-  const db = createDb(config.dbFile);
-  if (!db.data.settings) {
-    db.data.settings = O.defaultSettings(catalog);
-    db.save();
-  }
-  ensureStaff(db, config.staff, log);
-  const sessions = createSessions();
+  const store = createStore(config, fetchImpl);
+  const sessions = createSessions(store);
+  const limits = createLimits(store);
   const payments = createPayments(config.payments, fetchImpl);
-  const courier = createCourier(config.courier, fetchImpl);
+  const courier = createCourier(config.courier, fetchImpl, store);
   const geocoder = createGeocoder(config.geocoder, fetchImpl);
-  const settings = () => db.data.settings;
+
+  let cachedSettings = null;
+  async function settings() {
+    if (cachedSettings && Date.now() - cachedSettings.at < SETTINGS_FRESH_MS) return cachedSettings.value;
+    const value = await store.getSettings();
+    cachedSettings = { at: Date.now(), value };
+    return value;
+  }
+  async function saveSettings(value) {
+    await store.setSettings(value);
+    cachedSettings = { at: Date.now(), value };
+  }
   const quoter = createQuoter({ catalog, courier, getSettings: settings });
-  const limit = {
-    login: rateLimiter(10, 60e3), order: rateLimiter(20, 60e3), geo: rateLimiter(30, 60e3), quote: rateLimiter(300, 60e3),
-  };
+
+  // A new database gets the default settings and the first two sign-ins.
+  const ready = (async () => {
+    await store.setSettingsIfMissing(O.defaultSettings(catalog));
+    await ensureStaff(store, config.staff, log);
+  })();
+  ready.catch(e => log(`[krip] could not start: ${e.message}`));
 
   const routes = [];
   // A route belongs to the shop unless it is for staff: staff routes live on both portals, owner-only ones
@@ -52,14 +65,13 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   };
 
   // ---------- helpers ----------
-  const orders = () => db.data.orders;
-  function findOrder(id) {
-    const o = orders()[id];
+  async function findOrder(id) {
+    const o = await store.getOrder(String(id));
     if (!o) throw new HttpError(404, 'Order not found');
     return o;
   }
-  function customerOrder(id, token) {
-    const o = orders()[id];
+  async function customerOrder(id, token) {
+    const o = await store.getOrder(String(id));
     // Same answer for "no such order" and "wrong token", and a constant-time comparison.
     const ok = o && typeof token === 'string' && token.length === o.token.length &&
       crypto.timingSafeEqual(Buffer.from(token), Buffer.from(o.token));
@@ -94,12 +106,12 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     o.courier.rider = t.rider || o.courier.rider || null;
     o.courier.activities = (t.activities || []).slice(0, 20);
     O.applyCourierStatus(o, t.rawStatus);
-    db.save();
+    await store.putOrder(o);
   }
 
-  function staffFor(req, site) {
+  async function staffFor(req, site) {
     const portal = PORTALS[site];
-    const s = portal && sessions.get(parseCookies(req.headers.cookie)[portal.cookie]);
+    const s = portal && await sessions.get(parseCookies(req.headers.cookie)[portal.cookie]);
     return s && s.site === site ? s : null;
   }
 
@@ -115,8 +127,9 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   function siteUrl(name, req) {
     const s = { ...config.sites[name], port: boundPorts[name] || config.sites[name].port };
     const forwarded = config.trustProxy ? String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() : '';
-    const proto = forwarded || (req.socket.encrypted ? 'https' : 'http');
+    const proto = forwarded || (req.socket?.encrypted ? 'https' : 'http');
     if (s.host) return `${config.production || proto === 'https' ? 'https' : proto}://${s.host}`;
+    if (config.vercel) return null; // on Vercel each portal needs its own web address
     const host = String(req.headers.host || 'localhost').replace(/:\d+$/, '');
     return `${proto}://${host}:${s.port}`;
   }
@@ -128,24 +141,23 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     try { return new URL(origin).host === req.headers.host; } catch { return false; }
   }
 
-  // Products the shop has marked out of stock: { productId: { at, by } }.
-  const stock = () => (db.data.stock ||= { out: {} });
-  const outOfStock = () => Object.keys(stock().out);
-
   // ---------- public: storefront ----------
-  route('GET', '/api/config', () => ({
-    store: { name: settings().pickup.name },
-    freeDeliveryThreshold: settings().pricing.freeDeliveryThreshold,
-    payments: { online: Boolean(payments), provider: payments?.name || null, keyId: payments?.keyId || null },
-    courier: courier.name,
-    addressLookup: Boolean(geocoder),
-    outOfStock: outOfStock(),
-  }));
+  route('GET', '/api/config', async () => {
+    const s = await settings();
+    return {
+      store: { name: s.pickup.name },
+      freeDeliveryThreshold: s.pricing.freeDeliveryThreshold,
+      payments: { online: Boolean(payments), provider: payments?.name || null, keyId: payments?.keyId || null },
+      courier: courier.name,
+      addressLookup: Boolean(geocoder),
+      outOfStock: Object.keys(await store.outOfStock()),
+    };
+  });
 
-  route('GET', '/api/stock', () => ({ outOfStock: outOfStock() }));
+  route('GET', '/api/stock', async () => ({ outOfStock: Object.keys(await store.outOfStock()) }));
 
   route('POST', '/api/quote', async ({ body, ip }) => {
-    if (!limit.quote(ip)) throw new HttpError(429, 'Too many requests, please slow down');
+    if (!await limits.hit('quote', ip)) throw new HttpError(429, 'Too many requests, please slow down');
     const items = Array.isArray(body.items) && body.items.length ? O.pricedItems(body.items, catalog) : [];
     const merchandise = items.length ? merchandiseOf(items) : Math.max(0, Number(body.merchandise) || 0);
     const address = { pin: /^6\d{5}$/.test(body.pin || '') ? body.pin : '', lat: Number(body.lat), lon: Number(body.lon) };
@@ -155,11 +167,12 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   });
 
   route('POST', '/api/orders', async ({ body, ip }) => {
-    if (!limit.order(ip)) throw new HttpError(429, 'Too many orders from this connection, please wait a minute');
+    if (!await limits.hit('order', ip)) throw new HttpError(429, 'Too many orders from this connection, please wait a minute');
     const customer = O.validCustomer(body.customer);
     const address = O.validAddress(body.address, catalog);
     const items = O.pricedItems(body.items, catalog);
-    const gone = items.filter(i => stock().out[i.id]);
+    const out = await store.outOfStock();
+    const gone = items.filter(i => out[i.id]);
     if (gone.length) {
       throw new HttpError(409, gone.length === 1
         ? `Sorry, ${gone[0].name} is out of stock. Please remove it to continue.`
@@ -181,7 +194,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
 
     const now = new Date().toISOString();
     const o = {
-      id: O.nextOrderId(db), token: O.newToken(), createdAt: now,
+      id: O.orderIdFor(await store.nextOrderNumber()), token: O.newToken(), createdAt: now,
       status: method === 'online' ? 'awaiting_payment' : 'placed',
       customer, address, items, merchandise, weightKg, tip, total,
       delivery: {
@@ -194,13 +207,12 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     };
     let payment = null;
     if (method === 'online') payment = await startOnlinePayment(o);
-    orders()[o.id] = o;
-    db.save();
+    await store.putOrder(o);
     return [201, { order: O.customerView(o), token: o.token, payment }];
   });
 
   route('GET', '/api/orders/:id', async ({ params, query }) => {
-    const o = customerOrder(params.id, query.get('token'));
+    const o = await customerOrder(params.id, query.get('token'));
     try {
       await refreshTracking(o);
     } catch (e) {
@@ -209,46 +221,43 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { order: O.customerView(o) };
   });
 
-  route('POST', '/api/orders/lookup', ({ body }) => {
+  route('POST', '/api/orders/lookup', async ({ body }) => {
     const list = Array.isArray(body.orders) ? body.orders.slice(0, 50) : [];
-    const found = [];
-    for (const { id, token } of list) {
-      try { found.push(O.customerView(customerOrder(String(id), token))); } catch { /* skip unknown */ }
-    }
-    return { orders: found };
+    const found = await Promise.all(list.map(({ id, token } = {}) => customerOrder(id, token).catch(() => null)));
+    return { orders: found.filter(Boolean).map(O.customerView) };
   });
 
   route('POST', '/api/orders/:id/pay', async ({ params, body }) => {
-    const o = customerOrder(params.id, body.token);
+    const o = await customerOrder(params.id, body.token);
     if (o.payment.method !== 'online' || o.status !== 'awaiting_payment') throw new HttpError(409, 'This order does not need payment');
     const payment = await startOnlinePayment(o);
-    db.save();
+    await store.putOrder(o);
     return { payment };
   });
 
-  route('POST', '/api/orders/:id/pay/verify', ({ params, body }) => {
-    const o = customerOrder(params.id, body.token);
+  route('POST', '/api/orders/:id/pay/verify', async ({ params, body }) => {
+    const o = await customerOrder(params.id, body.token);
     if (o.payment.status === 'paid') return { order: O.customerView(o) };
     const ok = body.razorpay_order_id === o.payment.razorpayOrderId &&
       payments?.verifyPayment({ orderId: body.razorpay_order_id, paymentId: body.razorpay_payment_id, signature: body.razorpay_signature });
     if (!ok) throw new HttpError(400, 'We could not confirm this payment. If money was taken, it will be refunded automatically.');
     markPaid(o, body.razorpay_payment_id, 'checkout');
-    db.save();
+    await store.putOrder(o);
     return { order: O.customerView(o) };
   });
 
-  route('POST', '/api/orders/:id/cancel', ({ params, body }) => {
-    const o = customerOrder(params.id, body.token);
+  route('POST', '/api/orders/:id/cancel', async ({ params, body }) => {
+    const o = await customerOrder(params.id, body.token);
     if (!['awaiting_payment', 'placed'].includes(o.status)) throw new HttpError(409, 'This order is already being packed and can no longer be cancelled here. Please call the shop.');
     O.setStatus(o, 'cancelled', 'Cancelled by customer');
     if (o.payment.status === 'paid') o.payment.status = 'refund_due';
-    db.save();
+    await store.putOrder(o);
     return { order: O.customerView(o) };
   });
 
   route('GET', '/api/geo/reverse', async ({ query, ip }) => {
     if (!geocoder) throw new HttpError(404, 'Address lookup is switched off');
-    if (!limit.geo(ip)) throw new HttpError(429, 'Too many address lookups, please wait a minute');
+    if (!await limits.hit('geo', ip)) throw new HttpError(429, 'Too many address lookups, please wait a minute');
     const lat = Number(query.get('lat'));
     const lon = Number(query.get('lon'));
     if (!(lat > 12.5 && lat < 13.6 && lon > 79.8 && lon < 80.6)) throw new HttpError(400, 'That location is outside our delivery area');
@@ -256,28 +265,28 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   });
 
   // ---------- webhooks ----------
-  route('POST', '/api/webhooks/razorpay', ({ raw, body, req }) => {
+  route('POST', '/api/webhooks/razorpay', async ({ raw, body, req }) => {
     if (!payments?.verifyWebhook(raw, req.headers['x-razorpay-signature'])) throw new HttpError(401, 'Bad signature');
     const entity = body.payload?.payment?.entity || {};
     const rpOrderId = body.payload?.order?.entity?.id || entity.order_id;
-    const o = Object.values(orders()).find(x => x.payment.razorpayOrderId && x.payment.razorpayOrderId === rpOrderId);
+    const o = rpOrderId ? await store.findOrder('razorpay', String(rpOrderId)) : null;
     if (!o) return { ok: true, matched: false };
     if (['payment.captured', 'order.paid'].includes(body.event)) markPaid(o, entity.id, 'webhook');
     if (body.event === 'payment.failed' && o.payment.status === 'pending') o.payment.lastError = entity.error_description || 'Payment failed';
-    db.save();
+    await store.putOrder(o);
     return { ok: true, matched: true };
   });
 
-  route('POST', '/api/webhooks/shiprocket', ({ body, req }) => {
+  route('POST', '/api/webhooks/shiprocket', async ({ body, req }) => {
     const expected = config.courier.webhookToken;
     const given = String(req.headers[config.courier.webhookHeader] || '');
     const ok = expected && given.length === expected.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected));
     if (!ok) throw new HttpError(401, 'Bad token');
     const awb = String(body.awb || body.awb_code || '');
-    const o = awb && Object.values(orders()).find(x => x.courier?.awb === awb);
+    const o = awb ? await store.findOrder('awb', awb) : null;
     if (!o) return { ok: true, matched: false };
     O.applyCourierStatus(o, body.current_status || body.shipment_status || '');
-    db.save();
+    await store.putOrder(o);
     return { ok: true, matched: true, status: o.status };
   });
 
@@ -289,75 +298,58 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     });
     route('POST', '/api/mock/courier/advance', async ({ body }) => {
       if (courier.name !== 'mock') throw new HttpError(404, 'Not found');
-      const raw = courier.advance(String(body.awb || ''));
+      const awb = String(body.awb || '');
+      const raw = await courier.advance(awb);
       if (!raw) throw new HttpError(404, 'No such booking');
-      const o = Object.values(orders()).find(x => x.courier?.awb === body.awb);
+      const o = await store.findOrder('awb', awb);
       if (o) await refreshTracking(o, { force: true }); // same path as a real tracking check
       return { rawStatus: raw, status: o?.status };
     });
   }
 
-  // ---------- staff ----------
-  // Each portal takes only its own accounts: the owner's on the admin portal, vendor accounts on the vendor portal.
-  route('POST', '/api/staff/login', ({ body, ip, res, site }) => {
-    if (limit.login.blocked(ip)) throw new HttpError(429, 'Too many attempts, please wait a minute');
+  // ---------- staff: sign-in (each portal takes only its own accounts) ----------
+  route('POST', '/api/staff/login', async ({ body, ip, res, site }) => {
+    if (await limits.blocked('login', ip)) throw new HttpError(429, 'Too many attempts, please wait a minute');
     const user = String(body.username || '').trim().toLowerCase();
-    const record = db.data.staff[user];
+    const record = USERNAME.test(user) ? await store.getStaff(user) : null;
     const ok = checkPassword(String(body.password || ''), record) && record.role === PORTALS[site].role;
     if (!ok) {
-      limit.login(ip); // only failed attempts count towards the limit
+      await limits.hit('login', ip); // only failed attempts count towards the limit
       throw new HttpError(401, 'Wrong username or password');
     }
-    const token = sessions.start(user, record.role, site);
+    const token = await sessions.start(user, record.role, site);
     res.setHeader('Set-Cookie', cookie(PORTALS[site].cookie, token, { maxAge: sessions.maxAgeSeconds, secure: config.cookieSecure }));
     return { user, role: record.role, portal: site };
   }, { sites: ['admin', 'vendor'] });
 
-  route('POST', '/api/staff/logout', ({ req, res, site }) => {
-    sessions.end(parseCookies(req.headers.cookie)[PORTALS[site].cookie]);
+  route('POST', '/api/staff/logout', async ({ req, res, site }) => {
+    await sessions.end(parseCookies(req.headers.cookie)[PORTALS[site].cookie]);
     res.setHeader('Set-Cookie', cookie(PORTALS[site].cookie, '', { maxAge: 0, secure: config.cookieSecure }));
     return { ok: true };
   }, { sites: ['admin', 'vendor'] });
 
   route('GET', '/api/staff/me', ({ staff, site }) => ({ user: staff.user, role: staff.role, portal: site }), { staff: 'any' });
 
-  // ---------- stock (both portals) ----------
-  route('GET', '/api/staff/stock', () => ({
-    out: Object.entries(stock().out)
-      .map(([id, s]) => ({ id, name: catalog.products.get(id)?.name || id, at: s.at, by: s.by }))
-      .sort((a, b) => b.at.localeCompare(a.at)),
-  }), { staff: 'any' });
-
-  route('PUT', '/api/staff/stock', ({ body, staff }) => {
-    const p = catalog.products.get(String(body.id || ''));
-    if (!p) throw new HttpError(404, 'No such product');
-    if (body.inStock === false) stock().out[p.id] = { at: new Date().toISOString(), by: staff.user };
-    else if (body.inStock === true) delete stock().out[p.id];
-    else throw new HttpError(400, 'Say whether the product is in stock');
-    db.save();
-    return { id: p.id, inStock: !stock().out[p.id] };
-  }, { staff: 'any' });
-
-  route('GET', '/api/staff/orders', ({ query, staff }) => {
+  // ---------- staff: orders (both portals) ----------
+  route('GET', '/api/staff/orders', async ({ query, staff }) => {
     const view = query.get('view') || 'active';
-    const groups = {
-      active: o => !['delivered', 'cancelled', 'awaiting_payment'].includes(o.status),
-      unpaid: o => o.status === 'awaiting_payment',
-      done: o => ['delivered', 'cancelled'].includes(o.status),
-      all: () => true,
-    };
-    const keep = groups[view] || groups.active;
-    const list = Object.values(orders()).filter(keep).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 300);
+    let list;
+    if (view === 'done') list = (await store.recentOrders(400)).filter(o => FINAL.includes(o.status)).slice(0, 300);
+    else if (view === 'all') list = await store.recentOrders(300);
+    else {
+      const open = await store.openOrders();
+      list = open.filter(o => (view === 'unpaid' ? o.status === 'awaiting_payment' : o.status !== 'awaiting_payment')).slice(0, 300);
+    }
     return { orders: list.map(o => O.staffView(o, staff.role)) };
   }, { staff: 'any' });
 
-  route('GET', '/api/staff/orders/:id', ({ params, staff }) => ({ order: O.staffView(findOrder(params.id), staff.role) }), { staff: 'any' });
+  route('GET', '/api/staff/orders/:id', async ({ params, staff }) => ({ order: O.staffView(await findOrder(params.id), staff.role) }), { staff: 'any' });
 
-  route('POST', '/api/staff/orders/:id/pack', ({ params, staff }) => {
-    const o = findOrder(params.id);
+  route('POST', '/api/staff/orders/:id/pack', async ({ params, staff }) => {
+    const o = await findOrder(params.id);
     if (o.status !== 'placed') throw new HttpError(409, 'Only new orders can be marked packed');
-    O.setStatus(o, 'packed');
-    db.save();
+    O.setStatus(o, 'packed', `Packed by ${staff.user}`);
+    await store.putOrder(o);
     return { order: O.staffView(o, staff.role) };
   }, { staff: 'any' });
 
@@ -369,53 +361,53 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }
 
   route('POST', '/api/staff/orders/:id/courier-quote', async ({ params }) => {
-    const o = findOrder(params.id);
+    const o = await findOrder(params.id);
     assertDispatchable(o);
     const q = await courier.quote({
-      pickup: settings().pickup, drop: { lat: o.address.lat, lon: o.address.lon, pin: o.address.pin },
+      pickup: (await settings()).pickup, drop: { lat: o.address.lat, lon: o.address.lon, pin: o.address.pin },
       weightKg: o.weightKg, cod: o.payment.method === 'cod', value: o.merchandise,
     });
     return { couriers: q.couriers, best: q.best };
   }, { staff: 'any' });
 
   route('POST', '/api/staff/orders/:id/dispatch', async ({ params, body, staff }) => {
-    const o = findOrder(params.id);
+    const o = await findOrder(params.id);
     assertDispatchable(o);
-    const booking = await courier.book(o, { pickup: settings().pickup, courierId: body.courierId });
+    const booking = await courier.book(o, { pickup: (await settings()).pickup, courierId: body.courierId });
     o.courier = { ...booking, bookedAt: new Date().toISOString(), bookedBy: staff.user, checkedAt: Date.now() };
     O.setStatus(o, 'dispatched', `Booked with ${booking.courierName}`);
-    db.save();
+    await store.putOrder(o);
     return { order: O.staffView(o, staff.role) };
   }, { staff: 'any' });
 
   route('POST', '/api/staff/orders/:id/track', async ({ params, staff }) => {
-    const o = findOrder(params.id);
+    const o = await findOrder(params.id);
     if (!o.courier) throw new HttpError(409, 'This order has not been dispatched');
     await refreshTracking(o, { force: true });
     return { order: O.staffView(o, staff.role) };
   }, { staff: 'any' });
 
-  route('POST', '/api/staff/orders/:id/delivered', ({ params, staff }) => {
-    const o = findOrder(params.id);
+  route('POST', '/api/staff/orders/:id/delivered', async ({ params, staff }) => {
+    const o = await findOrder(params.id);
     if (!['dispatched', 'rider_assigned', 'picked_up', 'issue'].includes(o.status)) throw new HttpError(409, 'Dispatch the order first');
     O.setStatus(o, 'delivered', `Marked delivered by ${staff.user}`);
-    db.save();
+    await store.putOrder(o);
     return { order: O.staffView(o, staff.role) };
   }, { staff: 'any' });
 
-  route('POST', '/api/staff/orders/:id/cash-collected', ({ params, staff }) => {
-    const o = findOrder(params.id);
+  route('POST', '/api/staff/orders/:id/cash-collected', async ({ params, staff }) => {
+    const o = await findOrder(params.id);
     if (o.payment.method !== 'cod') throw new HttpError(409, 'This order was paid online');
     if (o.payment.status === 'cod_collected') return { order: O.staffView(o, staff.role) };
     o.payment.status = 'cod_collected';
     o.payment.collectedAt = new Date().toISOString();
     o.payment.collectedBy = staff.user;
-    db.save();
+    await store.putOrder(o);
     return { order: O.staffView(o, staff.role) };
   }, { staff: 'any' });
 
   route('POST', '/api/staff/orders/:id/cancel', async ({ params, body, staff }) => {
-    const o = findOrder(params.id);
+    const o = await findOrder(params.id);
     if (FINAL.includes(o.status)) throw new HttpError(409, 'This order is already finished');
     if (o.courier) {
       await courier.cancel(o.courier); // cancel the rider booking first; if that fails, nothing changes
@@ -423,15 +415,31 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     }
     O.setStatus(o, 'cancelled', String(body.reason || `Cancelled by ${staff.user}`).slice(0, 200));
     if (o.payment.status === 'paid') o.payment.status = 'refund_due';
-    db.save();
+    await store.putOrder(o);
     return { order: O.staffView(o, staff.role) };
   }, { staff: 'any' });
 
-  // ---------- owner only ----------
-  route('GET', '/api/staff/settings', () => ({ settings: settings(), courier: courier.name, payments: payments?.name || 'none' }), { staff: 'owner' });
+  // ---------- staff: stock (both portals) ----------
+  route('GET', '/api/staff/stock', async () => ({
+    out: Object.entries(await store.outOfStock())
+      .map(([id, s]) => ({ id, name: catalog.products.get(id)?.name || id, at: s.at, by: s.by }))
+      .sort((a, b) => b.at.localeCompare(a.at)),
+  }), { staff: 'any' });
 
-  route('PUT', '/api/staff/settings', ({ body }) => {
-    const s = settings();
+  route('PUT', '/api/staff/stock', async ({ body, staff }) => {
+    const p = catalog.products.get(String(body.id || ''));
+    if (!p) throw new HttpError(404, 'No such product');
+    if (body.inStock === false) await store.setStock(p.id, { at: new Date().toISOString(), by: staff.user });
+    else if (body.inStock === true) await store.setStock(p.id, null);
+    else throw new HttpError(400, 'Say whether the product is in stock');
+    return { id: p.id, inStock: body.inStock };
+  }, { staff: 'any' });
+
+  // ---------- admin portal only ----------
+  route('GET', '/api/staff/settings', async () => ({ settings: await settings(), courier: courier.name, payments: payments?.name || 'none' }), { staff: 'owner' });
+
+  route('PUT', '/api/staff/settings', async ({ body }) => {
+    const s = await store.getSettings();
     const p = body.pricing || {};
     const pricing = P.settings({ ...s.pricing, ...p }); // validates; blank threshold = free delivery off
     const pickup = { ...s.pickup };
@@ -450,56 +458,58 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         pickup[k] = v;
       }
     }
-    db.data.settings = { ...s, pricing, pickup, liveQuotes: body.liveQuotes === undefined ? s.liveQuotes : Boolean(body.liveQuotes) };
-    db.save();
-    return { settings: db.data.settings };
+    const next = { ...s, pricing, pickup, liveQuotes: body.liveQuotes === undefined ? s.liveQuotes : Boolean(body.liveQuotes) };
+    await saveSettings(next);
+    return { settings: next };
   }, { staff: 'owner' });
 
-  route('POST', '/api/staff/password', ({ body }) => {
+  route('POST', '/api/staff/password', async ({ body }) => {
     const user = String(body.user || '');
-    if (!db.data.staff[user]) throw new HttpError(400, 'Unknown user');
+    const record = USERNAME.test(user) ? await store.getStaff(user) : null;
+    if (!record) throw new HttpError(400, 'Unknown user');
     if (String(body.password || '').length < 8) throw new HttpError(400, 'Use at least 8 characters');
-    db.data.staff[user] = { ...db.data.staff[user], ...hashPassword(String(body.password)) };
-    sessions.endAllFor(user);
-    db.save();
+    await store.putStaff(user, { ...record, ...hashPassword(String(body.password)) });
+    await sessions.endAllFor(user);
     return { ok: true };
   }, { staff: 'owner' });
 
-  const accounts = () => Object.entries(db.data.staff)
-    .map(([user, r]) => ({ user, portal: r.role === ROLES.owner ? 'admin' : 'vendor', createdAt: r.createdAt || null }))
-    .sort((a, b) => a.portal.localeCompare(b.portal) || a.user.localeCompare(b.user));
+  async function accounts() {
+    return Object.entries(await store.listStaff())
+      .map(([user, r]) => ({ user, portal: r.role === ROLES.owner ? 'admin' : 'vendor', createdAt: r.createdAt || null }))
+      .sort((a, b) => a.portal.localeCompare(b.portal) || a.user.localeCompare(b.user));
+  }
 
-  route('GET', '/api/staff/users', () => ({ users: accounts() }), { staff: 'owner' });
+  route('GET', '/api/staff/users', async () => ({ users: await accounts() }), { staff: 'owner' });
 
-  route('POST', '/api/staff/users', ({ body, staff }) => {
+  route('POST', '/api/staff/users', async ({ body, staff }) => {
     const user = String(body.username || '').trim().toLowerCase();
     if (!USERNAME.test(user)) throw new HttpError(400, 'Use 3 to 30 letters, numbers, dots, dashes or underscores for the username');
-    if (db.data.staff[user]) throw new HttpError(409, 'That username is already taken');
     if (String(body.password || '').length < 8) throw new HttpError(400, 'Use at least 8 characters for the password');
-    db.data.staff[user] = { role: ROLES.shop, ...hashPassword(String(body.password)), createdAt: new Date().toISOString(), createdBy: staff.user };
-    db.save();
-    return [201, { users: accounts() }];
+    const made = await store.addStaff(user, {
+      role: ROLES.shop, ...hashPassword(String(body.password)), createdAt: new Date().toISOString(), createdBy: staff.user,
+    });
+    if (!made) throw new HttpError(409, 'That username is already taken');
+    return [201, { users: await accounts() }];
   }, { staff: 'owner' });
 
-  route('DELETE', '/api/staff/users/:user', ({ params }) => {
+  route('DELETE', '/api/staff/users/:user', async ({ params }) => {
     const user = params.user;
-    const record = db.data.staff[user];
+    const record = USERNAME.test(user) ? await store.getStaff(user) : null;
     if (!record) throw new HttpError(404, 'No such account');
     if (record.role === ROLES.owner) throw new HttpError(400, 'The admin account cannot be removed');
-    delete db.data.staff[user];
-    sessions.endAllFor(user);
-    db.save();
-    return { users: accounts() };
+    await store.deleteStaff(user);
+    await sessions.endAllFor(user);
+    return { users: await accounts() };
   }, { staff: 'owner' });
 
   route('GET', '/api/staff/links', ({ req }) => ({
     shop: siteUrl('shop', req), admin: siteUrl('admin', req), vendor: siteUrl('vendor', req),
   }), { staff: 'owner' });
 
-  route('GET', '/api/staff/report', ({ query }) => {
+  route('GET', '/api/staff/report', async ({ query }) => {
     const days = Math.min(90, Math.max(1, Number(query.get('days')) || 7));
     const since = new Date(Date.now() - days * 864e5).toISOString();
-    const list = Object.values(orders()).filter(o => o.createdAt >= since && o.status !== 'cancelled' && o.status !== 'awaiting_payment');
+    const list = (await store.ordersSince(since)).filter(o => o.status !== 'cancelled' && o.status !== 'awaiting_payment');
     const sum = f => P.round2(list.reduce((s, o) => s + f(o), 0));
     return {
       days, orders: list.length,
@@ -517,7 +527,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const site = siteFor(req, port);
     const url = new URL(req.url, 'http://localhost');
     const forwarded = config.trustProxy ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '';
-    const ip = forwarded || req.socket.remoteAddress || '';
+    const ip = forwarded || req.socket?.remoteAddress || '';
     try {
       if (!url.pathname.startsWith('/api/')) {
         if ((req.method === 'GET' || req.method === 'HEAD') && serveStatic(config.root, url.pathname, res, req.method, site)) return;
@@ -525,13 +535,14 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       }
       const match = routes.find(r => r.method === req.method && r.sites.includes(site) && r.pattern.test(url.pathname));
       if (!match) return send(res, 404, { error: 'Not found' });
+      await ready;
       const params = url.pathname.match(match.pattern).groups || {};
       if (url.pathname.startsWith('/api/staff/') && req.method !== 'GET' && !sameOrigin(req)) {
         throw new HttpError(403, 'This request came from another website');
       }
       let staff = null;
       if (match.staff) {
-        staff = staffFor(req, site);
+        staff = await staffFor(req, site);
         if (!staff) throw new HttpError(401, 'Please sign in');
         if (match.staff === 'owner' && staff.role !== ROLES.owner) throw new HttpError(403, 'Only the admin can do this');
       }
@@ -552,7 +563,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
 
   const listening = (site, port) => { boundPorts[site] = port; };
 
-  return { handle, listening, db, courier, payments, sessions, catalog, config };
+  return { handle, listening, ready, store, courier, payments, sessions, catalog, config };
 }
 
 module.exports = { createApp };

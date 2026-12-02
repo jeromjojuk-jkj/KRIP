@@ -141,12 +141,12 @@ function newToken() {
   return crypto.randomBytes(24).toString('base64url');
 }
 
-function nextOrderId(db) {
-  db.data.counters.order += 1;
-  return `KR${String(db.data.counters.order).padStart(6, '0')}`;
+/** Order number n → "KR000042". */
+function orderIdFor(n) {
+  return `KR${String(n).padStart(6, '0')}`;
 }
 
 module.exports = {
   TIPS, LABELS, STAGE_RANK, defaultSettings, validCustomer, validAddress, pricedItems, customerView, staffView,
-  setStatus, applyCourierStatus, newToken, nextOrderId, fmtKg,
+  setStatus, applyCourierStatus, newToken, orderIdFor, fmtKg,
 };

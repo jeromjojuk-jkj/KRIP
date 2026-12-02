@@ -14,7 +14,7 @@ function createQuoter({ catalog, courier, getSettings }) {
   }
 
   async function liveFare(area, address, { cod, weightKg, value }) {
-    const settings = getSettings();
+    const settings = await getSettings();
     const drop = dropPoint(area, address);
     if (!drop.pin) return null; // Shiprocket needs the PIN code
     const key = [drop.lat.toFixed(4), drop.lon.toFixed(4), drop.pin, cod ? 1 : 0, Math.ceil(weightKg)].join(',');
@@ -34,7 +34,7 @@ function createQuoter({ catalog, courier, getSettings }) {
   async function quote({ areaId, address, merchandise, cod = false, weightKg = 2 }) {
     const area = catalog.areas.get(areaId);
     if (!area) return null;
-    const settings = getSettings();
+    const settings = await getSettings();
     let liveCourierQuote;
     let liveError = null;
     if (settings.liveQuotes) {

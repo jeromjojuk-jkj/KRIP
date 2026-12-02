@@ -17,7 +17,12 @@ function sitePort(given, host, fallback) {
 }
 
 function loadConfig(env = process.env) {
-  const production = env.NODE_ENV === 'production';
+  // Vercel's production deployments count as production too. KRIP_TEST_MODE=1 keeps the test payment gateway and
+  // test rider anyway, so a new deployment can be tried before the Razorpay and Shiprocket keys are in.
+  const production = (env.NODE_ENV === 'production' || env.VERCEL_ENV === 'production') && env.KRIP_TEST_MODE !== '1';
+  const vercel = Boolean(env.VERCEL);
+  const redisUrl = env.UPSTASH_REDIS_REST_URL || env.KV_REST_API_URL || '';
+  const redisToken = env.UPSTASH_REDIS_REST_TOKEN || env.KV_REST_API_TOKEN || '';
   const config = {
     root: ROOT,
     production,
@@ -32,10 +37,15 @@ function loadConfig(env = process.env) {
       vendor: { port: sitePort(env.VENDOR_PORT, env.VENDOR_HOST, 8082), host: hostname(env.VENDOR_HOST) },
     },
     dbFile: env.KRIP_DB_FILE === ':memory:' ? null : env.KRIP_DB_FILE || path.join(ROOT, 'var', 'krip-db.json'),
-    cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === '1' : production,
+    // Data lives in a JSON file for one long-running server, or in Upstash Redis on serverless hosts (Vercel adds
+    // UPSTASH_REDIS_REST_URL / _TOKEN, or KV_REST_API_URL / _TOKEN, when you connect the database).
+    store: redisUrl && redisToken ? { kind: 'redis', url: redisUrl, token: redisToken, prefix: env.KRIP_REDIS_PREFIX || 'krip:' } : { kind: 'file' },
+    vercel,
+    testMode: env.KRIP_TEST_MODE === '1',
+    cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === '1' : production || vercel,
     // Behind a reverse proxy or hosting platform every request comes from the proxy's address; set TRUST_PROXY=1
     // there so rate limits use the customer's address from X-Forwarded-For. Never set it when exposed directly.
-    trustProxy: env.TRUST_PROXY === '1',
+    trustProxy: env.TRUST_PROXY === '1' || vercel, // Vercel always sits in front of the server
     staff: {
       ownerPassword: env.KRIP_OWNER_PASSWORD || '',
       shopPassword: env.KRIP_SHOP_PASSWORD || '',
@@ -75,6 +85,9 @@ function loadConfig(env = process.env) {
   }
   if (production && config.payments.provider === 'mock') problems.push('Simulated payments cannot run in production');
   if (production && config.courier.provider === 'mock') problems.push('A simulated courier cannot run in production');
+  if (vercel && config.store.kind !== 'redis') {
+    problems.push('On Vercel, connect an Upstash Redis database (Vercel → Storage) so orders and accounts are saved');
+  }
   const { shop, admin, vendor } = config.sites;
   if (!admin.port && !admin.host) problems.push('The admin portal needs ADMIN_PORT or ADMIN_HOST');
   if (!vendor.port && !vendor.host) problems.push('The vendor portal needs VENDOR_PORT or VENDOR_HOST');

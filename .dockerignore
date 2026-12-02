@@ -8,3 +8,7 @@ node_modules/
 tests/
 tools/
 deploy/
+api/
+vercel-public/
+vercel.json
+.vercelignore

@@ -31,7 +31,7 @@ test('COD order is priced on the server; prices sent by the browser are ignored'
   assert.equal(r.data.payment, null);
   assert.doesNotMatch(r.text, PRIVATE_KEYS);
 
-  const saved = s.app.db.data.orders[o.id]; // the shop's record keeps the breakdown
+  const saved = await s.app.store.getOrder(o.id); // the shop's record keeps the breakdown
   assert.deepEqual([saved.delivery.courierCost, saved.delivery.storeFee], [10.9, 20]);
 });
 

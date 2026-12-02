@@ -1,0 +1,10 @@
+# Never upload private data or secrets to Vercel.
+private/
+var/
+.env
+*.xlsx
+tests/
+tools/
+deploy/
+Dockerfile
+docker-compose.yml

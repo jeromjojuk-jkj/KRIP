@@ -1,18 +1,22 @@
 'use strict';
 // Starts a KRIP server (shop, admin portal and vendor portal, each on a random port) with an in-memory database.
+// With KRIP_TEST_STORE=redis (npm run test:redis) the data goes to a local stand-in for Upstash Redis instead,
+// the way it does on Vercel.
 const http = require('node:http');
 const assert = require('node:assert/strict');
 const { loadConfig } = require('../../server/config');
 const { createApp } = require('../../server/app');
+const { startFakeUpstash } = require('./fake-upstash');
 
 const PASSWORDS = { owner: 'owner-pass-1', shop: 'shop-pass-1' };
 const MUGALIVAKKAM = 'node/294073614'; // 1.09 road km from the shop → ₹10.90 courier + ₹20 store fee = ₹30.90
 const PICKLE = { id: '9779', price: 34 }; // "E-Pickle Powder 100g"
 
 async function startServer(env = {}) {
+  const redis = process.env.KRIP_TEST_STORE === 'redis' ? await startFakeUpstash() : null;
   const config = loadConfig({
     KRIP_DB_FILE: ':memory:', KRIP_OWNER_PASSWORD: PASSWORDS.owner, KRIP_SHOP_PASSWORD: PASSWORDS.shop,
-    GEOCODER: 'mock', ...env,
+    GEOCODER: 'mock', ...(redis ? { UPSTASH_REDIS_REST_URL: redis.url, UPSTASH_REDIS_REST_TOKEN: redis.token } : {}), ...env,
   });
   const logs = [];
   const app = createApp(config, { log: m => logs.push(m) });
@@ -45,7 +49,7 @@ async function startServer(env = {}) {
   }
 
   return {
-    base, adminBase: bases.admin, vendorBase: bases.vendor, bases, app, logs, call,
+    base, adminBase: bases.admin, vendorBase: bases.vendor, bases, app, logs, call, redis,
     get: (p, o) => call('GET', p, undefined, o),
     post: (p, b = {}, o) => call('POST', p, b, o),
     put: (p, b = {}, o) => call('PUT', p, b, o),
@@ -55,7 +59,10 @@ async function startServer(env = {}) {
       assert.equal(r.status, 200, `login ${user}: ${JSON.stringify(r.data)}`);
       return r;
     },
-    close: () => Promise.all(Object.values(servers).map(sv => new Promise(resolve => sv.close(resolve)))),
+    close: async () => {
+      await Promise.all(Object.values(servers).map(sv => new Promise(resolve => sv.close(resolve))));
+      if (redis) await redis.close();
+    },
   };
 }
 

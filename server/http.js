@@ -88,6 +88,8 @@ function serveStatic(root, urlPath, res, method, site = 'shop') {
     'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
     'Content-Length': body.length,
     'Cache-Control': html ? 'no-cache' : rel.startsWith('assets/') ? 'public, max-age=86400' : 'public, max-age=300',
+    // Hosting CDNs (Vercel) may keep files for a day; a new deployment clears them. Pages are never kept.
+    ...(html ? {} : { 'CDN-Cache-Control': 'public, max-age=86400' }),
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     ...(html ? { 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" } : {}),
@@ -97,28 +99,4 @@ function serveStatic(root, urlPath, res, method, site = 'shop') {
   return true;
 }
 
-/**
- * Tiny fixed-window rate limiter, per key (usually the client IP). Calling it counts one hit and says whether the
- * key is still within the limit; `blocked(key)` only checks (used to count failed sign-ins only).
- */
-function rateLimiter(limit, windowMs) {
-  const hits = new Map();
-  const hit = key => {
-    const now = Date.now();
-    const entry = hits.get(key);
-    if (!entry || now - entry.start > windowMs) {
-      hits.set(key, { start: now, count: 1 });
-      if (hits.size > 10000) hits.clear();
-      return true;
-    }
-    entry.count += 1;
-    return entry.count <= limit;
-  };
-  hit.blocked = key => {
-    const entry = hits.get(key);
-    return !!entry && Date.now() - entry.start <= windowMs && entry.count >= limit;
-  };
-  return hit;
-}
-
-module.exports = { send, readBody, parseCookies, cookie, serveStatic, rateLimiter, SITES };
+module.exports = { send, readBody, parseCookies, cookie, serveStatic, SITES };

@@ -131,7 +131,7 @@ It prints the three links:
 
 On the first start the server prints the `owner` and `shop` passwords, unless you set `KRIP_OWNER_PASSWORD` and `KRIP_SHOP_PASSWORD`. Change them in the admin portal.
 
-All settings are environment variables; see [.env.example](.env.example). Orders and settings are saved in `var/krip-db.json`, which git ignores. Back it up.
+All settings are environment variables; see [.env.example](.env.example). Orders, accounts and settings are saved in `var/krip-db.json`, which git ignores. Back it up. On Vercel they are saved in Upstash Redis instead (see [Deploy on Vercel](#deploy-on-vercel)).
 
 Each website serves only its own pages and API: the shop has no staff API, and the portals have no customer checkout. Server code, tests, spreadsheets, the full delivery data (with the store fee), `private/`, `var/` and `.env` are never served.
 
@@ -150,7 +150,34 @@ Online orders can only be dispatched once the payment is confirmed.
 
 One server runs all three websites, so there is one thing to deploy and one database to back up.
 
-### Your own server (VPS) with three web addresses — recommended
+### Deploy on Vercel
+
+On Vercel the server runs as one Vercel Function ([api/index.js](api/index.js), set up by [vercel.json](vercel.json)). It answers all three web addresses, in the Mumbai region (`bom1`). Vercel keeps nothing on disk, so orders, accounts, stock and sign-ins go to an **Upstash Redis** database. You can add it from the Vercel dashboard; the free plan is enough to start.
+
+1. **Import the project.** On vercel.com: **Add New → Project →** import the `krip` GitHub repository.
+   - Framework Preset: **Other**. Leave the build settings empty; `vercel.json` sets everything.
+   - Vercel builds the **production** site from your main branch. If this work is still on its own branch, merge it first, or set that branch as the Production Branch under **Settings → Git**.
+2. **Add the database.** Project → **Storage → Create Database → Upstash → Redis**, region **ap-south-1 (Mumbai)**, then **Connect** it to the project. That adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL` / `_TOKEN`), which KRIP picks up by itself.
+3. **Choose the three web addresses.** Project → **Settings → Domains**, add three. Free Vercel names work, for example `madhuram.vercel.app`, `madhuram-admin.vercel.app` and `madhuram-vendor.vercel.app` (pick ones that are free). Subdomains of your own domain also work: point each one at Vercel with the DNS record Vercel shows.
+4. **Set the environment variables** (**Settings → Environment Variables**, for Production):
+
+   | Name | Value |
+   | --- | --- |
+   | `SHOP_HOST`, `ADMIN_HOST`, `VENDOR_HOST` | the three addresses from step 3, without `https://` |
+   | `KRIP_OWNER_PASSWORD`, `KRIP_SHOP_PASSWORD` | the first admin and vendor passwords (8+ characters) |
+   | `KRIP_TEST_MODE` | `1` while you try it out: test payments and a test rider. Remove it when the keys below are in. |
+   | `PAYMENT_PROVIDER`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | for live online payments (see [Payments](#payments)) |
+   | `COURIER_PROVIDER`, `SHIPROCKET_EMAIL`, `SHIPROCKET_PASSWORD`, `SHIPROCKET_WEBHOOK_TOKEN` | for live Shiprocket Quick (see [Shiprocket Quick](#shiprocket-quick)) |
+   | `NOMINATIM_EMAIL` | the shop's email, for address lookup |
+
+5. **Redeploy** (Deployments → ⋯ → Redeploy) so the new settings take effect.
+6. Open the admin address and sign in as `owner`. Under **Vendors**, copy the vendor portal link and give it to your staff with their own account.
+
+Webhooks go to the shop address: `https://<SHOP_HOST>/api/webhooks/razorpay` and `https://<SHOP_HOST>/api/webhooks/shiprocket`. Production deployments on Vercel run in production mode. Without `KRIP_TEST_MODE=1` the shop does not start until the real Razorpay (or cash only: `PAYMENT_PROVIDER=none`) and Shiprocket settings are in, so customers can never meet the test gateway by accident. If something is missing, the page says what. Preview deployments of other branches run in test mode by themselves.
+
+The Vercel copy never includes `private/`, the spreadsheets, `.env` or the tests ([.vercelignore](.vercelignore)). Only `robots.txt` is served as a plain file; everything else goes through the server's own allowlist, so server code and delivery pricing are never downloadable.
+
+### Your own server (VPS) with Docker
 
 1. Point three DNS "A" records at the server, for example `shop.example.in`, `admin.example.in` and `vendor.example.in`.
 2. Copy `.env.example` to `.env` and set:
@@ -247,6 +274,7 @@ npm test
   - vendor accounts
   - refusing staff changes sent from other websites
 - **Data:** the catalogue, and delivery pricing checked against all 637 localities and 200 wards in the spreadsheet.
+- **Vercel:** the server API tests run twice: once with the file database and once with a local stand-in for Upstash Redis (`npm run test:redis` runs only the second). Further tests run two copies of the server on one Redis, as on Vercel, and check that orders, sign-ins, stock, the test rider and sign-in limits are shared.
 
 Browser tests run the whole journey against the server:
 - address detection, a cash-on-delivery order, the shopkeeper's dispatch and tracking to the door

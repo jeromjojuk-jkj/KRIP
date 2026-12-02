@@ -7,6 +7,7 @@
 // Field names follow Shiprocket's external API as mirrored by the open-source shiprocket-gosdk. Check them with
 // `npm run check:shiprocket` (your API user) before going live — all Shiprocket-specific fields are in this file.
 const { ProviderError } = require('./errors');
+const crypto = require('node:crypto');
 
 /** Maps a courier's status text to our delivery stage. Returns null for statuses that change nothing. */
 function stageFor(raw = '') {
@@ -29,7 +30,7 @@ function istStamp(date = new Date()) {
 }
 
 function createShiprocket({ shiprocketEmail: email, shiprocketPassword: password, shiprocketBaseUrl: baseUrl },
-  fetchImpl = fetch, now = Date.now) {
+  fetchImpl = fetch, now = Date.now, kv = null) {
   let token = null;
   let tokenAt = 0;
   const TOKEN_TTL = 9 * 24 * 3600e3; // tokens last 10 days; renew a day early
@@ -56,9 +57,15 @@ function createShiprocket({ shiprocketEmail: email, shiprocketPassword: password
     if (!r.ok || !r.data.token) throw new ProviderError(`Shiprocket sign-in failed: ${r.data.message || r.status}`);
     token = r.data.token;
     tokenAt = now();
+    // Shared with the other copies of the server, so they don't each sign in again.
+    if (kv) await kv.kvSet('shiprocket-token', { token, at: tokenAt }, Math.floor(TOKEN_TTL / 1000)).catch(() => {});
   }
 
   async function call(method, path, opts = {}) {
+    if ((!token || now() - tokenAt > TOKEN_TTL) && kv) {
+      const saved = await kv.kvGet('shiprocket-token').catch(() => null);
+      if (saved && now() - saved.at <= TOKEN_TTL) ({ token, at: tokenAt } = saved);
+    }
     if (!token || now() - tokenAt > TOKEN_TTL) await login();
     let r = await request(method, path, opts);
     if (r.status === 401) { // token revoked or expired early: sign in again once
@@ -178,11 +185,17 @@ function createShiprocket({ shiprocketEmail: email, shiprocketPassword: password
   return { name: 'shiprocket', quote, book, track, cancel };
 }
 
-/** Simulated rider for development and tests: advances one stage each time advance() is called. */
-function createMockCourier() {
+/**
+ * Simulated rider for development and tests: advances one stage each time advance() is called. Its bookings are
+ * kept in the store when one is given, so every copy of the server (serverless) sees the same rider.
+ */
+function createMockCourier(kv = null) {
   const STEPS = ['AWB ASSIGNED', 'RIDER ASSIGNED', 'PICKED UP', 'OUT FOR DELIVERY', 'DELIVERED'];
-  const state = new Map(); // awb → { step, cancelled }
-  let n = 0;
+  const memory = new Map(); // awb → { step, cancelled } when there is no store
+  const state = {
+    get: async awb => (kv ? kv.kvGet(`mock-rider:${awb}`) : memory.get(awb) || null),
+    set: async (awb, s) => (kv ? kv.kvSet(`mock-rider:${awb}`, s, 14 * 24 * 3600) : memory.set(awb, s)),
+  };
   const km = (a, b) => {
     const r = Math.PI / 180;
     const h = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lon - a.lon) * r) / 2) ** 2;
@@ -199,16 +212,16 @@ function createMockCourier() {
   async function book(order, { pickup, courierId }) {
     const q = await quote({ pickup, drop: order.address });
     const chosen = q.couriers.find(c => String(c.id) === String(courierId)) || q.best;
-    n += 1;
-    const awb = `MOCK${String(n).padStart(6, '0')}`;
-    state.set(awb, { step: 0, cancelled: false });
+    const n = crypto.randomInt(1e8, 1e9); // unique without a shared counter
+    const awb = `MOCK${n}`;
+    await state.set(awb, { step: 0, cancelled: false });
     return {
-      provider: 'mock', srOrderId: 900000 + n, shipmentId: 800000 + n, awb, courierId: chosen.id,
+      provider: 'mock', srOrderId: n, shipmentId: n + 1, awb, courierId: chosen.id,
       courierName: chosen.name, fare: chosen.rate, pickupScheduled: null, rawStatus: STEPS[0], trackUrl: '',
     };
   }
   async function track(booking) {
-    const s = state.get(booking.awb) || { step: 0 };
+    const s = (await state.get(booking.awb)) || { step: 0 };
     const rawStatus = s.cancelled ? 'CANCELED' : STEPS[s.step];
     return {
       rawStatus,
@@ -218,20 +231,21 @@ function createMockCourier() {
     };
   }
   async function cancel(booking) {
-    const s = state.get(booking.awb);
-    if (s) s.cancelled = true;
+    const s = await state.get(booking.awb);
+    if (s) await state.set(booking.awb, { ...s, cancelled: true });
   }
-  function advance(awb) {
-    const s = state.get(awb);
+  async function advance(awb) {
+    const s = await state.get(awb);
     if (!s) return null;
     s.step = Math.min(s.step + 1, STEPS.length - 1);
+    await state.set(awb, s);
     return STEPS[s.step];
   }
   return { name: 'mock', quote, book, track, cancel, advance };
 }
 
-function createCourier(config, fetchImpl) {
-  return config.provider === 'shiprocket' ? createShiprocket(config, fetchImpl) : createMockCourier();
+function createCourier(config, fetchImpl, kv = null) {
+  return config.provider === 'shiprocket' ? createShiprocket(config, fetchImpl, Date.now, kv) : createMockCourier(kv);
 }
 
 module.exports = { createCourier, createShiprocket, createMockCourier, stageFor, istStamp };

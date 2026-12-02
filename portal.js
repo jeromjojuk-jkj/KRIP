@@ -378,9 +378,10 @@ const val = id => $('#' + id).value.trim();
 async function loadVendors() {
   try {
     const [{ users }, links] = await Promise.all([api('/api/staff/users'), api('/api/staff/links')]);
-    $('#vendorLink').textContent = links.vendor;
-    $('#shopLink').textContent = links.shop;
-    $('#adminLink').textContent = links.admin;
+    const missing = name => `Not set yet: add ${name} in your hosting settings`;
+    $('#vendorLink').textContent = links.vendor || missing('VENDOR_HOST');
+    $('#shopLink').textContent = links.shop || missing('SHOP_HOST');
+    $('#adminLink').textContent = links.admin || missing('ADMIN_HOST');
     renderUsers(users);
   } catch (e) {
     toast(e.message);

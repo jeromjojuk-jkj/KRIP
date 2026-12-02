@@ -1,0 +1,105 @@
+// On Vercel many short-lived copies of the server run at once, sharing one Upstash Redis database. These tests
+// run two copies against one (local stand-in) Redis and check that orders, sign-ins, stock, the simulated rider
+// and rate limits are shared, and that nothing is kept only in one copy's memory.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { startServer, orderBody, PASSWORDS } = require('./helpers');
+const { startFakeUpstash } = require('./fake-upstash');
+
+let redis;
+let a;
+let b;
+test.before(async () => {
+  redis = await startFakeUpstash();
+  const env = { UPSTASH_REDIS_REST_URL: redis.url, UPSTASH_REDIS_REST_TOKEN: redis.token };
+  a = await startServer(env);
+  b = await startServer(env);
+});
+test.after(async () => {
+  await a.close();
+  await b.close();
+  await redis.close();
+});
+
+test('an order placed through one copy is seen, dispatched and tracked through another', async () => {
+  const placed = await a.post('/api/orders', orderBody());
+  assert.equal(placed.status, 201);
+  const { order, token } = placed.data;
+  assert.equal((await b.get(`/api/orders/${order.id}?token=${token}`)).data.order.status, 'placed');
+
+  await b.login('shop');
+  const list = (await b.get('/api/staff/orders', { as: 'shop' })).data.orders;
+  assert.ok(list.some(o => o.id === order.id));
+  await b.post(`/api/staff/orders/${order.id}/courier-quote`, {}, { as: 'shop' });
+  const booked = (await b.post(`/api/staff/orders/${order.id}/dispatch`, {}, { as: 'shop' })).data.order;
+  // The simulated rider moves on one copy; the customer checks on the other.
+  for (let i = 0; i < 4; i++) assert.equal((await a.post('/api/mock/courier/advance', { awb: booked.courier.awb })).status, 200);
+  const seen = (await b.get(`/api/orders/${order.id}?token=${token}`)).data.order;
+  assert.equal(seen.status, 'delivered');
+  assert.equal(seen.courier.rider.name, 'Test Rider');
+
+  const second = (await b.post('/api/orders', orderBody())).data.order;
+  assert.notEqual(second.id, order.id, 'order numbers come from one shared counter');
+});
+
+test('a sign-in from one copy works on another; changing the password signs it out everywhere', async () => {
+  await a.login('owner');
+  const cookie = { headers: { cookie: (await a.call('POST', '/api/staff/login', { username: 'shop', password: PASSWORDS.shop }, { site: 'vendor' })).headers.get('set-cookie').split(';')[0] } };
+  assert.equal((await b.call('GET', '/api/staff/me', undefined, { site: 'vendor', ...cookie })).status, 200);
+  assert.equal((await a.post('/api/staff/password', { user: 'shop', password: 'changed-pass-1' }, { as: 'owner' })).status, 200);
+  assert.equal((await b.call('GET', '/api/staff/me', undefined, { site: 'vendor', ...cookie })).status, 401);
+  await a.post('/api/staff/password', { user: 'shop', password: PASSWORDS.shop }, { as: 'owner' });
+});
+
+test('stock and vendor accounts are shared', async () => {
+  await a.login('owner');
+  assert.equal((await a.post('/api/staff/users', { username: 'meena', password: 'meena-pass-1' }, { as: 'owner' })).status, 201);
+  await b.login('meena', 'meena-pass-1');
+  assert.equal((await b.put('/api/staff/stock', { id: '9779', inStock: false }, { as: 'meena' })).status, 200);
+  assert.deepEqual((await a.get('/api/stock')).data.outOfStock, ['9779']);
+  assert.equal((await a.post('/api/orders', orderBody())).status, 409);
+  await b.put('/api/staff/stock', { id: '9779', inStock: true }, { as: 'meena' });
+});
+
+test('failed sign-ins are counted across copies', async () => {
+  const wrong = s => s.call('POST', '/api/staff/login', { username: 'owner', password: 'nope' }, { site: 'admin' });
+  for (let i = 0; i < 5; i++) assert.equal((await wrong(a)).status, 401);
+  for (let i = 0; i < 5; i++) assert.equal((await wrong(b)).status, 401);
+  assert.equal((await wrong(a)).status, 429);
+});
+
+test('a new database is set up once: settings and the first sign-ins', async () => {
+  const fresh = await startFakeUpstash();
+  const env = { UPSTASH_REDIS_REST_URL: fresh.url, UPSTASH_REDIS_REST_TOKEN: fresh.token };
+  const [x, y] = await Promise.all([startServer(env), startServer(env)]);
+  try {
+    await Promise.all([x.app.ready, y.app.ready]);
+    const staff = await x.app.store.listStaff();
+    assert.deepEqual(Object.keys(staff).sort(), ['owner', 'shop']);
+    assert.ok(await y.app.store.getSettings());
+    await x.login('owner');
+    await x.call('DELETE', '/api/staff/users/shop', undefined, { as: 'owner' });
+    const z = await startServer(env); // a later cold start must not bring the removed account back
+    await z.app.ready;
+    assert.deepEqual(Object.keys(await z.app.store.listStaff()), ['owner']);
+    await z.close();
+  } finally {
+    await x.close();
+    await y.close();
+    await fresh.close();
+  }
+});
+
+test('the server tells you when the database is missing on Vercel', () => {
+  const { loadConfig } = require('../../server/config');
+  assert.throws(() => loadConfig({ VERCEL: '1' }), /Upstash Redis/);
+  const cfg = loadConfig({ VERCEL: '1', NODE_ENV: 'production', KRIP_TEST_MODE: '1', KV_REST_API_URL: 'https://x.upstash.io', KV_REST_API_TOKEN: 't' });
+  assert.equal(cfg.store.kind, 'redis');
+  assert.equal(cfg.cookieSecure, true);
+  assert.equal(cfg.trustProxy, true);
+  assert.equal(cfg.payments.provider, 'mock', 'test mode keeps the test gateway');
+  const redis = { KV_REST_API_URL: 'https://x.upstash.io', KV_REST_API_TOKEN: 't' };
+  assert.throws(() => loadConfig({ VERCEL: '1', VERCEL_ENV: 'production', ...redis }), /simulated courier/,
+    'a live Vercel deployment never runs the test rider by accident');
+  assert.equal(loadConfig({ VERCEL: '1', VERCEL_ENV: 'preview', ...redis }).courier.provider, 'mock', 'previews are test sites');
+});

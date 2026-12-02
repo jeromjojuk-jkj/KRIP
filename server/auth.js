@@ -1,6 +1,7 @@
 'use strict';
 // Staff sign-in. The owner signs in to the admin portal (everything); vendor accounts (the shop staff) sign in to
 // the vendor portal (orders, dispatch and stock). The owner can add and remove vendor accounts.
+// Sessions and rate limits live in the store, so they work the same when many copies of the server run at once.
 const crypto = require('node:crypto');
 
 const ROLES = { owner: 'owner', shop: 'shopkeeper' };
@@ -22,39 +23,48 @@ function checkPassword(password, record) {
  * KRIP_OWNER_PASSWORD / KRIP_SHOP_PASSWORD; if those are not set, random ones are created and printed once so the
  * owner can sign in and change them. A vendor account the owner removed later is not created again.
  */
-function ensureStaff(db, { ownerPassword, shopPassword }, log = console.log) {
-  const staff = db.data.staff;
+async function ensureStaff(store, { ownerPassword, shopPassword }, log = console.log) {
+  const staff = await store.listStaff();
   const has = role => Object.values(staff).some(r => r.role === role);
-  if (has(ROLES.shop)) db.data.vendorCreated = true;
-  const create = (user, given, portal) => {
+  let vendorCreated = Boolean(await store.getFlag('vendorCreated'));
+  const create = async (user, given, portal) => {
     const password = given || crypto.randomBytes(9).toString('base64url');
-    staff[user] = { role: ROLES[user], ...hashPassword(password), createdAt: new Date().toISOString() };
-    if (!given) log(`[krip] Created the ${portal} sign-in "${user}" with password: ${password}  (change it in the admin portal)`);
+    const made = await store.addStaff(user, { role: ROLES[user], ...hashPassword(password), createdAt: new Date().toISOString() });
+    if (made && !given) log(`[krip] Created the ${portal} sign-in "${user}" with password: ${password}  (change it in the admin portal)`);
   };
-  if (!has(ROLES.owner)) create('owner', ownerPassword, 'admin portal');
-  if (!db.data.vendorCreated && !staff.shop) create('shop', shopPassword, 'vendor portal');
-  db.data.vendorCreated = true;
-  db.save();
+  if (!has(ROLES.owner)) await create('owner', ownerPassword, 'admin portal');
+  if (!vendorCreated && !has(ROLES.shop)) await create('shop', shopPassword, 'vendor portal');
+  if (!vendorCreated) await store.setFlag('vendorCreated', true);
 }
 
-function createSessions() {
-  const sessions = new Map(); // token → { user, role, expires }
+function createSessions(store) {
   return {
-    start(user, role, site) {
+    async start(user, role, site) {
       const token = crypto.randomBytes(32).toString('base64url');
-      sessions.set(token, { user, role, site, expires: Date.now() + SESSION_HOURS * 3600e3 });
+      await store.putSession(token, { user, role, site }, SESSION_HOURS * 3600);
       return token;
     },
-    get(token) {
-      const s = token && sessions.get(token);
-      if (!s) return null;
-      if (s.expires < Date.now()) { sessions.delete(token); return null; }
-      return s;
-    },
-    end(token) { sessions.delete(token); },
-    endAllFor(user) { for (const [t, s] of sessions) if (s.user === user) sessions.delete(t); },
+    async get(token) { return token ? store.getSession(token) : null; },
+    async end(token) { if (token) await store.deleteSession(token); },
+    async endAllFor(user) { await store.deleteSessionsFor(user); },
     maxAgeSeconds: SESSION_HOURS * 3600,
   };
 }
 
-module.exports = { hashPassword, checkPassword, ensureStaff, createSessions, ROLES };
+/** Per-IP limits: [requests, seconds]. Only failed sign-ins count towards the sign-in limit. */
+const LIMITS = { login: [10, 60], order: [20, 60], geo: [30, 60], quote: [300, 60] };
+
+function createLimits(store) {
+  return {
+    async hit(name, ip) {
+      const [max, windowSec] = LIMITS[name];
+      return (await store.hit(`${name}:${ip}`, windowSec)) <= max;
+    },
+    async blocked(name, ip) {
+      const [max, windowSec] = LIMITS[name];
+      return (await store.count(`${name}:${ip}`, windowSec)) >= max;
+    },
+  };
+}
+
+module.exports = { hashPassword, checkPassword, ensureStaff, createSessions, createLimits, ROLES };
