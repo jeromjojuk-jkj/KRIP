@@ -1,0 +1,6 @@
+# Caddy gets HTTPS certificates for the three web addresses and passes every request to KRIP, which serves the
+# shop, the admin portal or the vendor portal depending on the address (SHOP_HOST, ADMIN_HOST, VENDOR_HOST).
+{$SHOP_HOST}, {$ADMIN_HOST}, {$VENDOR_HOST} {
+	encode gzip
+	reverse_proxy krip:8080
+}

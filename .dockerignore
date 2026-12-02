@@ -1,0 +1,10 @@
+# Never put private data or secrets in the image.
+private/
+var/
+.env
+**/*.xlsx
+.git/
+node_modules/
+tests/
+tools/
+deploy/

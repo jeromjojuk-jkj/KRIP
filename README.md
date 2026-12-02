@@ -1,9 +1,14 @@
 # KRIP — Quick Commerce
 
-A quick-commerce shop for Madhuram Super Market in Chennai. It has:
-- a mobile-friendly **storefront**
-- a **staff dashboard** for the shopkeeper and the owner
-- a small **Node.js server** behind them that handles delivery charges, orders, online payment (Razorpay), Shiprocket Quick dispatch and tracking
+A quick-commerce shop for Madhuram Super Market in Chennai. It is three websites, each on its own link, run by one small **Node.js server** with one database:
+
+| Website | For | What it does |
+| --- | --- | --- |
+| **Shop** | customers | browse, cart, checkout, online payment or cash on delivery, live tracking |
+| **Admin portal** | the owner | everything: orders, stock, vendor accounts and the links to share, prices and delivery settings, delivery report |
+| **Vendor portal** | the shop staff | orders (pack, dispatch with Shiprocket Quick, track, cash collected) and stock |
+
+The server handles delivery charges, orders, online payment (Razorpay), Shiprocket Quick dispatch and tracking. See [Deploy](#deploy) for putting the three links online.
 
 There are no npm dependencies and no build step. The storefront is green and white and follows the quick-commerce home-screen pattern: a delivery-time header, section tabs, featured tiles, picture grids for every category, product rows, a free-delivery bar and a bottom navigation bar on phones. Light 3D motion (see [Design rules](#design-rules)) is switched off for people whose device asks for reduced motion.
 
@@ -34,7 +39,8 @@ There are no npm dependencies and no build step. The storefront is green and whi
 - **Login:** phone number → 4-digit OTP → name (first time only), then an account menu with My Orders, Saved Address and Log Out
 - **Live tracking:** order placed → packed → rider booked → rider on the way to the shop → on the way to you → delivered, with the rider's name and phone and Shiprocket's tracking link when available
 - **My Orders:** orders placed on this device, with **Track** and one-click **Reorder**
-- **Staff dashboard** (`/admin`): see [Staff dashboard](#staff-dashboard)
+- **Out of stock:** items the shop marks out of stock show "Out of stock" instead of ADD, and orders with them are refused with a clear message
+- **Admin portal and vendor portal:** separate links with separate sign-ins; see [Admin portal and vendor portal](#admin-portal-and-vendor-portal)
 - **Phones:** a floating "View cart" button at the bottom of the screen
 
 ## Product catalogue
@@ -115,22 +121,67 @@ Needs Node.js 20 or later. With no settings, the server runs in **test mode**: o
 npm start
 ```
 
-Open http://localhost:8080 for the shop and http://localhost:8080/admin for staff. On the first start the server prints an owner and a shopkeeper password, unless you set `KRIP_OWNER_PASSWORD` and `KRIP_SHOP_PASSWORD`; change them in **Settings**.
+It prints the three links:
+
+| Website | Link |
+| --- | --- |
+| Shop | http://localhost:8080 |
+| Admin portal | http://localhost:8081 (sign in as `owner`) |
+| Vendor portal | http://localhost:8082 (sign in as `shop`) |
+
+On the first start the server prints the `owner` and `shop` passwords, unless you set `KRIP_OWNER_PASSWORD` and `KRIP_SHOP_PASSWORD`. Change them in the admin portal.
 
 All settings are environment variables; see [.env.example](.env.example). Orders and settings are saved in `var/krip-db.json`, which git ignores. Back it up.
 
-The server only publishes the website files. Server code, tests, spreadsheets, the full delivery data (with the store fee), `private/`, `var/` and `.env` are never served.
+Each website serves only its own pages and API: the shop has no staff API, and the portals have no customer checkout. Server code, tests, spreadsheets, the full delivery data (with the store fee), `private/`, `var/` and `.env` are never served.
 
-## Staff dashboard
+## Admin portal and vendor portal
 
-Sign in at `/admin` as **Shopkeeper** or **Owner**.
+Two separate websites with separate sign-ins. Each portal accepts only its own accounts: the owner's password does not open the vendor portal, and a vendor account does not open the admin portal. Each portal has its own sign-in cookie, so you can be signed in to both in one browser.
 
-| Who | Can |
-|---|---|
-| Shopkeeper | See new orders (refreshed every 15 s), **Mark packed**, **Dispatch with Shiprocket Quick** (choose from live rider quotes, cheapest first), refresh tracking, **Mark delivered**, **Cash collected**, cancel (which also cancels the rider booking) |
-| Owner | Everything above, plus **Settings**: free-delivery threshold, store fee, ₹/km, courier minimum, live Shiprocket quotes at checkout, pickup address and Shiprocket pickup-location name, and passwords. Also a **Report**: sales, delivery charges, courier costs, delivery margin and cash still to collect. Each order shows the delivery economics. |
+| Portal | Who | Can |
+|---|---|---|
+| **Vendor portal** (green) | Shop staff, one vendor account each | **Orders:** new orders refreshed every 15 s, **Mark packed**, **Dispatch with Shiprocket Quick** (choose from live rider quotes, cheapest first), refresh tracking, **Mark delivered**, **Cash collected**, cancel (which also cancels the rider booking). **Stock:** search any product and mark it out of stock or back in stock. |
+| **Admin portal** (dark) | The owner | Everything in the vendor portal, plus:<br>• **Vendors:** the links to share, add vendor accounts, reset their passwords, remove them (that signs them out at once)<br>• **Settings:** free-delivery threshold, store fee, ₹/km, courier minimum, live Shiprocket quotes at checkout, pickup address and Shiprocket pickup-location name, and your own password<br>• **Report:** sales, delivery charges, courier costs, delivery margin and cash still to collect<br>Each order shows the delivery economics (store fee, courier cost, margin); the vendor portal never sees them. |
 
 Online orders can only be dispatched once the payment is confirmed.
+
+## Deploy
+
+One server runs all three websites, so there is one thing to deploy and one database to back up.
+
+### Your own server (VPS) with three web addresses — recommended
+
+1. Point three DNS "A" records at the server, for example `shop.example.in`, `admin.example.in` and `vendor.example.in`.
+2. Copy `.env.example` to `.env` and set:
+   - `SHOP_HOST`, `ADMIN_HOST` and `VENDOR_HOST`
+   - `KRIP_OWNER_PASSWORD` and `KRIP_SHOP_PASSWORD`
+   - your Razorpay and Shiprocket keys
+3. Start it:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+[docker-compose.yml](docker-compose.yml) runs KRIP behind [Caddy](https://caddyserver.com), which gets HTTPS certificates for the three addresses automatically ([deploy/Caddyfile](deploy/Caddyfile)). The database lives in the `krip_data` volume. Back it up:
+
+```bash
+docker compose cp krip:/app/var/krip-db.json ./krip-db-backup.json
+```
+
+The Docker image leaves out `private/`, `.env`, the spreadsheets and the tests ([.dockerignore](.dockerignore)).
+
+### A hosting platform that gives you one port (Render, Railway, Fly.io…)
+
+1. Deploy the repository as one Node service with start command `npm start`, or use the Dockerfile.
+2. Add all three web addresses to that one service.
+3. Set `SHOP_HOST`, `ADMIN_HOST` and `VENDOR_HOST` to those addresses, plus `TRUST_PROXY=1`.
+
+The server then serves all three websites on its one port and tells them apart by address. Attach a persistent disk for `var/`, or set `KRIP_DB_FILE` to a path on one.
+
+### Separate ports instead of addresses
+
+Without the `*_HOST` settings, the websites are on `PORT`, `ADMIN_PORT` and `VENDOR_PORT` (8080, 8081, 8082). That suits a local network or a reverse proxy you configure yourself. Webhooks (Razorpay, Shiprocket) always go to the shop's address.
 
 ## Shiprocket Quick
 
@@ -171,9 +222,9 @@ The customer's delivery charge uses the spreadsheet estimate unless the owner sw
 ## Going live checklist
 
 1. Set `NODE_ENV=production`. The server then refuses test payments and test couriers, turns off test controls and uses secure cookies.
-2. Serve it over **HTTPS**, behind a host or reverse proxy. Behind a proxy, set `TRUST_PROXY=1` so rate limits apply per customer.
+2. Serve all three websites over **HTTPS** (see [Deploy](#deploy)). Behind a proxy, set `TRUST_PROXY=1` so rate limits apply per customer. Share only the vendor portal link with your staff, and keep the admin portal link to yourself.
 3. Set the Razorpay keys and webhook, check Shiprocket with `npm run check:shiprocket`, and set the Shiprocket settings above.
-4. Set staff passwords, the shop phone and email, and the pickup-location name in **Settings**. Decide on the **courier minimum**: the spreadsheet's ₹10/km estimate makes very short trips cost less than a real rider.
+4. Set the admin and vendor passwords, the shop phone and email, and the pickup-location name in the admin portal, and add one vendor account per staff member. Decide on the **courier minimum**: the spreadsheet's ₹10/km estimate makes very short trips cost less than a real rider.
 5. Set `NOMINATIM_EMAIL`. OpenStreetMap's free address lookup allows about one request per second; for heavy traffic, switch to a paid geocoder.
 6. **Customer login is still simulated:** the OTP is shown on screen. Add an SMS provider (e.g. MSG91 or Twilio) before launch. Orders are protected by a secret per-order link stored on the customer's device.
 7. Replace product images that point to other shops' websites.
@@ -189,13 +240,19 @@ npm test
 - **Payments:** Razorpay signatures and webhooks, retrying a payment, and cash on delivery.
 - **Dispatch and tracking:** staff roles, booking a Shiprocket Quick rider, the rider's progress, Shiprocket webhooks, cancellation and the owner's report.
 - **Live connections:** the real Shiprocket, Razorpay and OpenStreetMap code, run against local fake services.
-- **Security:** private files and staff areas.
+- **Security:**
+  - private files
+  - each website serving only its own pages and API
+  - separate sign-ins and cookies for each portal
+  - vendor accounts
+  - refusing staff changes sent from other websites
 - **Data:** the catalogue, and delivery pricing checked against all 637 localities and 200 wards in the spreadsheet.
 
 Browser tests run the whole journey against the server:
 - address detection, a cash-on-delivery order, the shopkeeper's dispatch and tracking to the door
 - online payment, including a cancelled payment paid later
 - the owner's free-delivery setting reaching the cart
+- the admin portal adding a vendor account, and that vendor marking stock that the shop then follows
 - area search when location is off
 - the catalogue and the 29 category pictures
 - the home screen: section tabs, featured tiles, the free-delivery bar and the bottom navigation

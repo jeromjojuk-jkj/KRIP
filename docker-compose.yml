@@ -1,0 +1,36 @@
+# One server for the shop, the admin portal and the vendor portal, behind Caddy for automatic HTTPS.
+#   1. Point three web addresses (DNS "A" records) at this machine, for example
+#      shop.example.in, admin.example.in and vendor.example.in.
+#   2. Copy .env.example to .env and fill in SHOP_HOST, ADMIN_HOST, VENDOR_HOST, the passwords and your keys.
+#   3. docker compose up -d --build
+services:
+  krip:
+    build: .
+    env_file: .env
+    environment:
+      TRUST_PROXY: "1"            # requests arrive through Caddy
+    volumes:
+      - krip_data:/app/var        # orders, settings, accounts: back this up
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SHOP_HOST: ${SHOP_HOST}
+      ADMIN_HOST: ${ADMIN_HOST}
+      VENDOR_HOST: ${VENDOR_HOST}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - krip
+    restart: unless-stopped
+
+volumes:
+  krip_data:
+  caddy_data:
+  caddy_config:

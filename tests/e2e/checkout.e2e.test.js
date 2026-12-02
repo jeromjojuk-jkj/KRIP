@@ -62,12 +62,13 @@ const pickProducts = page => page.evaluate(() => {
   return { pack: { id: pack.id, name: pack.name, price: pack.price }, loose: { id: loose.id, price: loose.price } };
 });
 
-async function staffDashboard(user = 'shop') {
+/** Signs in to the admin portal (the owner) or the vendor portal (vendor accounts): two separate links. */
+async function staffDashboard(user = 'shop', password = user === 'owner' ? 'owner-pass-1' : 'shop-pass-1') {
   const { page, errors } = await newPage({ geo: false });
-  await page.goto(server.base + '/admin');
+  await page.goto(user === 'owner' ? server.adminBase : server.vendorBase);
   await page.waitForSelector('#loginView:not([hidden])');
-  await page.selectOption('#loginUser', user);
-  await page.fill('#loginPass', user === 'owner' ? 'owner-pass-1' : 'shop-pass-1');
+  await page.fill('#loginUser', user);
+  await page.fill('#loginPass', password);
   await page.click('#loginForm button[type=submit]');
   await page.waitForSelector('#ordersView:not([hidden])');
   return { page, errors };
@@ -311,4 +312,40 @@ test('home screen: section tabs, featured tiles, category pictures, free-deliver
     await owner.page.fill('#setFree', '');
     await owner.page.click('#settingsForm button[type=submit]');
   }
+});
+
+test('admin portal adds a vendor account; the vendor portal marks stock; the shop follows', { skip }, async () => {
+  const admin = await staffDashboard('owner');
+  assert.match(await admin.page.title(), /Admin portal/);
+  await admin.page.click('[data-view="vendors"]');
+  await admin.page.waitForFunction(() => /^http/.test(document.querySelector('#vendorLink').textContent));
+  assert.equal(await admin.page.textContent('#vendorLink'), server.vendorBase);
+  await admin.page.fill('#nvUser', 'ravi');
+  await admin.page.fill('#nvPass', 'ravi-pass-1');
+  await admin.page.click('#newVendorForm button[type=submit]');
+  await admin.page.waitForSelector('#userList .user-row >> text=ravi');
+
+  // The new account works on the vendor portal (and not on the admin portal).
+  const vendor = await staffDashboard('ravi', 'ravi-pass-1');
+  assert.match(await vendor.page.title(), /Vendor portal/);
+  assert.equal(await vendor.page.locator('#staffNav [data-view]').count(), 2, 'vendors see Orders and Stock only');
+  await vendor.page.click('[data-view="stock"]');
+  await vendor.page.fill('#stockSearch', 'E-Pickle Powder');
+  await vendor.page.click('#stockResults [data-stock="9779"]');
+  await vendor.page.waitForFunction(() => document.querySelector('#outCount').textContent === '1');
+
+  const { page, errors } = await newPage({ geo: false });
+  await page.goto(server.base + '/');
+  await page.waitForSelector('#locDialog[open]');
+  await page.keyboard.press('Escape');
+  await page.fill('#search', 'E-Pickle Powder 100g');
+  await page.waitForSelector('#grid [data-ctl="9779"] .sold-out');
+  assert.equal(await page.locator('#grid [data-inc="9779"]').count(), 0, 'no ADD button for an out-of-stock item');
+
+  await vendor.page.click('#outList [data-stock="9779"]');
+  await vendor.page.waitForFunction(() => document.querySelector('#outCount').textContent === '0');
+  await page.reload();
+  await page.fill('#search', 'E-Pickle Powder 100g');
+  await page.waitForSelector('#grid [data-inc="9779"]');
+  assert.deepEqual([...errors, ...admin.errors, ...vendor.errors], []);
 });

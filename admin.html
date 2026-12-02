@@ -3,25 +3,27 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>KRIP Staff · Orders</title>
-  <meta name="robots" content="noindex" />
-  <meta name="theme-color" content="#0a7f3f" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a7f3f'/%3E%3Ctext x='16' y='22' font-family='Arial,sans-serif' font-size='17' font-weight='700' text-anchor='middle' fill='%23fff'%3EK%3C/text%3E%3C/svg%3E" />
+  <title>Admin portal · Madhuram Super Market</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0d2a1b" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230d2a1b'/%3E%3Ctext x='16' y='22' font-family='Arial,sans-serif' font-size='17' font-weight='800' text-anchor='middle' fill='%2319b35d'%3EA%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
-  <link rel="stylesheet" href="admin.css" />
+  <link rel="stylesheet" href="portal.css" />
 </head>
-<body class="staff">
+<body class="staff portal-admin" data-portal="admin">
   <script src="icons.js"></script>
   <header class="topbar">
     <div class="container topbar-row staff-row">
-      <a href="/" class="brand" aria-label="Open the shop">
-        <span class="brand-name">KRIP</span>
-        <span class="brand-sub">Staff</span>
+      <a href="/" class="brand" aria-label="Admin portal home">
+        <span class="brand-name">madhuram</span>
+        <span class="brand-sub">Admin portal</span>
       </a>
-      <nav class="staff-nav" id="staffNav" aria-label="Staff sections" hidden>
+      <nav class="staff-nav" id="staffNav" aria-label="Admin sections" hidden>
         <button type="button" class="tab on" data-view="orders">Orders</button>
-        <button type="button" class="tab owner-only" data-view="settings">Settings</button>
-        <button type="button" class="tab owner-only" data-view="report">Report</button>
+        <button type="button" class="tab" data-view="stock">Stock</button>
+        <button type="button" class="tab" data-view="vendors">Vendors</button>
+        <button type="button" class="tab" data-view="settings">Settings</button>
+        <button type="button" class="tab" data-view="report">Report</button>
       </nav>
       <div class="staff-user">
         <span id="staffUser" class="muted small"></span>
@@ -33,14 +35,12 @@
   <main class="container staff-main">
     <!-- Sign in -->
     <section id="loginView" class="panel login-panel" hidden>
-      <h1>Staff sign-in</h1>
-      <p class="muted">Madhuram Super Market</p>
+      <span class="login-badge">Admin portal</span>
+      <h1>Sign in</h1>
+      <p class="muted">Madhuram Super Market · for the owner only</p>
       <form id="loginForm" class="form" novalidate>
-        <label class="field"><span class="field-label">Role</span>
-          <select id="loginUser" class="input">
-            <option value="shop">Shopkeeper</option>
-            <option value="owner">Owner</option>
-          </select>
+        <label class="field"><span class="field-label">Username</span>
+          <input id="loginUser" class="input" autocomplete="username" autocapitalize="none" spellcheck="false" value="owner" />
         </label>
         <label class="field"><span class="field-label">Password</span>
           <input id="loginPass" class="input" type="password" autocomplete="current-password" />
@@ -70,7 +70,70 @@
       <div class="orders" id="orderList" role="list"></div>
     </section>
 
-    <!-- Owner settings -->
+    <!-- Stock -->
+    <section id="stockView" hidden>
+      <div class="toolbar">
+        <label class="search staff-search stock-search">
+          <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+          <input id="stockSearch" type="search" placeholder="Find a product to mark out of stock" aria-label="Find a product" />
+        </label>
+      </div>
+      <div class="panel stock-panel" id="stockResultsWrap" hidden>
+        <h2>Search results</h2>
+        <div class="stock-list" id="stockResults"></div>
+      </div>
+      <div class="panel stock-panel">
+        <h2>Out of stock now <span class="count-pill" id="outCount">0</span></h2>
+        <p class="muted small">Customers see these as “Out of stock” and cannot order them.</p>
+        <div class="stock-list" id="outList"></div>
+      </div>
+    </section>
+
+    <!-- Vendors -->
+    <section id="vendorsView" hidden>
+      <div class="panel share-panel">
+        <div class="set-intro">
+          <h2>Share the vendor portal</h2>
+          <p class="muted">Give your shop staff this link and a vendor account. They can handle orders, dispatch and stock. They cannot see settings, delivery margins or reports.</p>
+        </div>
+        <div class="links">
+          <div class="link-box"><span>Vendor portal</span><code id="vendorLink"></code>
+            <button type="button" class="btn btn-sm btn-tint" data-copy="vendorLink">Copy</button></div>
+          <div class="link-box"><span>Shop (customers)</span><code id="shopLink"></code>
+            <button type="button" class="btn btn-sm btn-secondary" data-copy="shopLink">Copy</button></div>
+          <div class="link-box"><span>Admin portal (you)</span><code id="adminLink"></code>
+            <button type="button" class="btn btn-sm btn-secondary" data-copy="adminLink">Copy</button></div>
+        </div>
+      </div>
+
+      <form id="newVendorForm" class="panel settings" novalidate>
+        <div class="set-section">
+          <div class="set-intro">
+            <h2>Add a vendor account</h2>
+            <p class="muted">One account per person: everyone has their own password, and you can remove one person's access without affecting the others.</p>
+          </div>
+          <div class="set-fields two">
+            <label class="field"><span class="field-label">Username</span>
+              <input id="nvUser" class="input" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. ravi" />
+            </label>
+            <label class="field"><span class="field-label">Password (8 or more characters)</span>
+              <input id="nvPass" class="input" type="password" autocomplete="new-password" />
+            </label>
+          </div>
+        </div>
+        <div class="set-foot">
+          <p class="field-err" id="nvErr" role="alert"></p>
+          <button type="submit" class="btn btn-primary">Add account</button>
+        </div>
+      </form>
+
+      <div class="panel">
+        <div class="panel-head"><h2>Accounts</h2></div>
+        <div id="userList"></div>
+      </div>
+    </section>
+
+    <!-- Settings -->
     <section id="settingsView" hidden>
       <form id="settingsForm" class="panel settings" novalidate>
         <div class="set-section">
@@ -81,7 +144,7 @@
           <div class="set-fields">
             <label class="field"><span class="field-label">Free delivery for orders of (₹)</span>
               <input id="setFree" class="input" inputmode="decimal" placeholder="Leave blank to turn off" />
-              <span class="hint-text">Item totals at or above this pay no delivery charge, store fee included.</span>
+              <span class="hint-text">Item totals at or above this pay no delivery charge, store fee included. The shop shows a free-delivery bar.</span>
             </label>
             <label class="field"><span class="field-label">Store fee per delivery (₹)</span>
               <input id="setStoreFee" class="input" inputmode="decimal" />
@@ -126,13 +189,10 @@
       <form id="passwordForm" class="panel settings" novalidate>
         <div class="set-section">
           <div class="set-intro">
-            <h2>Passwords</h2>
-            <p class="muted">Changing a password signs that person out everywhere.</p>
+            <h2>Your password</h2>
+            <p class="muted">Changing it signs you out everywhere. Vendor passwords are on the Vendors page.</p>
           </div>
-          <div class="set-fields two">
-            <label class="field"><span class="field-label">Account</span>
-              <select id="pwUser" class="input"><option value="shop">Shopkeeper</option><option value="owner">Owner (you)</option></select>
-            </label>
+          <div class="set-fields">
             <label class="field"><span class="field-label">New password (8 or more characters)</span>
               <input id="pwNew" class="input" type="password" autocomplete="new-password" />
             </label>
@@ -145,7 +205,7 @@
       </form>
     </section>
 
-    <!-- Owner report -->
+    <!-- Report -->
     <section id="reportView" hidden>
       <div class="toolbar">
         <div class="seg" id="reportDays" aria-label="Period">
@@ -159,6 +219,6 @@
   </main>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="admin.js"></script>
+  <script src="portal.js"></script>
 </body>
 </html>

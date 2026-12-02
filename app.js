@@ -27,6 +27,7 @@ const areaById = new Map(AREAS.map(a => [a.id, a]));
 // ---------- Server ----------
 const ONLINE = location.protocol === 'http:' || location.protocol === 'https:';
 let CONFIG = { store: {}, freeDeliveryThreshold: null, payments: { online: false }, addressLookup: false };
+let OUT = new Set(); // products the shop has marked out of stock (vendor portal)
 
 async function api(path, { method = 'GET', body } = {}) {
   if (!ONLINE) throw new Error('To order, open the shop through the KRIP server (npm start).');
@@ -147,11 +148,13 @@ function control(p) {
   const q = cart[p.id] || 0;
   const id = esc(p.id);
   const unit = p.kg ? '250 g' : 'one';
+  const out = OUT.has(p.id);
+  if (!q && out) return '<span class="sold-out">Out of stock</span>';
   return q
     ? `<div class="stepper${p.kg ? ' wide' : ''}">
         <button type="button" data-dec="${id}" aria-label="Remove ${unit} of ${esc(p.name)}">${icon('minus')}</button>
         <span>${qtyText(p, q)}</span>
-        <button type="button" data-inc="${id}" aria-label="Add ${unit} more of ${esc(p.name)}">${icon('plus')}</button>
+        <button type="button" data-inc="${id}" aria-label="Add ${unit} more of ${esc(p.name)}" ${out ? 'disabled' : ''}>${icon('plus')}</button>
       </div>`
     : `<button type="button" class="add" data-inc="${id}" aria-label="Add ${esc(p.name)} to cart">ADD</button>`;
 }
@@ -540,10 +543,31 @@ function refreshQuote() {
   }, 150);
 }
 
+// The shop can mark items out of stock at any time; check again when the cart opens and every two minutes.
+async function refreshStock() {
+  if (!ONLINE) return;
+  try {
+    const { outOfStock } = await api('/api/stock');
+    const next = new Set(outOfStock);
+    if (next.size === OUT.size && [...next].every(id => OUT.has(id))) return;
+    OUT = next;
+    renderAll();
+  } catch { /* keep what we know */ }
+}
+
+function removeOutOfStock() {
+  const gone = cartItems().filter(x => OUT.has(x.p.id));
+  gone.forEach(x => { delete cart[x.p.id]; });
+  saveCart();
+  renderAll();
+  toast(gone.length === 1 ? `Removed ${gone[0].p.name}` : `Removed ${gone.length} items`);
+}
+
 function change(id, delta, from) {
   const p = byId[id];
   if (!p) return;
   const before = cart[id] || 0;
+  if (delta > 0 && OUT.has(id)) return toast('Sorry, this item is out of stock');
   const q = before + delta;
   if (q > p.max) return toast(`You can add up to ${qtyText(p, p.max)} of this item`);
   if (q <= 0) delete cart[id];
@@ -626,6 +650,7 @@ let lastFocus = null;
 
 function openDrawer(mode = 'cart') {
   drawerMode = mode;
+  if (mode === 'cart') refreshStock();
   renderDrawer();
   const drawer = $('#drawer');
   if (!drawer.classList.contains('open')) lastFocus = document.activeElement;
@@ -694,7 +719,7 @@ function renderCart() {
       ${t.items.map(({ p, qty }) => `
         <div class="line">
           <div class="mini">${photo(p)}</div>
-          <div class="line-info"><p>${esc(p.name)}</p><small>${p.kg ? `${inr(p.price)} per kg` : esc(p.size)}</small>
+          <div class="line-info"><p>${esc(p.name)}</p><small>${p.kg ? `${inr(p.price)} per kg` : esc(p.size)}</small>${OUT.has(p.id) ? '<small class="out-note">Out of stock</small>' : ''}
             <div class="line-price">${p.mrp > p.price ? `<s>${inr(lineTotal(p, qty, p.mrp))}</s>` : ''}${inr(lineTotal(p, qty))}</div></div>
           <div class="line-r"><div class="ctl" data-ctl="${esc(p.id)}">${control(p)}</div></div>
         </div>`).join('')}
@@ -734,7 +759,9 @@ function renderCart() {
 
   let btn;
   const go = text => `<span class="go">${text}${icon('chevron-right', 'ic-sm')}</span>`;
-  if (!user()) btn = `<button type="button" class="pay-cta pay" data-act="login-checkout"><span>${inr(t.total)}<small>TOTAL</small></span>${go('Login to proceed')}</button>`;
+  const outItems = t.items.filter(x => OUT.has(x.p.id)).length;
+  if (outItems) btn = `<button type="button" class="pay-cta pay center" data-act="remove-out">Remove ${outItems === 1 ? 'the item' : `${outItems} items`} that ${outItems === 1 ? 'is' : 'are'} out of stock</button>`;
+  else if (!user()) btn = `<button type="button" class="pay-cta pay" data-act="login-checkout"><span>${inr(t.total)}<small>TOTAL</small></span>${go('Login to proceed')}</button>`;
   else if (!addressReady()) btn = '<button type="button" class="pay-cta pay center" data-act="addr">Add delivery address</button>';
   else if (!ONLINE) btn = '<button type="button" class="pay-cta pay center" disabled>Ordering is offline</button>';
   else if (!q) btn = `<button type="button" class="pay-cta pay center" disabled>${quoteError ? 'Delivery unavailable' : 'Calculating delivery…'}</button>`;
@@ -781,7 +808,9 @@ async function placeOrder() {
     if (!res.payment) emit('krip:ordered', { id: res.order.id });
     if (res.payment) await payOnline(res.order.id, res.payment);
   } catch (e) {
-    if (e.status === 409) quote = null; // prices changed: fetch a fresh quote
+    if (e.data?.outOfStock) e.data.outOfStock.forEach(id => OUT.add(id)); // sold out since the page loaded
+    else if (e.status === 409) quote = null; // prices changed: fetch a fresh quote
+    refreshControls();
     toast(e.message);
     renderCart();
     refreshQuote();
@@ -1452,6 +1481,7 @@ function act(name, el) {
     case 'more': showMore(); break;
     case 'home': goHome(); break;
     case 'free-rules': showFreeRules(); break;
+    case 'remove-out': removeOutOfStock(); break;
     case 'deal-close':
       dealClosed = true;
       session$.set('krip.dealClosed', '1');
@@ -1540,7 +1570,10 @@ setInterval(rotateHint, 2600);
   if (ONLINE) {
     try {
       CONFIG = await api('/api/config');
+      OUT = new Set(CONFIG.outOfStock || []);
+      if (OUT.size) refreshControls();
     } catch { /* browsing still works; ordering shows a clear message */ }
+    setInterval(() => { if (!document.hidden) refreshStock(); }, 120000);
     renderStoreLine();
     renderDealBar();
     layoutVars();

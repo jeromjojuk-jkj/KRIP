@@ -4,6 +4,17 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
 const pick = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
+const hostname = v => String(v || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[:/].*$/, '');
+
+/**
+ * Port of the admin or vendor site. Each site gets its own port unless it has its own web address (host), in
+ * which case it shares the shop's port and requests are told apart by address. "0" or "off" means no own port.
+ */
+function sitePort(given, host, fallback) {
+  if (given === '0' || given === 'off') return null;
+  if (given) return Number(given);
+  return host ? null : fallback;
+}
 
 function loadConfig(env = process.env) {
   const production = env.NODE_ENV === 'production';
@@ -12,6 +23,14 @@ function loadConfig(env = process.env) {
     production,
     port: Number(env.PORT) || 8080,
     host: env.HOST || '0.0.0.0',
+    // Three websites from one server and one database: the shop for customers, the admin portal for the owner
+    // and the vendor portal for the shop staff. Locally they are three ports; in production give each its own
+    // web address (SHOP_HOST, ADMIN_HOST, VENDOR_HOST) and point all three at the shop port.
+    sites: {
+      shop: { port: Number(env.PORT) || 8080, host: hostname(env.SHOP_HOST) },
+      admin: { port: sitePort(env.ADMIN_PORT, env.ADMIN_HOST, 8081), host: hostname(env.ADMIN_HOST) },
+      vendor: { port: sitePort(env.VENDOR_PORT, env.VENDOR_HOST, 8082), host: hostname(env.VENDOR_HOST) },
+    },
     dbFile: env.KRIP_DB_FILE === ':memory:' ? null : env.KRIP_DB_FILE || path.join(ROOT, 'var', 'krip-db.json'),
     cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === '1' : production,
     // Behind a reverse proxy or hosting platform every request comes from the proxy's address; set TRUST_PROXY=1
@@ -56,6 +75,13 @@ function loadConfig(env = process.env) {
   }
   if (production && config.payments.provider === 'mock') problems.push('Simulated payments cannot run in production');
   if (production && config.courier.provider === 'mock') problems.push('A simulated courier cannot run in production');
+  const { shop, admin, vendor } = config.sites;
+  if (!admin.port && !admin.host) problems.push('The admin portal needs ADMIN_PORT or ADMIN_HOST');
+  if (!vendor.port && !vendor.host) problems.push('The vendor portal needs VENDOR_PORT or VENDOR_HOST');
+  const hosts = [shop.host, admin.host, vendor.host].filter(Boolean);
+  if (new Set(hosts).size !== hosts.length) problems.push('SHOP_HOST, ADMIN_HOST and VENDOR_HOST must be different addresses');
+  const ports = [shop.port, admin.port, vendor.port].filter(Boolean);
+  if (new Set(ports).size !== ports.length) problems.push('PORT, ADMIN_PORT and VENDOR_PORT must be different numbers');
   if (problems.length) throw new Error('KRIP configuration problem:\n- ' + problems.join('\n- '));
   return config;
 }

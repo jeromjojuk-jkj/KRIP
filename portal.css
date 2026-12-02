@@ -1,4 +1,4 @@
-/* KRIP staff dashboard. Uses the tokens, buttons and fields from styles.css. */
+/* KRIP admin and vendor portals. Uses the tokens, buttons and fields from styles.css. */
 body.staff { background: var(--canvas); }
 .staff-row { gap: 24px; }
 .staff-nav { display: flex; align-self: stretch; align-items: flex-end; gap: 4px; flex: 1; }
@@ -50,7 +50,7 @@ body.staff { background: var(--canvas); }
 .orow.open .expand .ic { transform: rotate(180deg); }
 
 /* Expanded order */
-.odetail { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 24px; padding: 4px 16px 20px; background: #faf9fb; }
+.odetail { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 24px; padding: 4px 16px 20px; background: #f5faf7; }
 .odetail h3 { font-size: 12.5px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
 .odetail p { margin-bottom: 4px; }
 .odetail .link-row { display: flex; gap: 14px; margin-top: 8px; font-size: 13.5px; }
@@ -116,4 +116,56 @@ body.staff { background: var(--canvas); }
   .set-fields.two { grid-template-columns: 1fr; }
   .span-2 { grid-column: auto; }
   .report { grid-template-columns: 1fr; }
+}
+
+/* Portal headers: the admin portal is dark so it is never mistaken for the vendor portal (green). */
+.portal-admin .topbar { background: linear-gradient(180deg, #0b2418, #12301f); }
+.portal-admin .tab.on { border-bottom-color: var(--brand-bright); }
+.portal-admin .brand-sub { color: #7ee0a8; opacity: 1; }
+.login-badge {
+  justify-self: start; display: inline-flex; padding: 4px 10px; border-radius: 999px; background: var(--brand-tint); color: var(--brand);
+  font-size: 12px; font-weight: 800; letter-spacing: .02em; margin-bottom: 4px;
+}
+.portal-admin .login-badge { background: #0b2418; color: #7ee0a8; }
+.login-help { margin-top: 10px; }
+
+/* Stock */
+.stock-search { flex: 1 1 420px; max-width: 560px; }
+.stock-panel { padding: 18px 20px; margin-bottom: 16px; }
+.stock-panel h2 { font-size: 16px; display: flex; align-items: center; gap: 8px; }
+.stock-panel > .muted { margin-top: 2px; }
+.count-pill { display: inline-grid; place-items: center; min-width: 24px; height: 22px; padding: 0 8px; border-radius: 999px; background: var(--canvas); font-size: 12.5px; font-weight: 800; }
+.stock-list { margin-top: 10px; border-top: 1px solid var(--line); }
+.stock-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.stock-row:last-child { border-bottom: 0; }
+.stock-name { min-width: 0; display: grid; }
+.stock-name b { font-weight: 700; font-size: 14px; }
+.stock-state { font-size: 12.5px; font-weight: 800; white-space: nowrap; }
+.stock-row.is-out .stock-name b { color: var(--ink-2); }
+
+/* Vendors */
+.share-panel { display: grid; grid-template-columns: 280px 1fr; gap: 32px; padding: 24px; margin-bottom: 16px; }
+.links { display: grid; gap: 10px; align-content: start; }
+.link-box { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--canvas); }
+.link-box span { font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.link-box code { font-size: 13.5px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.panel-head { padding: 16px 20px 8px; }
+.panel-head h2 { font-size: 16px; }
+.user-row { display: grid; grid-template-columns: minmax(120px, 1fr) 110px 170px 250px; align-items: center; gap: 16px; padding: 10px 20px; border-top: 1px solid var(--line); min-height: 52px; }
+.user-head { font-size: 12.5px; font-weight: 600; color: var(--muted); border-top: 0; padding-top: 4px; }
+.user-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.portal-tag { justify-self: start; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; }
+.portal-tag.admin { background: #0b2418; color: #7ee0a8; }
+.portal-tag.vendor { background: var(--brand-tint); color: var(--brand); }
+
+@media (max-width: 760px) {
+  .share-panel { grid-template-columns: 1fr; gap: 16px; padding: 20px 16px; }
+  .link-box { grid-template-columns: 1fr auto; }
+  .link-box span { grid-column: 1 / -1; }
+  .user-row { grid-template-columns: 1fr auto; padding: 12px 16px; }
+  .user-head { display: none; }
+  .user-row .muted.small { display: none; }
+  .user-actions { grid-column: 1 / -1; justify-content: flex-start; }
+  .stock-row { grid-template-columns: 1fr auto; }
+  .stock-state { display: none; }
 }

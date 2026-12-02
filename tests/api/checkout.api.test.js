@@ -57,9 +57,9 @@ test("owner's free-delivery setting: off by default, then free (store fee includ
   const quote = merch => s.post('/api/quote', { areaId: MUGALIVAKKAM, merchandise: merch });
 
   // Only the owner can change it.
-  assert.equal((await s.put('/api/staff/settings', { pricing: { freeDeliveryThreshold: 60 } })).status, 401);
+  assert.equal((await s.put('/api/staff/settings', { pricing: { freeDeliveryThreshold: 60 } }, { site: 'admin' })).status, 401);
   await s.login('shop');
-  assert.equal((await s.put('/api/staff/settings', { pricing: { freeDeliveryThreshold: 60 } }, { as: 'shop' })).status, 403);
+  assert.equal((await s.put('/api/staff/settings', { pricing: { freeDeliveryThreshold: 60 } }, { as: 'shop' })).status, 404, 'the vendor portal has no settings');
   await s.login('owner');
   const set = await s.put('/api/staff/settings', { pricing: { freeDeliveryThreshold: 60 } }, { as: 'owner' });
   assert.equal(set.status, 200);
@@ -119,4 +119,24 @@ test('customers can cancel before packing, not after', async () => {
   assert.equal((await s.post(`/api/staff/orders/${b.order.id}/pack`, {}, { as: 'shop' })).status, 200);
   const late = await s.post(`/api/orders/${b.order.id}/cancel`, { token: b.token });
   assert.equal(late.status, 409);
+});
+
+test('the vendor marks an item out of stock: the shop is told, and orders with it are refused until it is back', async () => {
+  await s.login('shop');
+  assert.equal((await s.put('/api/staff/stock', { id: 'no-such-item', inStock: false }, { as: 'shop' })).status, 404);
+  assert.equal((await s.put('/api/staff/stock', { id: PICKLE.id, inStock: false }, { as: 'shop' })).status, 200);
+  assert.deepEqual((await s.get('/api/stock')).data.outOfStock, [PICKLE.id]);
+  assert.deepEqual((await s.get('/api/config')).data.outOfStock, [PICKLE.id]);
+  const listed = (await s.get('/api/staff/stock', { as: 'shop' })).data.out;
+  assert.equal(listed[0].id, PICKLE.id);
+  assert.equal(listed[0].by, 'shop');
+
+  const refused = await s.post('/api/orders', orderBody());
+  assert.equal(refused.status, 409);
+  assert.match(refused.data.error, /out of stock/);
+  assert.deepEqual(refused.data.outOfStock, [PICKLE.id]);
+
+  assert.equal((await s.put('/api/staff/stock', { id: PICKLE.id, inStock: true }, { as: 'shop' })).status, 200);
+  assert.deepEqual((await s.get('/api/stock')).data.outOfStock, []);
+  assert.equal((await s.post('/api/orders', orderBody())).status, 201);
 });

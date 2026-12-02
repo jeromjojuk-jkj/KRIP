@@ -1,5 +1,6 @@
 'use strict';
-// Staff sign-in: the owner (settings + everything) and the shopkeeper (orders and dispatch).
+// Staff sign-in. The owner signs in to the admin portal (everything); vendor accounts (the shop staff) sign in to
+// the vendor portal (orders, dispatch and stock). The owner can add and remove vendor accounts.
 const crypto = require('node:crypto');
 
 const ROLES = { owner: 'owner', shop: 'shopkeeper' };
@@ -17,25 +18,31 @@ function checkPassword(password, record) {
 }
 
 /**
- * Makes sure both staff accounts exist. Passwords come from KRIP_OWNER_PASSWORD / KRIP_SHOP_PASSWORD the first
- * time; if those are not set, random ones are created and printed once so the owner can sign in and change them.
+ * First start: creates the admin account "owner" and the first vendor account "shop". Passwords come from
+ * KRIP_OWNER_PASSWORD / KRIP_SHOP_PASSWORD; if those are not set, random ones are created and printed once so the
+ * owner can sign in and change them. A vendor account the owner removed later is not created again.
  */
 function ensureStaff(db, { ownerPassword, shopPassword }, log = console.log) {
-  for (const [user, given] of [['owner', ownerPassword], ['shop', shopPassword]]) {
-    if (db.data.staff[user]) continue;
+  const staff = db.data.staff;
+  const has = role => Object.values(staff).some(r => r.role === role);
+  if (has(ROLES.shop)) db.data.vendorCreated = true;
+  const create = (user, given, portal) => {
     const password = given || crypto.randomBytes(9).toString('base64url');
-    db.data.staff[user] = { role: ROLES[user], ...hashPassword(password) };
-    if (!given) log(`[krip] Created the "${user}" sign-in with password: ${password}  (change it in Settings)`);
-  }
+    staff[user] = { role: ROLES[user], ...hashPassword(password), createdAt: new Date().toISOString() };
+    if (!given) log(`[krip] Created the ${portal} sign-in "${user}" with password: ${password}  (change it in the admin portal)`);
+  };
+  if (!has(ROLES.owner)) create('owner', ownerPassword, 'admin portal');
+  if (!db.data.vendorCreated && !staff.shop) create('shop', shopPassword, 'vendor portal');
+  db.data.vendorCreated = true;
   db.save();
 }
 
 function createSessions() {
   const sessions = new Map(); // token → { user, role, expires }
   return {
-    start(user, role) {
+    start(user, role, site) {
       const token = crypto.randomBytes(32).toString('base64url');
-      sessions.set(token, { user, role, expires: Date.now() + SESSION_HOURS * 3600e3 });
+      sessions.set(token, { user, role, site, expires: Date.now() + SESSION_HOURS * 3600e3 });
       return token;
     },
     get(token) {

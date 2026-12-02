@@ -57,42 +57,53 @@ function cookie(name, value, { maxAge, secure }) {
     (maxAge !== undefined ? `; Max-Age=${maxAge}` : '');
 }
 
-// Only these files are served. Everything else in the folder (server code, tests, spreadsheets, the full
-// delivery data with the store fee, private/) stays private even though it sits next to the site.
-const PUBLIC_FILES = new Set([
-  'index.html', 'admin.html', 'styles.css', 'admin.css', 'app.js', 'admin.js', 'icons.js', 'motion.js',
-  'data/products.js', 'data/chennai-areas.js',
-]);
-// Category pictures and the typeface (with its licence).
-const PUBLIC_DIRS = [/^assets\/categories\/[a-z]+\.webp$/, /^assets\/fonts\/[a-z0-9-]+\.woff2$/, /^assets\/fonts\/OFL\.txt$/];
+// What each website may serve. Everything else in the folder (server code, tests, spreadsheets, the full
+// delivery data with the store fee, private/) stays private even though it sits next to the sites.
+const ASSETS = [/^assets\/categories\/[a-z]+\.webp$/, /^assets\/fonts\/[a-z0-9-]+\.woff2$/, /^assets\/fonts\/OFL\.txt$/];
+const SITES = {
+  shop: { home: 'index.html', files: ['index.html', 'styles.css', 'app.js', 'icons.js', 'motion.js', 'data/products.js', 'data/chennai-areas.js'] },
+  admin: { home: 'admin.html', files: ['admin.html', 'styles.css', 'portal.css', 'portal.js', 'icons.js', 'data/products.js'] },
+  vendor: { home: 'vendor.html', files: ['vendor.html', 'styles.css', 'portal.css', 'portal.js', 'icons.js', 'data/products.js'] },
+};
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
 };
 
-function serveStatic(root, urlPath, res, method) {
-  let rel = decodeURIComponent(urlPath).replace(/^\/+/, '');
-  if (rel === '' || rel === 'admin') rel = rel === 'admin' ? 'admin.html' : 'index.html';
-  if (!(PUBLIC_FILES.has(rel) || PUBLIC_DIRS.some(rx => rx.test(rel)))) return false;
+function serveStatic(root, urlPath, res, method, site = 'shop') {
+  const allowed = SITES[site];
+  let rel;
+  try {
+    rel = decodeURIComponent(urlPath).replace(/^\/+/, '');
+  } catch {
+    return false; // malformed address
+  }
+  if (rel === '') rel = allowed.home;
+  if (!(allowed.files.includes(rel) || ASSETS.some(rx => rx.test(rel)))) return false;
   const file = path.join(root, rel);
   if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) return false;
   const body = fs.readFileSync(file);
+  const html = rel.endsWith('.html');
   res.writeHead(200, {
     'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
     'Content-Length': body.length,
-    'Cache-Control': rel.endsWith('.html') ? 'no-cache' : rel.startsWith('assets/') ? 'public, max-age=86400' : 'public, max-age=300',
+    'Cache-Control': html ? 'no-cache' : rel.startsWith('assets/') ? 'public, max-age=86400' : 'public, max-age=300',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
-    ...(rel.endsWith('.html') ? { 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" } : {}),
+    ...(html ? { 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" } : {}),
+    ...(site !== 'shop' ? { 'X-Robots-Tag': 'noindex, nofollow' } : {}), // keep the portals out of search engines
   });
   res.end(method === 'HEAD' ? undefined : body);
   return true;
 }
 
-/** Tiny fixed-window rate limiter, per key (usually the client IP). */
+/**
+ * Tiny fixed-window rate limiter, per key (usually the client IP). Calling it counts one hit and says whether the
+ * key is still within the limit; `blocked(key)` only checks (used to count failed sign-ins only).
+ */
 function rateLimiter(limit, windowMs) {
   const hits = new Map();
-  return key => {
+  const hit = key => {
     const now = Date.now();
     const entry = hits.get(key);
     if (!entry || now - entry.start > windowMs) {
@@ -103,6 +114,11 @@ function rateLimiter(limit, windowMs) {
     entry.count += 1;
     return entry.count <= limit;
   };
+  hit.blocked = key => {
+    const entry = hits.get(key);
+    return !!entry && Date.now() - entry.start <= windowMs && entry.count >= limit;
+  };
+  return hit;
 }
 
-module.exports = { send, readBody, parseCookies, cookie, serveStatic, rateLimiter, PUBLIC_FILES };
+module.exports = { send, readBody, parseCookies, cookie, serveStatic, rateLimiter, SITES };

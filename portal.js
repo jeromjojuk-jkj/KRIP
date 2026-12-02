@@ -1,5 +1,8 @@
-// KRIP staff dashboard: orders for the shopkeeper (pack, dispatch with Shiprocket Quick, track, cash),
-// plus settings and the delivery report for the owner.
+// KRIP portals. One script for both:
+//   admin portal  (admin.html, the owner): orders, stock, vendor accounts and links, settings, delivery report
+//   vendor portal (vendor.html, the shop staff): orders (pack, dispatch with Shiprocket Quick, track, cash), stock
+// The server decides what each portal may do; this page only shows what its portal has.
+const PORTAL = document.body.dataset.portal === 'admin' ? 'admin' : 'vendor';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -9,11 +12,13 @@ const inr = n => {
 };
 const fmtTime = iso => (iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
 const icon = (name, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const norm = v => String(v || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim();
 
 const PAY = {
   cod_due: ['Cash on delivery', 'pay-due'], cod_collected: ['Cash collected', 'pay-ok'], paid: ['Paid online', 'pay-ok'],
   pending: ['Not paid yet', 'pay-bad'], refund_due: ['Refund due', 'pay-bad'],
 };
+const VIEWS = $$('#staffNav [data-view]').map(b => b.dataset.view);
 
 let me = null;
 let filter = 'active';
@@ -23,6 +28,7 @@ const expanded = new Set(); // order ids with details open
 const quotes = {};          // order id → rider quotes
 const busy = new Set();
 let refreshTimer;
+let reportDays = 7;
 
 async function api(path, { method = 'GET', body } = {}) {
   let res;
@@ -50,12 +56,12 @@ function toast(msg) {
 function showLogin() {
   me = null;
   clearTimeout(refreshTimer);
-  ['ordersView', 'settingsView', 'reportView'].forEach(id => { $('#' + id).hidden = true; });
+  VIEWS.forEach(v => { $(`#${v}View`).hidden = true; });
   $('#staffNav').hidden = true;
   $('#signOut').hidden = true;
   $('#staffUser').textContent = '';
   $('#loginView').hidden = false;
-  $('#loginPass').focus();
+  ($('#loginUser').value ? $('#loginPass') : $('#loginUser')).focus();
 }
 
 function signedIn(user) {
@@ -63,16 +69,15 @@ function signedIn(user) {
   $('#loginView').hidden = true;
   $('#staffNav').hidden = false;
   $('#signOut').hidden = false;
-  $('#staffUser').textContent = me.role === 'owner' ? 'Owner' : 'Shopkeeper';
-  $$('.owner-only').forEach(b => { b.hidden = me.role !== 'owner'; });
-  show('orders');
+  $('#staffUser').textContent = PORTAL === 'admin' ? `Admin · ${me.user}` : `Vendor · ${me.user}`;
+  show(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'orders');
 }
 
 $('#loginForm').addEventListener('submit', async e => {
   e.preventDefault();
   $('#loginErr').textContent = '';
   try {
-    signedIn(await api('/api/staff/login', { method: 'POST', body: { username: $('#loginUser').value, password: $('#loginPass').value } }));
+    signedIn(await api('/api/staff/login', { method: 'POST', body: { username: $('#loginUser').value.trim(), password: $('#loginPass').value } }));
     $('#loginPass').value = '';
   } catch (err) {
     $('#loginErr').textContent = err.message;
@@ -87,11 +92,12 @@ $('#signOut').addEventListener('click', async () => {
 // ---------- Views ----------
 function show(view) {
   $$('#staffNav .tab').forEach(b => b.classList.toggle('on', b.dataset.view === view));
-  $('#ordersView').hidden = view !== 'orders';
-  $('#settingsView').hidden = view !== 'settings';
-  $('#reportView').hidden = view !== 'report';
+  VIEWS.forEach(v => { $(`#${v}View`).hidden = v !== view; });
+  history.replaceState(null, '', view === 'orders' ? location.pathname : `#${view}`);
   clearTimeout(refreshTimer);
   if (view === 'orders') loadOrders();
+  if (view === 'stock') loadStock();
+  if (view === 'vendors') loadVendors();
   if (view === 'settings') loadSettings();
   if (view === 'report') loadReport();
 }
@@ -136,7 +142,7 @@ const btn = (o, act, label, cls = 'btn-secondary') =>
   `<button type="button" class="btn btn-sm ${cls}" data-act="${act}" data-id="${esc(o.id)}" ${busy.has(o.id) ? 'disabled' : ''}>${label}</button>`;
 
 function economics(o) {
-  const e = o.economics;
+  const e = o.economics; // only the admin portal receives these
   if (!e) return '';
   const cost = e.courierActual ?? e.courierEstimate;
   return `
@@ -288,8 +294,205 @@ $('#orderList').addEventListener('click', e => {
   renderOrders();
 });
 
-// ---------- Settings (owner) ----------
+// ---------- Stock: mark products out of stock / back in stock ----------
+let catalogue = null;   // products from data/products.js, loaded the first time the Stock page opens
+let outOfStock = [];    // [{ id, name, at, by }]
+
+function loadCatalogue() {
+  if (catalogue) return Promise.resolve(catalogue);
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'data/products.js';
+    s.onload = () => {
+      const c = window.KRIP_CATALOG;
+      catalogue = c.products.map(([id, name, d, price, , size, , kg]) => ({
+        id: String(id), name, size: kg ? 'per kg' : size, price, dept: c.departments[d].name, key: ' ' + norm(name) + ' ',
+      }));
+      resolve(catalogue);
+    };
+    s.onerror = () => reject(new Error('Could not load the product list'));
+    document.head.appendChild(s);
+  });
+}
+
+function stockRow(p, out) {
+  return `
+    <div class="stock-row${out ? ' is-out' : ''}">
+      <div class="stock-name"><b>${esc(p.name)}</b><span class="cell-sub">${esc([p.dept, p.size, p.price ? inr(p.price) : ''].filter(Boolean).join(' · '))}${out?.at ? ` · marked by ${esc(out.by)}, ${fmtTime(out.at)}` : ''}</span></div>
+      <span class="stock-state ${out ? 'pay-bad' : 'pay-ok'}">${out ? 'Out of stock' : 'In stock'}</span>
+      <button type="button" class="btn btn-sm ${out ? 'btn-tint' : 'btn-secondary'}" data-stock="${esc(p.id)}" data-in="${out ? '1' : '0'}">${out ? 'Back in stock' : 'Mark out of stock'}</button>
+    </div>`;
+}
+
+function renderStock() {
+  const outIds = new Map(outOfStock.map(o => [o.id, o]));
+  const byId = catalogue ? new Map(catalogue.map(p => [p.id, p])) : new Map();
+  $('#outCount').textContent = outOfStock.length;
+  $('#outList').innerHTML = outOfStock.length
+    ? outOfStock.map(o => stockRow({ ...(byId.get(o.id) || { id: o.id, name: o.name }) }, o)).join('')
+    : '<p class="empty-state">Everything is in stock.</p>';
+  const q = norm($('#stockSearch').value);
+  $('#stockResultsWrap').hidden = !q;
+  if (!q) return;
+  if (!catalogue) { $('#stockResults').innerHTML = '<p class="empty-state">Loading products…</p>'; return; }
+  const words = q.split(' ');
+  const hits = catalogue.filter(p => words.every(w => p.key.includes(w))).slice(0, 30);
+  $('#stockResults').innerHTML = hits.length ? hits.map(p => stockRow(p, outIds.get(p.id))).join('') : '<p class="empty-state">No products match.</p>';
+}
+
+async function loadStock() {
+  try {
+    outOfStock = (await api('/api/staff/stock')).out;
+    renderStock();
+    await loadCatalogue();
+    renderStock();
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+let stockTimer;
+$('#stockSearch').addEventListener('input', () => {
+  clearTimeout(stockTimer);
+  stockTimer = setTimeout(renderStock, 120);
+});
+$('#stockView').addEventListener('click', async e => {
+  const b = e.target.closest('[data-stock]');
+  if (!b || b.disabled) return;
+  b.disabled = true;
+  try {
+    const inStock = b.dataset.in === '1';
+    await api('/api/staff/stock', { method: 'PUT', body: { id: b.dataset.stock, inStock } });
+    outOfStock = (await api('/api/staff/stock')).out;
+    toast(inStock ? 'Back in stock' : 'Marked out of stock');
+    renderStock();
+  } catch (err) {
+    toast(err.message);
+    b.disabled = false;
+  }
+});
+
+// ---------- Admin portal only ----------
 const val = id => $('#' + id).value.trim();
+
+async function loadVendors() {
+  try {
+    const [{ users }, links] = await Promise.all([api('/api/staff/users'), api('/api/staff/links')]);
+    $('#vendorLink').textContent = links.vendor;
+    $('#shopLink').textContent = links.shop;
+    $('#adminLink').textContent = links.admin;
+    renderUsers(users);
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+function renderUsers(users) {
+  $('#userList').innerHTML = `
+    <div class="user-row user-head" aria-hidden="true"><span>Username</span><span>Portal</span><span>Added</span><span></span></div>
+    ${users.map(u => `
+      <div class="user-row">
+        <b>${esc(u.user)}</b>
+        <span class="portal-tag ${u.portal}">${u.portal === 'admin' ? 'Admin' : 'Vendor'}</span>
+        <span class="muted small">${u.createdAt ? fmtTime(u.createdAt) : 'At first start'}</span>
+        <span class="user-actions">
+          ${u.portal === 'vendor' ? `<button type="button" class="btn btn-sm btn-secondary" data-user="${esc(u.user)}" data-uact="reset">Reset password</button>
+            <button type="button" class="btn btn-sm btn-danger" data-user="${esc(u.user)}" data-uact="remove">Remove</button>` : '<span class="muted small">You</span>'}
+        </span>
+      </div>`).join('')}`;
+}
+
+if (PORTAL === 'admin') {
+  $('#newVendorForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('#nvErr').textContent = '';
+    try {
+      const { users } = await api('/api/staff/users', { method: 'POST', body: { username: val('nvUser'), password: $('#nvPass').value } });
+      toast(`Vendor account "${val('nvUser').toLowerCase()}" added`);
+      $('#nvUser').value = '';
+      $('#nvPass').value = '';
+      renderUsers(users);
+    } catch (err) {
+      $('#nvErr').textContent = err.message;
+    }
+  });
+
+  $('#userList').addEventListener('click', async e => {
+    const b = e.target.closest('[data-uact]');
+    if (!b) return;
+    const user = b.dataset.user;
+    try {
+      if (b.dataset.uact === 'reset') {
+        const password = window.prompt(`New password for "${user}" (8 or more characters). They will be signed out.`);
+        if (!password) return;
+        await api('/api/staff/password', { method: 'POST', body: { user, password } });
+        toast(`Password for "${user}" changed`);
+      } else {
+        if (!window.confirm(`Remove the vendor account "${user}"? They are signed out straight away.`)) return;
+        const { users } = await api(`/api/staff/users/${encodeURIComponent(user)}`, { method: 'DELETE' });
+        renderUsers(users);
+        toast(`"${user}" removed`);
+      }
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+
+  $('#vendorsView').addEventListener('click', async e => {
+    const b = e.target.closest('[data-copy]');
+    if (!b) return;
+    const text = $('#' + b.dataset.copy).textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('Link copied');
+    } catch {
+      toast(text);
+    }
+  });
+
+  $('#settingsForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('#settingsErr').textContent = '';
+    try {
+      await api('/api/staff/settings', {
+        method: 'PUT',
+        body: {
+          pricing: { freeDeliveryThreshold: val('setFree'), storeFee: val('setStoreFee'), ratePerKm: val('setRate'), courierMinimum: val('setMin') },
+          liveQuotes: $('#setLive').checked,
+          pickup: {
+            name: val('pkName'), phone: val('pkPhone'), address: val('pkAddress'), pin: val('pkPin'), email: val('pkEmail'),
+            lat: val('pkLat'), lon: val('pkLon'), shiprocketLocation: val('pkSrLoc'),
+          },
+        },
+      });
+      toast('Settings saved');
+      loadSettings();
+    } catch (err) {
+      $('#settingsErr').textContent = err.message;
+    }
+  });
+
+  $('#passwordForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('#pwErr').textContent = '';
+    try {
+      await api('/api/staff/password', { method: 'POST', body: { user: me.user, password: $('#pwNew').value } });
+      $('#pwNew').value = '';
+      toast('Password changed. Please sign in again.');
+      showLogin();
+    } catch (err) {
+      $('#pwErr').textContent = err.message;
+    }
+  });
+
+  $('#reportDays').addEventListener('click', e => {
+    const b = e.target.closest('[data-days]');
+    if (!b) return;
+    reportDays = Number(b.dataset.days);
+    $$('#reportDays button').forEach(x => x.classList.toggle('on', x === b));
+    loadReport();
+  });
+}
 
 async function loadSettings() {
   try {
@@ -313,51 +516,6 @@ async function loadSettings() {
     toast(e.message);
   }
 }
-
-$('#settingsForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  $('#settingsErr').textContent = '';
-  try {
-    await api('/api/staff/settings', {
-      method: 'PUT',
-      body: {
-        pricing: { freeDeliveryThreshold: val('setFree'), storeFee: val('setStoreFee'), ratePerKm: val('setRate'), courierMinimum: val('setMin') },
-        liveQuotes: $('#setLive').checked,
-        pickup: {
-          name: val('pkName'), phone: val('pkPhone'), address: val('pkAddress'), pin: val('pkPin'), email: val('pkEmail'),
-          lat: val('pkLat'), lon: val('pkLon'), shiprocketLocation: val('pkSrLoc'),
-        },
-      },
-    });
-    toast('Settings saved');
-    loadSettings();
-  } catch (err) {
-    $('#settingsErr').textContent = err.message;
-  }
-});
-
-$('#passwordForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  $('#pwErr').textContent = '';
-  try {
-    await api('/api/staff/password', { method: 'POST', body: { user: $('#pwUser').value, password: $('#pwNew').value } });
-    $('#pwNew').value = '';
-    toast('Password changed');
-    if ($('#pwUser').value === 'owner') showLogin();
-  } catch (err) {
-    $('#pwErr').textContent = err.message;
-  }
-});
-
-// ---------- Report (owner) ----------
-let reportDays = 7;
-$('#reportDays').addEventListener('click', e => {
-  const b = e.target.closest('[data-days]');
-  if (!b) return;
-  reportDays = Number(b.dataset.days);
-  $$('#reportDays button').forEach(x => x.classList.toggle('on', x === b));
-  loadReport();
-});
 
 async function loadReport() {
   try {

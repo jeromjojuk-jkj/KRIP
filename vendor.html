@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Vendor portal · Madhuram Super Market</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0a7f3f" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a7f3f'/%3E%3Ctext x='16' y='22' font-family='Arial,sans-serif' font-size='17' font-weight='800' text-anchor='middle' fill='%23fff'%3EV%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="portal.css" />
+</head>
+<body class="staff portal-vendor" data-portal="vendor">
+  <script src="icons.js"></script>
+  <header class="topbar">
+    <div class="container topbar-row staff-row">
+      <a href="/" class="brand" aria-label="Vendor portal home">
+        <span class="brand-name">madhuram</span>
+        <span class="brand-sub">Vendor portal</span>
+      </a>
+      <nav class="staff-nav" id="staffNav" aria-label="Vendor sections" hidden>
+        <button type="button" class="tab on" data-view="orders">Orders</button>
+        <button type="button" class="tab" data-view="stock">Stock</button>
+      </nav>
+      <div class="staff-user">
+        <span id="staffUser" class="muted small"></span>
+        <button type="button" class="btn btn-secondary btn-sm" id="signOut" hidden>Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container staff-main">
+    <!-- Sign in -->
+    <section id="loginView" class="panel login-panel" hidden>
+      <span class="login-badge">Vendor portal</span>
+      <h1>Sign in</h1>
+      <p class="muted">Madhuram Super Market · orders, dispatch and stock</p>
+      <form id="loginForm" class="form" novalidate>
+        <label class="field"><span class="field-label">Username</span>
+          <input id="loginUser" class="input" autocomplete="username" autocapitalize="none" spellcheck="false" />
+        </label>
+        <label class="field"><span class="field-label">Password</span>
+          <input id="loginPass" class="input" type="password" autocomplete="current-password" />
+        </label>
+        <p class="field-err" id="loginErr" role="alert"></p>
+        <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+      </form>
+      <p class="muted small login-help">No account yet? Ask the shop owner to add you in the admin portal.</p>
+    </section>
+
+    <!-- Orders -->
+    <section id="ordersView" hidden>
+      <div class="toolbar">
+        <div class="seg" id="orderFilter" role="tablist" aria-label="Order status">
+          <button type="button" class="on" data-filter="active" role="tab">To do</button>
+          <button type="button" data-filter="unpaid" role="tab">Awaiting payment</button>
+          <button type="button" data-filter="done" role="tab">Completed</button>
+        </div>
+        <label class="search staff-search">
+          <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+          <input id="orderSearch" type="search" placeholder="Order number, name or phone" aria-label="Find an order" />
+        </label>
+        <span class="muted small" id="refreshedAt"></span>
+        <button type="button" class="icon-btn" id="refreshBtn" aria-label="Refresh orders">
+          <svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>
+        </button>
+      </div>
+      <div class="orders" id="orderList" role="list"></div>
+    </section>
+
+    <!-- Stock -->
+    <section id="stockView" hidden>
+      <div class="toolbar">
+        <label class="search staff-search stock-search">
+          <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+          <input id="stockSearch" type="search" placeholder="Find a product to mark out of stock" aria-label="Find a product" />
+        </label>
+      </div>
+      <div class="panel stock-panel" id="stockResultsWrap" hidden>
+        <h2>Search results</h2>
+        <div class="stock-list" id="stockResults"></div>
+      </div>
+      <div class="panel stock-panel">
+        <h2>Out of stock now <span class="count-pill" id="outCount">0</span></h2>
+        <p class="muted small">Customers see these as “Out of stock” and cannot order them.</p>
+        <div class="stock-list" id="outList"></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="portal.js"></script>
+</body>
+</html>

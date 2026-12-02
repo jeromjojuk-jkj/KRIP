@@ -457,6 +457,12 @@ a { color: var(--brand); }
 .stepper .ic { width: 16px; height: 16px; stroke-width: 2.6; }
 .stepper span { min-width: 16px; text-align: center; }
 .stepper.wide span { min-width: 44px; }
+.stepper button:disabled { opacity: .45; cursor: not-allowed; background: none; }
+.sold-out {
+  display: inline-flex; align-items: center; height: 34px; padding: 0 10px; border-radius: 9px; background: #fff;
+  border: 1px solid var(--line-2); color: var(--muted); font-size: 12px; font-weight: 800; white-space: nowrap;
+}
+.out-note { display: block; color: var(--danger) !important; font-weight: 800; }
 .stepper.flip { animation: flipIn .42s var(--spring); }
 @keyframes flipIn { from { transform: rotateX(-100deg); opacity: .2; } }
 

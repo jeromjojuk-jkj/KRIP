@@ -1,13 +1,16 @@
 'use strict';
-// KRIP server: serves the storefront and staff dashboard, and the JSON API behind checkout, payment,
-// Shiprocket Quick dispatch and tracking.
+// KRIP server: serves three websites from one process and one database, and the JSON API behind them:
+//   shop    the customer storefront (checkout, payment, tracking)
+//   admin   the owner's portal (orders, prices and settings, vendor accounts, stock, report)
+//   vendor  the shop staff's portal (orders, Shiprocket Quick dispatch and tracking, stock)
+// Each site answers only its own pages and API routes.
 const crypto = require('node:crypto');
 const P = require('../pricing.js');
 const { send, readBody, parseCookies, cookie, serveStatic, rateLimiter } = require('./http');
 const { HttpError, ProviderError } = require('./errors');
 const { createDb } = require('./db');
 const { loadCatalog } = require('./catalog');
-const { ensureStaff, createSessions, checkPassword, hashPassword } = require('./auth');
+const { ensureStaff, createSessions, checkPassword, hashPassword, ROLES } = require('./auth');
 const { createQuoter, customerView: quoteForCustomer } = require('./quote');
 const { createPayments } = require('./payments');
 const { createCourier } = require('./couriers');
@@ -16,6 +19,10 @@ const O = require('./orders');
 
 const FINAL = ['delivered', 'cancelled'];
 const TRACK_EVERY_MS = 20 * 1000;
+// Who may sign in to each portal, and its sign-in cookie. One cookie per portal, so signing in to one portal
+// never signs you out of the other in the same browser.
+const PORTALS = { admin: { role: ROLES.owner, cookie: 'krip_admin' }, vendor: { role: ROLES.shop, cookie: 'krip_vendor' } };
+const USERNAME = /^[a-z0-9][a-z0-9._-]{2,29}$/;
 
 function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   const catalog = loadCatalog(config.root);
@@ -36,9 +43,12 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   };
 
   const routes = [];
+  // A route belongs to the shop unless it is for staff: staff routes live on both portals, owner-only ones
+  // on the admin portal.
   const route = (method, path, handler, opts = {}) => {
     const pattern = new RegExp('^' + path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$');
-    routes.push({ method, pattern, handler, ...opts });
+    const sites = opts.sites || (opts.staff === 'owner' ? ['admin'] : opts.staff ? ['admin', 'vendor'] : ['shop']);
+    routes.push({ method, pattern, handler, ...opts, sites });
   };
 
   // ---------- helpers ----------
@@ -87,9 +97,40 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     db.save();
   }
 
-  function staffFor(req) {
-    return sessions.get(parseCookies(req.headers.cookie).krip_staff);
+  function staffFor(req, site) {
+    const portal = PORTALS[site];
+    const s = portal && sessions.get(parseCookies(req.headers.cookie)[portal.cookie]);
+    return s && s.site === site ? s : null;
   }
+
+  /** Which site a request is for: its web address when the sites have their own, otherwise the port it came in on. */
+  function siteFor(req, fallback) {
+    const host = String(req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
+    return Object.keys(config.sites).find(name => config.sites[name].host && config.sites[name].host === host) || fallback;
+  }
+
+  const boundPorts = {}; // the ports the sites actually listen on (set by whoever starts the servers)
+
+  /** The address of a site, for links shown in the admin portal. */
+  function siteUrl(name, req) {
+    const s = { ...config.sites[name], port: boundPorts[name] || config.sites[name].port };
+    const forwarded = config.trustProxy ? String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() : '';
+    const proto = forwarded || (req.socket.encrypted ? 'https' : 'http');
+    if (s.host) return `${config.production || proto === 'https' ? 'https' : proto}://${s.host}`;
+    const host = String(req.headers.host || 'localhost').replace(/:\d+$/, '');
+    return `${proto}://${host}:${s.port}`;
+  }
+
+  /** Staff changes must come from the portal's own pages (on top of JSON-only request bodies). */
+  function sameOrigin(req) {
+    const origin = req.headers.origin;
+    if (!origin) return true;
+    try { return new URL(origin).host === req.headers.host; } catch { return false; }
+  }
+
+  // Products the shop has marked out of stock: { productId: { at, by } }.
+  const stock = () => (db.data.stock ||= { out: {} });
+  const outOfStock = () => Object.keys(stock().out);
 
   // ---------- public: storefront ----------
   route('GET', '/api/config', () => ({
@@ -98,7 +139,10 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     payments: { online: Boolean(payments), provider: payments?.name || null, keyId: payments?.keyId || null },
     courier: courier.name,
     addressLookup: Boolean(geocoder),
+    outOfStock: outOfStock(),
   }));
+
+  route('GET', '/api/stock', () => ({ outOfStock: outOfStock() }));
 
   route('POST', '/api/quote', async ({ body, ip }) => {
     if (!limit.quote(ip)) throw new HttpError(429, 'Too many requests, please slow down');
@@ -115,6 +159,12 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const customer = O.validCustomer(body.customer);
     const address = O.validAddress(body.address, catalog);
     const items = O.pricedItems(body.items, catalog);
+    const gone = items.filter(i => stock().out[i.id]);
+    if (gone.length) {
+      throw new HttpError(409, gone.length === 1
+        ? `Sorry, ${gone[0].name} is out of stock. Please remove it to continue.`
+        : `Sorry, ${gone.length} items in your cart are out of stock. Please remove them to continue.`, { outOfStock: gone.map(i => i.id) });
+    }
     const tip = body.tip === undefined ? 0 : body.tip;
     if (!O.TIPS.includes(tip)) throw new HttpError(400, 'Choose a valid tip');
     const method = body.payment;
@@ -248,23 +298,45 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }
 
   // ---------- staff ----------
-  route('POST', '/api/staff/login', ({ body, ip, res }) => {
-    if (!limit.login(ip)) throw new HttpError(429, 'Too many attempts, please wait a minute');
-    const user = String(body.username || '').toLowerCase();
+  // Each portal takes only its own accounts: the owner's on the admin portal, vendor accounts on the vendor portal.
+  route('POST', '/api/staff/login', ({ body, ip, res, site }) => {
+    if (limit.login.blocked(ip)) throw new HttpError(429, 'Too many attempts, please wait a minute');
+    const user = String(body.username || '').trim().toLowerCase();
     const record = db.data.staff[user];
-    if (!checkPassword(String(body.password || ''), record)) throw new HttpError(401, 'Wrong username or password');
-    const token = sessions.start(user, record.role);
-    res.setHeader('Set-Cookie', cookie('krip_staff', token, { maxAge: sessions.maxAgeSeconds, secure: config.cookieSecure }));
-    return { user, role: record.role };
-  });
+    const ok = checkPassword(String(body.password || ''), record) && record.role === PORTALS[site].role;
+    if (!ok) {
+      limit.login(ip); // only failed attempts count towards the limit
+      throw new HttpError(401, 'Wrong username or password');
+    }
+    const token = sessions.start(user, record.role, site);
+    res.setHeader('Set-Cookie', cookie(PORTALS[site].cookie, token, { maxAge: sessions.maxAgeSeconds, secure: config.cookieSecure }));
+    return { user, role: record.role, portal: site };
+  }, { sites: ['admin', 'vendor'] });
 
-  route('POST', '/api/staff/logout', ({ req, res }) => {
-    sessions.end(parseCookies(req.headers.cookie).krip_staff);
-    res.setHeader('Set-Cookie', cookie('krip_staff', '', { maxAge: 0, secure: config.cookieSecure }));
+  route('POST', '/api/staff/logout', ({ req, res, site }) => {
+    sessions.end(parseCookies(req.headers.cookie)[PORTALS[site].cookie]);
+    res.setHeader('Set-Cookie', cookie(PORTALS[site].cookie, '', { maxAge: 0, secure: config.cookieSecure }));
     return { ok: true };
-  });
+  }, { sites: ['admin', 'vendor'] });
 
-  route('GET', '/api/staff/me', ({ staff }) => ({ user: staff.user, role: staff.role }), { staff: 'any' });
+  route('GET', '/api/staff/me', ({ staff, site }) => ({ user: staff.user, role: staff.role, portal: site }), { staff: 'any' });
+
+  // ---------- stock (both portals) ----------
+  route('GET', '/api/staff/stock', () => ({
+    out: Object.entries(stock().out)
+      .map(([id, s]) => ({ id, name: catalog.products.get(id)?.name || id, at: s.at, by: s.by }))
+      .sort((a, b) => b.at.localeCompare(a.at)),
+  }), { staff: 'any' });
+
+  route('PUT', '/api/staff/stock', ({ body, staff }) => {
+    const p = catalog.products.get(String(body.id || ''));
+    if (!p) throw new HttpError(404, 'No such product');
+    if (body.inStock === false) stock().out[p.id] = { at: new Date().toISOString(), by: staff.user };
+    else if (body.inStock === true) delete stock().out[p.id];
+    else throw new HttpError(400, 'Say whether the product is in stock');
+    db.save();
+    return { id: p.id, inStock: !stock().out[p.id] };
+  }, { staff: 'any' });
 
   route('GET', '/api/staff/orders', ({ query, staff }) => {
     const view = query.get('view') || 'active';
@@ -393,6 +465,37 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { ok: true };
   }, { staff: 'owner' });
 
+  const accounts = () => Object.entries(db.data.staff)
+    .map(([user, r]) => ({ user, portal: r.role === ROLES.owner ? 'admin' : 'vendor', createdAt: r.createdAt || null }))
+    .sort((a, b) => a.portal.localeCompare(b.portal) || a.user.localeCompare(b.user));
+
+  route('GET', '/api/staff/users', () => ({ users: accounts() }), { staff: 'owner' });
+
+  route('POST', '/api/staff/users', ({ body, staff }) => {
+    const user = String(body.username || '').trim().toLowerCase();
+    if (!USERNAME.test(user)) throw new HttpError(400, 'Use 3 to 30 letters, numbers, dots, dashes or underscores for the username');
+    if (db.data.staff[user]) throw new HttpError(409, 'That username is already taken');
+    if (String(body.password || '').length < 8) throw new HttpError(400, 'Use at least 8 characters for the password');
+    db.data.staff[user] = { role: ROLES.shop, ...hashPassword(String(body.password)), createdAt: new Date().toISOString(), createdBy: staff.user };
+    db.save();
+    return [201, { users: accounts() }];
+  }, { staff: 'owner' });
+
+  route('DELETE', '/api/staff/users/:user', ({ params }) => {
+    const user = params.user;
+    const record = db.data.staff[user];
+    if (!record) throw new HttpError(404, 'No such account');
+    if (record.role === ROLES.owner) throw new HttpError(400, 'The admin account cannot be removed');
+    delete db.data.staff[user];
+    sessions.endAllFor(user);
+    db.save();
+    return { users: accounts() };
+  }, { staff: 'owner' });
+
+  route('GET', '/api/staff/links', ({ req }) => ({
+    shop: siteUrl('shop', req), admin: siteUrl('admin', req), vendor: siteUrl('vendor', req),
+  }), { staff: 'owner' });
+
   route('GET', '/api/staff/report', ({ query }) => {
     const days = Math.min(90, Math.max(1, Number(query.get('days')) || 7));
     const since = new Date(Date.now() - days * 864e5).toISOString();
@@ -409,26 +512,31 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }, { staff: 'owner' });
 
   // ---------- request handling ----------
-  async function handle(req, res) {
+  /** Handles one request. `port` names the site whose port the request arrived on (shop, admin or vendor). */
+  async function handle(req, res, port = 'shop') {
+    const site = siteFor(req, port);
     const url = new URL(req.url, 'http://localhost');
     const forwarded = config.trustProxy ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '';
     const ip = forwarded || req.socket.remoteAddress || '';
     try {
       if (!url.pathname.startsWith('/api/')) {
-        if ((req.method === 'GET' || req.method === 'HEAD') && serveStatic(config.root, url.pathname, res, req.method)) return;
+        if ((req.method === 'GET' || req.method === 'HEAD') && serveStatic(config.root, url.pathname, res, req.method, site)) return;
         return send(res, 404, { error: 'Not found' });
       }
-      const match = routes.find(r => r.method === req.method && r.pattern.test(url.pathname));
+      const match = routes.find(r => r.method === req.method && r.sites.includes(site) && r.pattern.test(url.pathname));
       if (!match) return send(res, 404, { error: 'Not found' });
       const params = url.pathname.match(match.pattern).groups || {};
+      if (url.pathname.startsWith('/api/staff/') && req.method !== 'GET' && !sameOrigin(req)) {
+        throw new HttpError(403, 'This request came from another website');
+      }
       let staff = null;
       if (match.staff) {
-        staff = staffFor(req);
+        staff = staffFor(req, site);
         if (!staff) throw new HttpError(401, 'Please sign in');
-        if (match.staff === 'owner' && staff.role !== 'owner') throw new HttpError(403, 'Only the owner can do this');
+        if (match.staff === 'owner' && staff.role !== ROLES.owner) throw new HttpError(403, 'Only the admin can do this');
       }
       const { raw, json } = req.method === 'GET' ? { raw: '', json: {} } : await readBody(req);
-      const out = await match.handler({ req, res, params, query: url.searchParams, body: json, raw, ip, staff });
+      const out = await match.handler({ req, res, params, query: url.searchParams, body: json, raw, ip, staff, site });
       const [status, payload] = Array.isArray(out) ? out : [200, out];
       send(res, status, payload);
     } catch (e) {
@@ -442,7 +550,9 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     }
   }
 
-  return { handle, db, courier, payments, sessions, catalog, config };
+  const listening = (site, port) => { boundPorts[site] = port; };
+
+  return { handle, listening, db, courier, payments, sessions, catalog, config };
 }
 
 module.exports = { createApp };

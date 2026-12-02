@@ -1,5 +1,5 @@
 'use strict';
-// Starts a KRIP server on a random port with an in-memory database, for API tests.
+// Starts a KRIP server (shop, admin portal and vendor portal, each on a random port) with an in-memory database.
 const http = require('node:http');
 const assert = require('node:assert/strict');
 const { loadConfig } = require('../../server/config');
@@ -16,16 +16,24 @@ async function startServer(env = {}) {
   });
   const logs = [];
   const app = createApp(config, { log: m => logs.push(m) });
-  const server = http.createServer((req, res) => app.handle(req, res));
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const base = `http://127.0.0.1:${server.address().port}`;
+  const servers = {};
+  const bases = {};
+  for (const site of ['shop', 'admin', 'vendor']) {
+    servers[site] = http.createServer((req, res) => app.handle(req, res, site));
+    await new Promise(resolve => servers[site].listen(0, '127.0.0.1', resolve));
+    bases[site] = `http://127.0.0.1:${servers[site].address().port}`;
+    app.listening(site, servers[site].address().port);
+  }
+  const base = bases.shop;
   const jar = {};
+  // The owner works in the admin portal, "shop" (the vendor account) in the vendor portal, customers in the shop.
+  const siteOf = as => (as === 'owner' ? 'admin' : as ? 'vendor' : 'shop');
 
-  async function call(method, path, body, { as, headers = {} } = {}) {
+  async function call(method, path, body, { as, site = siteOf(as), headers = {} } = {}) {
     const h = { ...headers };
     if (body !== undefined && !h['content-type']) h['content-type'] = 'application/json';
     if (as && jar[as]) h.cookie = jar[as];
-    const res = await fetch(base + path, {
+    const res = await fetch(bases[site] + path, {
       method, headers: h, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
     });
     const setCookie = res.headers.get('set-cookie');
@@ -37,16 +45,17 @@ async function startServer(env = {}) {
   }
 
   return {
-    base, app, logs, call,
+    base, adminBase: bases.admin, vendorBase: bases.vendor, bases, app, logs, call,
     get: (p, o) => call('GET', p, undefined, o),
     post: (p, b = {}, o) => call('POST', p, b, o),
     put: (p, b = {}, o) => call('PUT', p, b, o),
-    async login(user) {
-      const r = await call('POST', '/api/staff/login', { username: user, password: PASSWORDS[user] }, { as: user });
+    del: (p, o) => call('DELETE', p, undefined, o),
+    async login(user, password = PASSWORDS[user]) {
+      const r = await call('POST', '/api/staff/login', { username: user, password }, { as: user });
       assert.equal(r.status, 200, `login ${user}: ${JSON.stringify(r.data)}`);
       return r;
     },
-    close: () => new Promise(resolve => server.close(resolve)),
+    close: () => Promise.all(Object.values(servers).map(sv => new Promise(resolve => sv.close(resolve)))),
   };
 }
 

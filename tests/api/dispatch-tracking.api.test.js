@@ -16,11 +16,11 @@ test.after(() => s.close());
 const newCodOrder = async () => (await s.post('/api/orders', orderBody())).data;
 const track = async ({ order, token }) => (await s.get(`/api/orders/${order.id}?token=${token}`)).data.order;
 
-test('staff must sign in; the shopkeeper cannot open owner settings', async () => {
-  assert.equal((await s.get('/api/staff/orders')).status, 401);
-  assert.equal((await s.post('/api/staff/login', { username: 'shop', password: 'wrong' })).status, 401);
+test('staff must sign in; the vendor portal has no owner settings', async () => {
+  assert.equal((await s.get('/api/staff/orders', { site: 'vendor' })).status, 401);
+  assert.equal((await s.post('/api/staff/login', { username: 'shop', password: 'wrong' }, { site: 'vendor' })).status, 401);
   assert.equal((await s.get('/api/staff/orders', { as: 'shop' })).status, 200);
-  assert.equal((await s.get('/api/staff/settings', { as: 'shop' })).status, 403);
+  assert.equal((await s.get('/api/staff/settings', { as: 'shop' })).status, 404);
   assert.equal((await s.get('/api/staff/settings', { as: 'owner' })).status, 200);
 });
 
@@ -108,7 +108,7 @@ test("owner's delivery report adds up charges, courier costs and cash still to c
   assert.equal(r.data.deliveryCharges, Math.round(r.data.orders * 30.9 * 100) / 100);
   assert.ok(r.data.courierCosts > 0);
   assert.ok(r.data.cashToCollect >= 98.9);
-  assert.equal((await s.get('/api/staff/report', { as: 'shop' })).status, 403);
+  assert.equal((await s.get('/api/staff/report', { as: 'shop' })).status, 404);
 });
 
 test('courier status text maps to delivery stages', () => {
