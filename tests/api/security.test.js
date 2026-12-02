@@ -9,18 +9,19 @@ test.before(async () => { s = await startServer(); });
 test.after(() => s.close());
 
 test('only the website files are served — not code, spreadsheets, delivery pricing or the database', async () => {
-  for (const path of ['/', '/index.html', '/admin', '/app.js', '/styles.css', '/data/products.js', '/data/chennai-areas.js', '/icons.js']) {
+  for (const path of ['/', '/index.html', '/admin', '/app.js', '/styles.css', '/data/products.js', '/data/chennai-areas.js', '/icons.js',
+    '/motion.js', '/assets/categories/veg.webp', '/assets/fonts/plus-jakarta-sans-latin.woff2']) {
     assert.equal((await s.get(path)).status, 200, path);
   }
   for (const path of ['/data/chennai-areas.json', '/data/Chennai_Delivery_Estimates.xlsx', '/pricing.js', '/server/app.js',
     '/private/Madhuram_Product_with_image_1.xlsx', '/var/krip-db.json', '/.env', '/package.json', '/tests/api/helpers.js',
-    '/tools/build_products.py', '/%2e%2e/etc/passwd', '/assets/../server/app.js']) {
+    '/tools/build_products.py', '/%2e%2e/etc/passwd', '/assets/../server/app.js', '/assets/categories/../../.env', '/assets/fonts/x.ttf']) {
     assert.equal((await s.get(path)).status, 404, path);
   }
 });
 
 test('the public files never contain the store fee or pricing rules', async () => {
-  for (const path of ['/app.js', '/data/chennai-areas.js', '/index.html']) {
+  for (const path of ['/app.js', '/motion.js', '/data/chennai-areas.js', '/index.html']) {
     const body = (await s.get(path)).text;
     assert.doesNotMatch(body, /storeFee|ratePerKm|courierMinimum/, path);
   }

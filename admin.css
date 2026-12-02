@@ -28,8 +28,8 @@ body.staff { background: var(--canvas); }
 .orow { border-bottom: 1px solid var(--line); }
 .orow:last-child { border-bottom: 0; }
 .orow-main { min-height: 64px; padding-top: 10px; padding-bottom: 10px; cursor: pointer; }
-.orow-main:hover { background: #faf9fb; }
-.orow.open .orow-main { background: #faf9fb; }
+.orow-main:hover { background: #f5faf7; }
+.orow.open .orow-main { background: #f5faf7; }
 .cell-strong { font-weight: 600; }
 .cell-sub { display: block; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cell-num { font-variant-numeric: tabular-nums; }

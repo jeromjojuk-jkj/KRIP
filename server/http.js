@@ -60,13 +60,14 @@ function cookie(name, value, { maxAge, secure }) {
 // Only these files are served. Everything else in the folder (server code, tests, spreadsheets, the full
 // delivery data with the store fee, private/) stays private even though it sits next to the site.
 const PUBLIC_FILES = new Set([
-  'index.html', 'admin.html', 'styles.css', 'admin.css', 'app.js', 'admin.js', 'icons.js',
+  'index.html', 'admin.html', 'styles.css', 'admin.css', 'app.js', 'admin.js', 'icons.js', 'motion.js',
   'data/products.js', 'data/chennai-areas.js',
 ]);
-const PUBLIC_DIRS = [];
+// Category pictures and the typeface (with its licence).
+const PUBLIC_DIRS = [/^assets\/categories\/[a-z]+\.webp$/, /^assets\/fonts\/[a-z0-9-]+\.woff2$/, /^assets\/fonts\/OFL\.txt$/];
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
+  '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
 };
 
 function serveStatic(root, urlPath, res, method) {
@@ -79,7 +80,7 @@ function serveStatic(root, urlPath, res, method) {
   res.writeHead(200, {
     'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
     'Content-Length': body.length,
-    'Cache-Control': rel.endsWith('.html') ? 'no-cache' : 'public, max-age=300',
+    'Cache-Control': rel.endsWith('.html') ? 'no-cache' : rel.startsWith('assets/') ? 'public, max-age=86400' : 'public, max-age=300',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     ...(rel.endsWith('.html') ? { 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" } : {}),

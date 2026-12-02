@@ -5,15 +5,24 @@ A quick-commerce shop for Madhuram Super Market in Chennai. It has:
 - a **staff dashboard** for the shopkeeper and the owner
 - a small **Node.js server** behind them that handles delivery charges, orders, online payment (Razorpay), Shiprocket Quick dispatch and tracking
 
-There are no npm dependencies and no build step. The layout follows common quick-commerce apps: a delivery-time header, category tabs, a banner carousel, product rows and a slide-in cart.
+There are no npm dependencies and no build step. The storefront is green and white and follows the quick-commerce home-screen pattern: a delivery-time header, section tabs, featured tiles, picture grids for every category, product rows, a free-delivery bar and a bottom navigation bar on phones. Light 3D motion (see [Design rules](#design-rules)) is switched off for people whose device asks for reduced motion.
 
 ## Features
 
-- **Header:** delivery time and address, live search with rotating hints, account menu and cart badge
-- **Home:** banner carousel, "Shop by category" tiles, a "Top deals" row and one product row per category
-- **Category and search pages:** a grid you can sort by price or discount
-- **Catalogue:** about 6,100 products from the store's own product list, sorted into 18 departments. Loose fruit and vegetables are sold by weight, 250 g at a time.
-- **Product cards:** an ADD button that turns into a − qty + counter. Category and search pages show 48 products at a time, with a "Show more" button.
+- **Header:** "Madhuram in 15 minutes" with the delivery area and address, a search box with rotating hints and voice search (where the browser supports it), the account button and, on computers, the cart button. On phones the top part scrolls away and the search bar stays.
+- **Section tabs:** All, Grocery, Snacks & Drinks, Beauty & Care and Household. Each one switches the whole home page to that section.
+- **Home:**
+  - featured tiles
+  - top picks (four product photos per category)
+  - a themed banner (for example "South Indian Kitchen")
+  - "Deals right now", worked out from the real MRPs
+  - a picture grid for every category
+  - a "Top deals" row and one product row per category
+- **Category pages:** a side rail with the pictures of the other categories in the same section, and a grid you can sort by price or discount. Search covers the whole shop.
+- **Catalogue:** about 6,100 products from the store's own product list, sorted into **29 categories, each with its own picture**. Loose fruit and vegetables are sold by weight, 250 g at a time.
+- **Product cards:** an ADD button on the photo that flips into a − qty + counter, pack size and category chips, the delivery time, and price with MRP and discount. Category and search pages show 48 products at a time, with a "Show more" button.
+- **Free-delivery bar:** when the owner sets a free-delivery amount, a bar above the bottom navigation counts down ("Add ₹40 more for FREE delivery"). Tapping it explains the rule.
+- **Bottom navigation (phones):** Home, Order again, Categories and Offers.
 - **Automatic address detection:** on the first visit, the shop asks for the customer's location and does the rest:
   - picks the nearest of 637 Chennai localities
   - looks up the street and PIN code (OpenStreetMap)
@@ -26,7 +35,7 @@ There are no npm dependencies and no build step. The layout follows common quick
 - **Live tracking:** order placed → packed → rider booked → rider on the way to the shop → on the way to you → delivered, with the rider's name and phone and Shiprocket's tracking link when available
 - **My Orders:** orders placed on this device, with **Track** and one-click **Reorder**
 - **Staff dashboard** (`/admin`): see [Staff dashboard](#staff-dashboard)
-- **Phones:** a sticky "View cart" bar at the bottom of the screen
+- **Phones:** a floating "View cart" button at the bottom of the screen
 
 ## Product catalogue
 
@@ -42,25 +51,37 @@ python3 tools/build_products.py private/Madhuram_Product_with_image_1.xlsx priva
 The builder skips products with no selling price, and billing-counter lines such as "Carry Bag" and "Parcel Rs 5". The report lists those, plus:
 - products priced above MRP
 - products with no image
-- products that went to "More Groceries"
-- a second file showing which department each product was put in
+- products that no rule matched (they go to "Packaged Food")
+- MRPs more than 2.5 times the selling price (treated as typos and not shown)
+- a second file showing which category each product was put in
 
-### Departments
+### Categories
 
-The store's own categories are too mixed to show customers ("Flour Items" contains pencils and water jugs), so products are sorted by keyword and brand rules on the product name. When no rule matches, the store category decides; anything still unsorted goes to **More Groceries**.
+The store's own categories are too mixed to show customers ("Flour Items" contains pencils and water jugs), so products are sorted by keyword and brand rules on the product name. When no rule matches, the store category decides; anything still unsorted goes to **Packaged Food** and is listed in the report.
 
-To move a product, add a line to `data/category-overrides.csv` and re-run the builder. Department ids: `fresh`, `dairy`, `staples`, `masala`, `snacks`, `sweets`, `tea`, `drinks`, `instant`, `personal`, `oral`, `grooming`, `baby`, `health`, `home`, `pooja`, `stationery`, `other`.
+There are 29 categories in four home-page sections. Each has a picture in `assets/categories/<id>.webp`:
+
+| Section | Category ids |
+| --- | --- |
+| Grocery & Kitchen | `veg`, `fruits`, `exotics`, `dairy`, `staples`, `masala`, `breakfast`, `packaged` |
+| Snacks & Drinks | `tea`, `icecream`, `drinks`, `freshjuice`, `munchies`, `biscuits`, `sweets` |
+| Beauty & Personal Care | `bath`, `hair`, `skin`, `oral`, `fragrance`, `grooming`, `baby`, `health` |
+| Household Essentials | `cleaning`, `laundry`, `fresheners`, `pooja`, `kitchen`, `kids` |
+
+Fresh produce (the store's "Vegetables" category) is split into vegetables, fruits and exotics. Juices, shakes, burgers and sandwiches with no size or brand in their name are the shop's own counter items, so they go to **Fresh Juice & Snacks**.
+
+To move a product, add a line to `data/category-overrides.csv` and re-run the builder.
 
 ```csv
 code,department
-10002,personal
+10002,hair
 ```
 
 ### Product images
 
 Images are loaded from the links in the spreadsheet. Most are hosted on other shops' websites (BigBasket, Blinkit, pharmacy sites and others), which can change or block them at any time, and the store may not have the right to use them.
 
-For a live store, use manufacturer images or your own photos and host them yourself. When an image fails to load, the department icon is shown instead.
+For a live store, use manufacturer images or your own photos and host them yourself. When an image fails to load, a neutral placeholder is shown instead.
 
 ## Delivery pricing
 
@@ -176,7 +197,9 @@ Browser tests run the whole journey against the server:
 - online payment, including a cancelled payment paid later
 - the owner's free-delivery setting reaching the cart
 - area search when location is off
-- the catalogue, and the phone layout
+- the catalogue and the 29 category pictures
+- the home screen: section tabs, featured tiles, the free-delivery bar and the bottom navigation
+- the phone layout
 
 They need Playwright:
 
@@ -190,22 +213,32 @@ npm run test:e2e
 
 ## Design rules
 
-The interface deliberately avoids the patterns that make sites look machine-made. Keep to these when changing it:
+Keep to these when changing the interface:
 
-- **Colour:** one flat brand colour (`--brand`), used for actions and the current selection; everything else is neutral grey. No gradients, glows or glass effects. Green, red and amber only carry meaning (savings, errors, warnings).
-- **Type:** the phone's own system font, with tabular figures for prices.
-- **Icons:** one line-icon set (`icons.js`). Never use emoji as icons.
-- **Shape:** one 8px corner radius. Borders, not shadows; only things that float (the cart panel, dialogs, menus) get a shadow.
-- **Controls:** three heights: 32px (small buttons, chips), 44px (fields and buttons) and 48px (the checkout button).
-- **Content:** real data only: real products and counts, plain factual copy, no stock photos or invented claims. When a product image is missing or fails, a neutral placeholder is shown.
+- **Colour:** green and white. The brand green `--brand` (#0a7f3f) is used for actions, prices on offer and the current selection; the header is a darker green gradient that keeps white text above 4.5:1. Featured tiles and deal cards use shades of the same green. Red and amber only carry meaning (errors, warnings).
+- **Type:** Plus Jakarta Sans (served from `assets/fonts`, including the ₹ sign), with tabular figures for prices.
+- **Icons:** one line-icon set (`icons.js`). Never use emoji as icons. Category pictures live in `assets/categories`.
+- **Shape:** rounded cards (10–20px). Shadows only on things that float or lift: cards being tilted, the cart panel, dialogs, menus and the bottom bar.
+- **3D motion (`motion.js`):**
+  - a short opening animation, once per visit, that can be skipped with a tap or key
+  - tilt toward the pointer on tiles and cards
+  - a 3D carousel on phones
+  - sections that swing into view as you scroll
+  - the ADD button flipping into the counter, and the product's picture flying into the cart
+  - a 3D tick and confetti when an order is placed
+
+  All of it is decoration, and it is turned off when the device asks for reduced motion.
+- **Content:** real data only: real products and counts, discounts worked out from the store's MRPs, plain factual copy, no invented claims (no ratings or "bestseller" labels). When a product image is missing or fails, a neutral placeholder is shown.
 - **States:** visible keyboard focus, loading text, disabled and error states. Colour contrast meets WCAG AA (4.5:1).
 
 ## Customize
 
-- **Products:** see [Product catalogue](#product-catalogue). Departments (names, icons, colours) are defined in `DEPARTMENTS` in `tools/build_products.py`.
+- **Products:** see [Product catalogue](#product-catalogue). Categories (names, short names, sections) are defined in `DEPARTMENTS` and `GROUPS` in `tools/build_products.py`; what the home page features for each section tab is in `HOME` and `THEMES` in `app.js`.
 - Colours are CSS variables at the top of `styles.css`.
 
 ## Credits
 
 - **Product images:** loaded from the links in the store's product list (see [Product images](#product-images)).
 - **Area names and coordinates:** © OpenStreetMap contributors (ODbL 1.0). **Road distances:** OSRM. Both come via the delivery-estimates spreadsheet.
+- **Category pictures:** Madhuram Super Market (`assets/categories`).
+- **Typeface:** Plus Jakarta Sans, SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).

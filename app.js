@@ -1,11 +1,15 @@
 // KRIP — quick-commerce storefront for Madhuram Super Market.
 // Delivery charges, orders, payment and tracking come from the KRIP server (server/). The browser never sees the
 // store fee or courier costs. Customer login is still simulated (the OTP is shown on screen; no SMS is sent).
+// Visual 3D motion lives in motion.js; this file tells it what happened through 'krip:*' events.
 
 // The catalogue is built from the store's spreadsheets by tools/build_products.py (data/products.js).
-const CATALOG = window.KRIP_CATALOG || { departments: [], products: [] };
-const DEPTS = CATALOG.departments;                 // { id, name, short }
+const CATALOG = window.KRIP_CATALOG || { groups: [], departments: [], products: [] };
+const GROUPS = CATALOG.groups || [];               // home-page sections: { id, name }
+const DEPTS = CATALOG.departments;                 // 29 categories: { id, name, short, group, img }
 const deptById = Object.fromEntries(DEPTS.map(d => [d.id, d]));
+const groupById = Object.fromEntries(GROUPS.map(g => [g.id, g]));
+const deptsIn = g => DEPTS.filter(d => d.group === g);
 const KG_STEP = 0.25;                              // loose items sold per kg are added 250 g at a time
 const PRODUCTS = CATALOG.products.map(([id, name, d, price, mrp, size, img, kg]) => ({
   id: String(id), name, dept: DEPTS[d].id, price, mrp: mrp || price, size, img,
@@ -44,6 +48,10 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
+const session$ = {
+  get(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { sessionStorage.setItem(k, v); } catch {} },
+};
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const inr = n => '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
@@ -55,6 +63,7 @@ const fmtKg = kg => (kg < 1 ? `${Math.round(kg * 1000)} g` : `${+kg.toFixed(2)} 
 const qtyText = (p, q) => (p.kg ? fmtKg(q * p.step) : String(q));
 const round2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
 const lineTotal = (p, q, price = p.price) => round2(price * q * p.step);
+const emit = (name, detail) => document.dispatchEvent(new CustomEvent(name, { detail }));
 /** Icons come from icons.js (one consistent line style). */
 const icon = (name, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const FALLBACK = `<span class="img-fallback" aria-hidden="true">${icon('box')}</span>`;
@@ -63,6 +72,8 @@ const FALLBACK = `<span class="img-fallback" aria-hidden="true">${icon('box')}</
 const photo = (p, alt = p.name) => (p.img
   ? `<img data-ph src="${esc(p.img)}" alt="${esc(alt)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
   : FALLBACK);
+// Category pictures ship with the shop (assets/categories).
+const catPic = (d, lazy = true) => `<img src="${esc(d.img)}" alt="" ${lazy ? 'loading="lazy" ' : ''}decoding="async">`;
 PRODUCTS.forEach(p => { p.key = ' ' + norm(p.name) + ' '; });
 
 // ---------- State ----------
@@ -79,12 +90,15 @@ let quote = null;                                                      // the se
 let trackId = null;                                                    // order shown on the tracking screen
 let users = store.get('krip.users', {});      // { phone: { name, email, joined } }
 let session = store.get('krip.session', null); // logged-in phone number
-let tab = 'all';
+let qtab = 'all';                             // home-page section tab: all | a group id
+let page = 'home';                            // home | cats (when no category or search is open)
+let tab = 'all';                              // open category id, 'offers', 'offers:<group or category>', or 'all' for none
 let query = '';
 let sortBy = 'rel';
 let tip = 0;
 let drawerMode = 'cart';                      // cart | orders | track
 let pendingCheckout = false;
+let dealClosed = session$.get('krip.dealClosed') === '1';
 
 const user = () => (session && users[session] ? { phone: session, ...users[session] } : null);
 const fmtPhone = p => `+91 ${p.slice(0, 5)} ${p.slice(5)}`;
@@ -95,9 +109,40 @@ const addressReady = () => !!(area && addrLine && /^6\d{5}$/.test(addrPin));
 // Same rule as the server: about 10 min packing + 3 min per road km, rounded up to 5 minutes.
 const etaMins = (a = area) => (a ? Math.max(10, Math.ceil((10 + a.km * 3) / 5) * 5) : null);
 const fmtEta = m => (m < 60 ? `${m} mins` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}`);
+const fmtEtaLong = m => (m < 60 ? `${m} minutes` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}`);
 const zoneLabel = a => (a.insideGcc ? `${a.zone} · Ward ${a.ward}` : 'Near Chennai');
 
+// ---------- What the home page shows for each section tab ----------
+const QTABS = [
+  { id: 'all', label: 'All', icon: 'basket' },
+  { id: 'grocery', label: 'Grocery', icon: 'leaf' },
+  { id: 'snacks', label: 'Snacks & Drinks', icon: 'soda' },
+  { id: 'beauty', label: 'Beauty & Care', icon: 'lipstick' },
+  { id: 'household', label: 'Household', icon: 'spray' },
+].filter(t => t.id === 'all' || groupById[t.id]);
+
+const HOME = {
+  all: { featured: ['veg', 'fruits', 'freshjuice', 'sweets', 'pooja', 'icecream', 'exotics'], picks: ['veg', 'munchies', 'staples', 'drinks', 'dairy', 'biscuits'], theme: 'kitchen', rails: ['veg', 'dairy', 'munchies', 'biscuits', 'bath', 'cleaning'] },
+  grocery: { featured: ['veg', 'fruits', 'exotics', 'dairy', 'staples', 'masala'], picks: ['veg', 'fruits', 'dairy', 'staples', 'masala', 'breakfast'], theme: 'kitchen', rails: ['veg', 'fruits', 'dairy', 'staples', 'breakfast', 'packaged'] },
+  snacks: { featured: ['freshjuice', 'munchies', 'sweets', 'icecream', 'drinks', 'biscuits'], picks: ['munchies', 'biscuits', 'sweets', 'drinks', 'tea', 'icecream'], theme: 'snacks', rails: ['munchies', 'biscuits', 'sweets', 'drinks', 'tea'] },
+  beauty: { featured: ['skin', 'hair', 'bath', 'fragrance', 'baby', 'health'], picks: ['bath', 'hair', 'skin', 'oral', 'fragrance', 'grooming'], theme: 'care', rails: ['bath', 'hair', 'skin', 'oral', 'baby'] },
+  household: { featured: ['pooja', 'cleaning', 'laundry', 'fresheners', 'kitchen', 'kids'], picks: ['cleaning', 'laundry', 'pooja', 'fresheners', 'kitchen', 'kids'], theme: 'pooja', rails: ['cleaning', 'laundry', 'pooja', 'fresheners'] },
+};
+const THEMES = {
+  kitchen: { kicker: 'Madhuram specials', title: 'South Indian Kitchen', sub: 'Idli, dosa and filter coffee essentials', cats: ['staples', 'breakfast', 'masala', 'dairy', 'tea', 'veg'] },
+  snacks: { kicker: 'Tea time', title: 'Evening Snacks', sub: 'Murukku, biscuits and something to sip', cats: ['munchies', 'biscuits', 'tea', 'freshjuice', 'sweets', 'drinks'] },
+  care: { kicker: 'Self care', title: 'Glow & Groom', sub: 'Everything for your daily routine', cats: ['skin', 'hair', 'bath', 'fragrance', 'grooming', 'oral'] },
+  pooja: { kicker: 'Home & pooja', title: 'Clean Home, Happy Home', sub: 'Pooja needs and cleaning essentials', cats: ['pooja', 'cleaning', 'laundry', 'fresheners', 'kitchen', 'kids'] },
+};
+// Featured tile colours: shades of the shop's green, plus two light ones with dark text.
+const FEAT_COLORS = [['#0a7f3f', '#19b35d'], ['#05502a', '#0c8a44'], ['#e0f5e8', '#b9e8cb', 1], ['#0b6b5e', '#12a58c'], ['#ecf8dc', '#cdeca8', 1], ['#0f5132', '#1f9d55']];
+const SEARCH_HINTS = ['milk', 'atta', 'onion', 'bread', 'eggs', 'dal', 'chips', 'shampoo', 'agarbatti', 'coffee', 'detergent', 'biscuits'];
+
 // ---------- Products ----------
+const byDept = Object.fromEntries(DEPTS.map(d => [d.id, []]));
+PRODUCTS.forEach(p => byDept[p.dept].push(p)); // catalogue order: products with photos first
+const known = ids => ids.filter(id => deptById[id] && byDept[id].length);
+
 function control(p) {
   const q = cart[p.id] || 0;
   const id = esc(p.id);
@@ -108,73 +153,177 @@ function control(p) {
         <span>${qtyText(p, q)}</span>
         <button type="button" data-inc="${id}" aria-label="Add ${unit} more of ${esc(p.name)}">${icon('plus')}</button>
       </div>`
-    : `<button type="button" class="add" data-inc="${id}" aria-label="Add ${esc(p.name)} to cart">Add</button>`;
+    : `<button type="button" class="add" data-inc="${id}" aria-label="Add ${esc(p.name)} to cart">ADD</button>`;
 }
+
+const etaChip = () => (area ? `<span class="eta-chip">${icon('timer')}${fmtEta(etaMins())}</span>` : '');
 
 function card(p) {
   const off = pct(p);
+  const d = deptById[p.dept];
+  const size = p.kg ? 'By weight' : p.size;
   return `
-    <article class="card">
-      <div class="card-media">${photo(p)}${off >= 5 ? `<span class="tag-off">${off}% off</span>` : ''}</div>
-      <p class="card-size">${esc(p.size)}</p>
+    <article class="card" data-pid="${esc(p.id)}">
+      <div class="card-media">${photo(p)}${off >= 5 ? `<span class="tag-off">${off}%<small>off</small></span>` : ''}
+        <div class="ctl" data-ctl="${esc(p.id)}">${control(p)}</div>
+      </div>
+      <div class="card-chips">${size ? `<span class="chip-s">${esc(size)}</span>` : ''}<span class="chip-s">${esc(d.short)}</span></div>
       <h4 class="card-name">${esc(p.name)}</h4>
+      ${etaChip()}
       <div class="card-foot">
         <div class="price"><b>${inr(p.price)}${p.kg ? '<small> /kg</small>' : ''}</b>${p.mrp > p.price ? `<s>${inr(p.mrp)}</s>` : ''}</div>
-        <div class="ctl" data-ctl="${esc(p.id)}">${control(p)}</div>
       </div>
     </article>`;
 }
 
-const deptCounts = {};
-PRODUCTS.forEach(p => { deptCounts[p.dept] = (deptCounts[p.dept] || 0) + 1; });
-
-function renderTabs() {
-  $('#tabs').innerHTML = [{ id: 'all', short: 'All' }, ...DEPTS]
-    .map(d => `<button type="button" class="tab" data-tab="${d.id}">${esc(d.short)}</button>`).join('');
-  $('#sideNav').innerHTML = [{ id: 'all', name: 'All products' }, ...DEPTS]
-    .map(d => `<button type="button" class="side-link" data-tab="${d.id}"><span>${esc(d.name)}</span>
-      <span>${(d.id === 'all' ? PRODUCTS.length : deptCounts[d.id] || 0).toLocaleString('en-IN')}</span></button>`).join('');
+// ---------- Header tabs, footer and side rail ----------
+function renderQtabs() {
+  $('#qtabs').innerHTML = QTABS.map(t => `
+    <button type="button" class="qtab${t.id === qtab ? ' on' : ''}" data-qtab="${t.id}" aria-pressed="${t.id === qtab}">
+      ${icon(t.icon)}<span>${esc(t.label)}</span>
+    </button>`).join('');
   $('#ftrCats').innerHTML = DEPTS.map(d => `<button type="button" data-tab="${d.id}">${esc(d.name)}</button>`).join('');
 }
 
-function renderHome() {
-  const byDept = Object.fromEntries(DEPTS.map(d => [d.id, []]));
-  PRODUCTS.forEach(p => byDept[p.dept].push(p)); // catalogue order: products with photos first
+function setQtab(id) {
+  if (!QTABS.some(t => t.id === id)) return;
+  qtab = id;
+  page = 'home';
+  tab = 'all';
+  query = '';
+  $('#search').value = '';
+  syncSearchHint();
+  renderQtabs();
+  renderHome();
+  renderView();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
 
-  // Department tiles: name and size first; one real product photo when it loads (removed if it fails).
-  $('#catGrid').innerHTML = DEPTS.map(d => {
-    const pic = byDept[d.id].find(p => p.img);
+// ---------- Home ----------
+function sectionTile(d) {
+  return `<button type="button" class="tile" data-tab="${d.id}" data-tilt>
+      <span class="tile-pic">${catPic(d)}</span><span class="tile-name">${esc(d.name)}</span>
+      <span class="tile-count">${plural(byDept[d.id].length, 'item')}</span>
+    </button>`;
+}
+
+function categorySections(groupIds) {
+  return groupIds.map(g => `
+    <section class="cat-section" aria-label="${esc(groupById[g].name)}" data-reveal>
+      <h2 class="block-title">${esc(groupById[g].name)}</h2>
+      <div class="cat-grid">${deptsIn(g).filter(d => byDept[d.id].length).map(sectionTile).join('')}</div>
+    </section>`).join('');
+}
+
+const maxOff = list => list.reduce((m, p) => Math.max(m, pct(p)), 0);
+
+function renderHome() {
+  const cfg = HOME[qtab] || HOME.all;
+  const groups = qtab === 'all' ? GROUPS.map(g => g.id) : [qtab];
+  const inScope = p => qtab === 'all' || deptById[p.dept].group === qtab;
+
+  // Featured tiles
+  $('#featRail').innerHTML = known(cfg.featured).map((id, i) => {
+    const d = deptById[id];
+    const list = byDept[id];
+    const off = maxOff(list);
+    const sub = id === 'veg' ? 'Sold by weight' : off >= 10 ? `Up to ${off}% off` : plural(list.length, 'item');
+    const [c1, c2, light] = FEAT_COLORS[i % FEAT_COLORS.length];
     return `
-      <button type="button" class="tile" data-tab="${d.id}">
-        <span class="tile-text"><span class="tile-name">${esc(d.name)}</span><span class="tile-count">${plural(byDept[d.id].length, 'item')}</span></span>
-        ${pic ? `<span class="tile-pic">${photo(pic, '')}</span>` : ''}
+      <button type="button" class="feat" data-tab="${id}" data-tilt ${light ? 'data-light ' : ''}style="--c1:${c1};--c2:${c2};${light ? '--fg:var(--ink);' : ''}">
+        <span class="feat-in"></span>
+        <span class="feat-text"><span class="feat-title">${esc(d.short)}</span><span class="feat-sub">${esc(sub)}</span></span>
+        <img class="feat-img" src="${esc(d.img)}" alt="" decoding="async" ${i > 3 ? 'loading="lazy"' : ''}>
+        <span class="feat-notch">Featured</span>
       </button>`;
   }).join('');
 
-  const shelf = (title, list, tabId, total) => `
-    <section class="shelf" aria-label="${esc(title)}">
-      <div class="block-head">
-        <h2>${esc(title)}${total ? `<span class="count">${total.toLocaleString('en-IN')}</span>` : ''}</h2>
-        <div class="head-actions">
-          <button type="button" class="rail-btn" data-rail="-1" aria-label="Scroll ${esc(title)} back">${icon('chevron-left', 'ic-sm')}</button>
-          <button type="button" class="rail-btn" data-rail="1" aria-label="Scroll ${esc(title)} forward">${icon('chevron-right', 'ic-sm')}</button>
-          ${tabId ? `<button type="button" class="text-btn see-all" data-tab="${tabId}">See all${icon('chevron-right', 'ic-sm')}</button>` : ''}
-        </div>
+  // Top picks: four product photos per category
+  $('#picks').innerHTML = known(cfg.picks).map(id => {
+    const d = deptById[id];
+    const list = byDept[id];
+    const four = list.filter(p => p.img).slice(0, 4);
+    while (four.length < 4 && list[four.length]) four.push(list[four.length]);
+    return `
+      <button type="button" class="pick" data-tab="${id}" data-tilt>
+        <span class="pick-imgs">${four.map(p => `<span>${photo(p, '')}</span>`).join('')}</span>
+        ${list.length > 4 ? `<span class="pick-more">+${(list.length - 4).toLocaleString('en-IN')} more</span>` : ''}
+        <span class="pick-name">${esc(d.name)}</span>
+      </button>`;
+  }).join('');
+
+  // Theme banner with category cards inside
+  const theme = THEMES[cfg.theme];
+  const themeCats = known(theme.cats);
+  $('#themeBlock').innerHTML = themeCats.length ? `
+    <div class="theme" aria-label="${esc(theme.title)}">
+      <div class="theme-head">
+        <p class="theme-kicker">${esc(theme.kicker)}</p>
+        <h2 class="theme-title">${esc(theme.title)}</h2>
+        <p class="theme-sub">${esc(theme.sub)}</p>
       </div>
-      <div class="rail">${list.map(card).join('')}</div>
+      <div class="theme-rail">${themeCats.map(id => `
+        <button type="button" class="theme-card" data-tab="${id}" data-tilt><b>${esc(deptById[id].name)}</b>${catPic(deptById[id])}</button>`).join('')}
+      </div>
+      <p class="theme-foot">From Madhuram Super Market, Manapakkam</p>
+    </div>` : '';
+
+  // Deals: biggest discounts today, per section (all tab) or per category (a section tab)
+  const scopes = qtab === 'all'
+    ? groups.map(g => ({ key: g, name: QTABS.find(t => t.id === g)?.label || groupById[g].name, list: PRODUCTS.filter(p => deptById[p.dept].group === g) }))
+    : deptsIn(qtab).map(d => ({ key: d.id, name: d.short, list: byDept[d.id] }));
+  const deals = scopes
+    .map(s => ({ ...s, off: maxOff(s.list), top: s.list.filter(p => p.img && pct(p) >= 5).sort((a, b) => pct(b) - pct(a)).slice(0, 2) }))
+    .filter(s => s.off >= 5 && s.top.length)
+    .sort((a, b) => b.off - a.off).slice(0, 4);
+  $('#dealsBlock').hidden = !deals.length;
+  $('#deals').innerHTML = deals.map((s, i) => {
+    const [c1, c2, light] = FEAT_COLORS[(i + 1) % FEAT_COLORS.length];
+    return `
+      <button type="button" class="deal" data-tab="offers:${s.key}" data-tilt ${light ? 'data-light ' : ''}style="--c1:${c1};--c2:${c2}">
+        <span class="deal-kicker">Deals on</span>
+        <span class="deal-title">${esc(s.name)}</span>
+        <span class="deal-off">${s.off}%<small>OFF</small></span>
+        <span class="deal-imgs">${s.top.map(p => `<span>${photo(p, '')}</span>`).join('')}</span>
+      </button>`;
+  }).join('');
+  $('#dealsBlock .see-all').dataset.tab = qtab === 'all' ? 'offers' : `offers:${qtab}`;
+
+  // Picture grid for every category in the section(s)
+  $('#catGrid').innerHTML = categorySections(groups);
+
+  // Product rows
+  const shelf = (title, list, tabId, total) => `
+    <section class="shelf" aria-label="${esc(title)}" data-reveal>
+      <div class="block-head">
+        <h2 class="block-title">${esc(title)}</h2>
+        ${tabId ? `<button type="button" class="see-all" data-tab="${tabId}">See all${total ? ` (${total.toLocaleString('en-IN')})` : ''}</button>` : ''}
+      </div>
+      <div class="rail-box">
+        <button type="button" class="rail-btn" data-rail="-1" aria-label="Scroll ${esc(title)} back">${icon('chevron-left')}</button>
+        <div class="rail">${list.map(card).join('')}</div>
+        <button type="button" class="rail-btn" data-rail="1" aria-label="Scroll ${esc(title)} forward">${icon('chevron-right')}</button>
+      </div>
     </section>`;
-  const offers = PRODUCTS.filter(p => p.img && pct(p) >= 10).sort((a, b) => pct(b) - pct(a)).slice(0, 12);
-  $('#shelves').innerHTML = (offers.length ? shelf('Offers', offers) : '') +
-    DEPTS.map(d => shelf(d.name, byDept[d.id].slice(0, 12), d.id, byDept[d.id].length)).join('');
+  const offers = PRODUCTS.filter(p => inScope(p) && p.img && pct(p) >= 5).sort((a, b) => pct(b) - pct(a)).slice(0, 12);
+  $('#shelves').innerHTML = (offers.length ? shelf('Top deals', offers, qtab === 'all' ? 'offers' : `offers:${qtab}`) : '') +
+    known(cfg.rails).map(id => shelf(deptById[id].name, byDept[id].slice(0, 12), id, byDept[id].length)).join('');
+  updateRailButtons();
+  emit('krip:rendered');
+}
+
+function renderCatsPage() {
+  $('#catsAll').innerHTML = categorySections(GROUPS.map(g => g.id));
 }
 
 function renderStoreLine() {
   const t = CONFIG.freeDeliveryThreshold;
   const pay = CONFIG.payments.online ? 'Pay online or cash on delivery.' : 'Cash on delivery.';
-  $('#storeLine span').innerHTML = `<b>${esc(CONFIG.store.name || 'Madhuram Super Market')}</b>, Manapakkam Main Road. Delivered across Chennai by bike. ${pay}` +
+  $('#storeLine .store-text').innerHTML = `<b>${esc(CONFIG.store.name || 'Madhuram Super Market')}</b>, Manapakkam Main Road. Delivered across Chennai by bike. ${pay}` +
     (t ? ` <span class="free-note">Free delivery on orders of ${inr(t)} or more.</span>` : '');
 }
 
+// ---------- Search ----------
 // Search: every word must appear. Ranking: the query as whole word(s) → name starts with it → a word starts
 // with it → anywhere; ties keep catalogue order (products with photos first).
 function searchProducts(text) {
@@ -189,13 +338,79 @@ function searchProducts(text) {
   return hits.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(h => h[2]);
 }
 
-let listed = [];  // products in the current department / search listing
+// The search box shows a rotating example ("Search “milk”") until the customer types.
+let hintIx = 0;
+function syncSearchHint() { $('#searchPh').classList.toggle('off', !!$('#search').value); }
+function rotateHint() {
+  const el = $('#phWord');
+  if (!el || $('#searchPh').classList.contains('off') || document.hidden) return;
+  hintIx = (hintIx + 1) % SEARCH_HINTS.length;
+  el.classList.remove('in');
+  el.classList.add('out');
+  setTimeout(() => {
+    el.textContent = SEARCH_HINTS[hintIx];
+    el.classList.remove('out');
+    void el.offsetWidth;
+    el.classList.add('in');
+  }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 320);
+}
+
+// Voice search where the browser supports it (the browser asks for microphone permission).
+function setupVoice() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const btn = $('#micBtn');
+  if (!SR) return;
+  btn.hidden = false;
+  let rec = null;
+  btn.addEventListener('click', e => {
+    e.preventDefault();
+    if (rec) { rec.stop(); return; }
+    rec = new SR();
+    rec.lang = 'en-IN';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    btn.classList.add('listening');
+    toast('Listening… say a product name');
+    rec.onresult = ev => {
+      const said = ev.results[0][0].transcript.trim();
+      $('#search').value = said;
+      syncSearchHint();
+      runSearch(said);
+    };
+    rec.onerror = ev => toast(ev.error === 'not-allowed' ? 'Microphone permission is off' : "Didn't catch that. Please try again.");
+    rec.onend = () => { btn.classList.remove('listening'); rec = null; };
+    rec.start();
+  });
+}
+
+function runSearch(text) {
+  query = text;
+  if (query.trim()) tab = 'all'; // the search box searches the whole shop
+  renderView();
+}
+
+// ---------- Category pages, offers and search results ----------
+let listed = [];  // products in the current category / search listing
 let shown = 0;    // how many of them are on screen
 
-function renderListing() {
+function listingFor() {
   const q = query.trim();
+  if (tab.startsWith('offers')) {
+    const scope = tab.split(':')[1];
+    const list = PRODUCTS.filter(p => pct(p) >= 5 && (!scope || p.dept === scope || deptById[p.dept].group === scope))
+      .sort((a, b) => pct(b) - pct(a));
+    const name = !scope ? 'All offers' : `Offers on ${(deptById[scope] || groupById[scope] || {}).name || ''}`;
+    return { list, title: name, side: null };
+  }
   let list = q ? searchProducts(q) : PRODUCTS;
   if (tab !== 'all') list = list.filter(p => p.dept === tab);
+  const d = deptById[tab];
+  return { list, title: q ? `Results for “${q}”` : d?.name || 'All products', side: !q && d ? d.group : null };
+}
+
+function renderListing() {
+  const { list: base, title, side } = listingFor();
+  let list = base;
   if (sortBy !== 'rel') {
     list = [...list];
     if (sortBy === 'low') list.sort((a, b) => a.price - b.price);
@@ -204,11 +419,18 @@ function renderListing() {
   }
   listed = list;
   shown = Math.min(PAGE, list.length);
-  const where = tab === 'all' ? '' : ` in ${deptById[tab].name}`;
-  $('#listTitle').textContent = q ? `Results for “${q}”${where}` : deptById[tab]?.name || 'All products';
+  $('#listTitle').textContent = title;
   $('#listCount').textContent = plural(list.length, 'product');
   $('#grid').innerHTML = list.slice(0, shown).map(card).join('');
   $('#empty').hidden = list.length > 0;
+  $('#listing').classList.toggle('no-side', !side);
+  if (side) {
+    $('#sideNav').innerHTML = deptsIn(side).filter(d => byDept[d.id].length).map(d => `
+      <button type="button" class="side-link${d.id === tab ? ' on' : ''}" data-tab="${d.id}" aria-current="${d.id === tab ? 'page' : 'false'}">
+        <span class="sl-pic">${catPic(d)}</span><span>${esc(d.name)}</span><span class="sl-count">${byDept[d.id].length.toLocaleString('en-IN')}</span>
+      </button>`).join('');
+    $('#sideNav .side-link.on')?.scrollIntoView({ block: 'nearest' });
+  }
   renderMore();
 }
 
@@ -227,17 +449,51 @@ function showMore() {
 
 function renderView() {
   const listing = !!query.trim() || tab !== 'all';
-  $('#home').hidden = listing;
+  $('#home').hidden = listing || page !== 'home';
+  $('#catsPage').hidden = listing || page !== 'cats';
   $('#listing').hidden = !listing;
+  document.body.classList.toggle('listing-view', listing);
   if (listing) renderListing();
-  $$('.tab, .side-link').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  if (!listing && page === 'cats' && !$('#catsAll').innerHTML) renderCatsPage();
+  const nav = tab.startsWith('offers') ? 'offers' : listing && !query.trim() ? 'cats' : page === 'cats' ? 'cats' : 'home';
+  $$('.bnav-item').forEach(b => b.classList.toggle('on', b.dataset.nav === nav));
+  layoutVars();
+  emit('krip:rendered');
 }
 
 function setTab(id) {
   tab = id;
   renderView();
   window.scrollTo({ top: 0, behavior: 'smooth' });
-  $(`.tab[data-tab="${id}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+}
+
+function goHome() {
+  query = '';
+  $('#search').value = '';
+  syncSearchHint();
+  page = 'home';
+  setTab('all');
+}
+
+function navTo(where) {
+  closeDrawer();
+  if (where === 'again') { openDrawer('orders'); return; }
+  query = '';
+  $('#search').value = '';
+  syncSearchHint();
+  if (where === 'offers') { setTab('offers'); return; }
+  page = where === 'cats' ? 'cats' : 'home';
+  setTab('all');
+}
+
+function updateRailButtons() {
+  $$('.shelf').forEach(s => {
+    const rail = $('.rail', s);
+    const [back, fwd] = $$('.rail-btn', s);
+    if (!rail || !back) return;
+    back.disabled = rail.scrollLeft < 8;
+    fwd.disabled = rail.scrollLeft + rail.clientWidth > rail.scrollWidth - 8;
+  });
 }
 
 // ---------- Cart ----------
@@ -284,15 +540,17 @@ function refreshQuote() {
   }, 150);
 }
 
-function change(id, delta) {
+function change(id, delta, from) {
   const p = byId[id];
   if (!p) return;
-  const q = (cart[id] || 0) + delta;
+  const before = cart[id] || 0;
+  const q = before + delta;
   if (q > p.max) return toast(`You can add up to ${qtyText(p, p.max)} of this item`);
   if (q <= 0) delete cart[id];
   else cart[id] = q;
   saveCart();
   renderAll();
+  if (delta > 0) emit('krip:add', { id, first: before === 0, from });
 }
 
 function saveCart() {
@@ -309,11 +567,40 @@ function renderCartSummary() {
   const t = totals();
   $('#cartCount').hidden = !t.count;
   $('#cartCount').textContent = t.count;
-  $('#cartLabel').innerHTML = t.count ? `${plural(t.count, 'item')}<small>${inr(t.total)}</small>` : 'Cart';
+  $('#cartLabel').innerHTML = t.count ? `${plural(t.count, 'item')}<small>${inr(t.total)}</small>` : 'My Cart';
   $('#cartBtn').setAttribute('aria-label', t.count ? `Open cart, ${plural(t.count, 'item')}, ${inr(t.total)}` : 'Open cart');
   $('#cartBar').hidden = !t.count;
   $('#cbThumbs').innerHTML = t.items.slice(0, 3).map(({ p }) => `<span>${photo(p, '')}</span>`).join('');
   $('#cbInfo').textContent = `${plural(t.count, 'item')} · ${inr(t.total)}`;
+  renderDealBar(t);
+  layoutVars();
+}
+
+// Free-delivery bar (bottom of the screen): shown when the owner has set a free-delivery amount.
+function renderDealBar(t = totals()) {
+  const bar = $('#dealBar');
+  const threshold = CONFIG.freeDeliveryThreshold;
+  if (!threshold || dealClosed) { bar.hidden = true; return; }
+  const wasHidden = bar.hidden;
+  bar.hidden = false;
+  const need = t.quote ? t.quote.amountToFreeDelivery : round2(threshold - t.subtotal);
+  const progress = $('#dealProgress');
+  if (!t.count) {
+    $('#dealTitle').textContent = 'Get FREE delivery';
+    $('#dealSub').textContent = `on orders of ${inr(threshold)} or more`;
+    progress.hidden = true;
+  } else if (need > 0) {
+    $('#dealTitle').textContent = `Add ${inr(need)} more for FREE delivery`;
+    $('#dealSub').textContent = `Free on orders of ${inr(threshold)} or more`;
+    progress.hidden = false;
+    progress.firstElementChild.style.width = `${Math.min(100, (t.subtotal / threshold) * 100)}%`;
+  } else {
+    $('#dealTitle').textContent = 'You get FREE delivery';
+    $('#dealSub').textContent = 'on this order';
+    progress.hidden = false;
+    progress.firstElementChild.style.width = '100%';
+  }
+  if (wasHidden) emit('krip:dealbar');
 }
 
 function renderAll() {
@@ -321,6 +608,17 @@ function renderAll() {
   refreshControls();
   refreshQuote();
   if ($('#drawer').classList.contains('open') && drawerMode === 'cart') renderCart();
+}
+
+// ---------- Layout measurements used by the CSS ----------
+const desktop = matchMedia('(min-width: 1024px)');
+function layoutVars() {
+  const root = document.documentElement.style;
+  const listing = document.body.classList.contains('listing-view');
+  const collapse = !desktop.matches && !listing ? $('#hdrTop').offsetHeight : 0;
+  root.setProperty('--hdr-collapse', `${collapse}px`);
+  root.setProperty('--sticky-top', `${Math.max(0, $('#hdr').offsetHeight - collapse)}px`);
+  root.setProperty('--dock-h', `${desktop.matches ? 0 : $('#dock').offsetHeight}px`);
 }
 
 // ---------- Drawer ----------
@@ -355,20 +653,21 @@ function renderDrawer() {
   else renderCart();
 }
 
-function emptyPanel(iconName, title, text, action = 'Browse products') {
-  return `<div class="empty-panel">${icon(iconName, 'ic-xl')}<h3>${title}</h3><p>${text}</p>
+function emptyPanel(art, title, text, action = 'Browse products') {
+  return `<div class="empty-panel">${art}<h3>${title}</h3><p>${text}</p>
     <button type="button" class="btn btn-primary" data-act="close">${action}</button></div>`;
 }
+const cartArt = () => (deptById.veg ? `<img class="empty-art" src="${esc(deptById.veg.img)}" alt="">` : icon('bag', 'ic-xl'));
 
 function renderCart() {
-  $('#drawerTitle').textContent = 'Cart';
+  $('#drawerTitle').textContent = 'My Cart';
   const t = totals();
   const body = $('#drawerBody');
   const foot = $('#drawerFoot');
   delete body.dataset.track;
 
   if (!t.count) {
-    body.innerHTML = emptyPanel('bag', 'Your cart is empty', 'Add products to see the delivery time and charge.');
+    body.innerHTML = emptyPanel(cartArt(), "You don't have any items in your cart", 'Your favourite items are just a click away.');
     foot.innerHTML = '';
     return;
   }
@@ -382,24 +681,22 @@ function renderCart() {
     ? '<button type="button" class="text-btn" data-act="addr">Add address</button>'
     : !ONLINE ? '<span class="muted">At checkout</span>'
     : !q ? `<span class="muted">${quoteError ? 'Unavailable' : 'Calculating…'}</span>`
-    : q.free ? `<span><s>${inr(q.paidDelivery)}</s><span class="free">Free</span></span>` : inr(q.deliveryCharge);
+    : q.free ? `<span><s>${inr(q.paidDelivery)}</s><span class="free">FREE</span></span>` : inr(q.deliveryCharge);
   const online = CONFIG.payments.online;
   if (!online) payMethod = 'cod';
 
   body.innerHTML = `
-    ${saved > 0 ? `<p class="saving">You save ${inr(saved)} on this order</p>` : ''}
+    ${saved > 0 ? `<p class="saving green"><span>Your total savings</span><span>${inr(saved)}</span></p>` : ''}
     <section class="sec">
-      <div class="eta">${icon('clock')}
-        <div><b>${area ? `Delivery in about ${fmtEta(etaMins())}` : 'Add an address to see the delivery time'}</b><small>${plural(t.count, 'item')}</small></div>
+      <div class="eta"><span class="eta-ic">${icon('timer')}</span>
+        <div><b>${area ? `Delivery in ${fmtEtaLong(etaMins())}` : 'Add an address to see the delivery time'}</b><small>Shipment of ${plural(t.count, 'item')}</small></div>
       </div>
       ${t.items.map(({ p, qty }) => `
         <div class="line">
           <div class="mini">${photo(p)}</div>
-          <div class="line-info"><p>${esc(p.name)}</p><small>${p.kg ? `${inr(p.price)} per kg` : esc(p.size)}</small></div>
-          <div class="line-r">
-            <div class="ctl" data-ctl="${esc(p.id)}">${control(p)}</div>
-            <div class="line-price">${p.mrp > p.price ? `<s>${inr(lineTotal(p, qty, p.mrp))}</s>` : ''}${inr(lineTotal(p, qty))}</div>
-          </div>
+          <div class="line-info"><p>${esc(p.name)}</p><small>${p.kg ? `${inr(p.price)} per kg` : esc(p.size)}</small>
+            <div class="line-price">${p.mrp > p.price ? `<s>${inr(lineTotal(p, qty, p.mrp))}</s>` : ''}${inr(lineTotal(p, qty))}</div></div>
+          <div class="line-r"><div class="ctl" data-ctl="${esc(p.id)}">${control(p)}</div></div>
         </div>`).join('')}
       <button type="button" class="add-more" data-act="close">${icon('plus', 'ic-sm')}Add more items</button>
     </section>
@@ -408,18 +705,18 @@ function renderCart() {
         <p class="progress-note">Add items worth <b>${inr(need)}</b> more for free delivery</p>
         <div class="bar"><i style="width:${Math.min(100, (t.subtotal / threshold) * 100)}%"></i></div>
       </section>` : ''}
+    <section class="sec bill">
+      <h3 class="sec-title">Bill details</h3>
+      <div class="bill-row"><span>${icon('receipt')}Items total</span><span>${t.mrp > t.subtotal ? `<s>${inr(t.mrp)}</s>` : ''}${inr(t.subtotal)}</span></div>
+      <div class="bill-row"><span>${icon('scooter')}Delivery charge</span>${deliveryCell}</div>
+      ${t.tip ? `<div class="bill-row"><span>${icon('user')}Delivery partner tip</span><span>${inr(t.tip)}</span></div>` : ''}
+      <div class="bill-row total"><span>Grand total</span><span>${inr(t.total)}</span></div>
+      ${quoteError ? `<p class="bill-note err">${esc(quoteError)}</p>` : q ? '' : '<p class="bill-note">The delivery charge is added once you choose your area.</p>'}
+    </section>
     <section class="sec">
       <h3 class="sec-title">Tip your delivery partner</h3>
       <div class="chips">${[0, 10, 20, 30, 50].map(v =>
         `<button type="button" class="chip ${tip === v ? 'on' : ''}" data-tip="${v}" aria-pressed="${tip === v}">${v ? '₹' + v : 'No tip'}</button>`).join('')}</div>
-    </section>
-    <section class="sec bill">
-      <h3 class="sec-title">Bill details</h3>
-      <div class="bill-row"><span>Item total</span><span>${t.mrp > t.subtotal ? `<s>${inr(t.mrp)}</s>` : ''}${inr(t.subtotal)}</span></div>
-      <div class="bill-row"><span>Delivery charge</span>${deliveryCell}</div>
-      ${t.tip ? `<div class="bill-row"><span>Delivery partner tip</span><span>${inr(t.tip)}</span></div>` : ''}
-      <div class="bill-row total"><span>To pay</span><span>${inr(t.total)}</span></div>
-      ${quoteError ? `<p class="bill-note err">${esc(quoteError)}</p>` : q ? '' : '<p class="bill-note">The delivery charge is added once you choose your area.</p>'}
     </section>
     <section class="sec">
       <h3 class="sec-title">Payment</h3>
@@ -429,14 +726,19 @@ function renderCart() {
         <label class="pay-opt"><input type="radio" name="pay" value="cod" ${payMethod === 'cod' ? 'checked' : ''}>
           ${icon('cash')}<span><b>Cash on delivery</b><small>Pay the rider by cash or UPI</small></span></label>`
       : '<p class="muted">Cash on delivery. Pay the rider when your order arrives.</p>'}
+    </section>
+    <section class="sec">
+      <h3 class="sec-title">Cancellation policy</h3>
+      <p class="muted small">You can cancel your order until the shop starts packing it. If you paid online, the money goes back to the same payment method.</p>
     </section>`;
 
   let btn;
-  if (!user()) btn = '<button type="button" class="pay-cta pay center" data-act="login-checkout">Log in to continue</button>';
+  const go = text => `<span class="go">${text}${icon('chevron-right', 'ic-sm')}</span>`;
+  if (!user()) btn = `<button type="button" class="pay-cta pay" data-act="login-checkout"><span>${inr(t.total)}<small>TOTAL</small></span>${go('Login to proceed')}</button>`;
   else if (!addressReady()) btn = '<button type="button" class="pay-cta pay center" data-act="addr">Add delivery address</button>';
   else if (!ONLINE) btn = '<button type="button" class="pay-cta pay center" disabled>Ordering is offline</button>';
   else if (!q) btn = `<button type="button" class="pay-cta pay center" disabled>${quoteError ? 'Delivery unavailable' : 'Calculating delivery…'}</button>`;
-  else btn = `<button type="button" class="pay-cta pay" data-act="pay"><span>${inr(t.total)}<small>Total</small></span><span>${payMethod === 'online' ? 'Pay and place order' : 'Place order'}</span></button>`;
+  else btn = `<button type="button" class="pay-cta pay" data-act="pay"><span>${inr(t.total)}<small>TOTAL</small></span>${go(payMethod === 'online' ? 'Pay and place order' : 'Place order')}</button>`;
 
   foot.innerHTML = `
     <div class="deliver-to">${icon('pin')}
@@ -476,6 +778,7 @@ async function placeOrder() {
     renderCartSummary();
     refreshControls();
     showTracking(res.order.id);
+    if (!res.payment) emit('krip:ordered', { id: res.order.id });
     if (res.payment) await payOnline(res.order.id, res.payment);
   } catch (e) {
     if (e.status === 409) quote = null; // prices changed: fetch a fresh quote
@@ -503,9 +806,9 @@ async function razorpayCheckout(orderId, payment) {
   return new Promise((resolve, reject) => {
     const rzp = new window.Razorpay({
       key: payment.keyId, order_id: payment.orderId, amount: payment.amountPaise, currency: payment.currency || 'INR',
-      name: CONFIG.store.name || 'KRIP', description: `Order ${orderId}`,
+      name: CONFIG.store.name || 'Madhuram Super Market', description: `Order ${orderId}`,
       prefill: { name: u.name, contact: u.phone, email: u.email || undefined },
-      theme: { color: '#4c1d95' },
+      theme: { color: '#0a7f3f' },
       handler: resolve,
       modal: { ondismiss: () => reject(new Error('dismissed')) },
     });
@@ -540,6 +843,7 @@ async function payOnline(orderId, payment) {
     const result = payment.provider === 'razorpay' ? await razorpayCheckout(orderId, payment) : await testCheckout(payment);
     await api(`/api/orders/${orderId}/pay/verify`, { method: 'POST', body: { token: ref.token, ...result } });
     toast('Payment received');
+    emit('krip:ordered', { id: orderId });
   } catch (e) {
     toast(e.message === 'dismissed' ? 'Payment not completed. You can pay from this screen.' : e.message);
   }
@@ -592,7 +896,7 @@ function trackingHtml(o) {
     <section class="sec bill">
       <h3 class="sec-title">Order ${esc(o.id)} · ${fmtTime(o.createdAt)}</h3>
       ${o.items.map(i => `<div class="bill-row"><span>${esc(i.name)} × ${esc(i.qtyText)}</span><span>${inr(i.total)}</span></div>`).join('')}
-      <div class="bill-row"><span>Delivery charge</span><span>${o.deliveryFree ? '<span class="free">Free</span>' : inr(o.deliveryCharge)}</span></div>
+      <div class="bill-row"><span>Delivery charge</span><span>${o.deliveryFree ? '<span class="free">FREE</span>' : inr(o.deliveryCharge)}</span></div>
       ${o.tip ? `<div class="bill-row"><span>Delivery partner tip</span><span>${inr(o.tip)}</span></div>` : ''}
       <div class="bill-row total"><span>${o.payment.status === 'paid' ? 'Paid' : 'To pay'}</span><span>${inr(o.total)}</span></div>
       <p class="bill-note">${PAY_NOTE[o.payment.status] || ''}</p>
@@ -662,7 +966,7 @@ async function renderOrders() {
   $('#drawerFoot').innerHTML = '';
   const body = $('#drawerBody');
   delete body.dataset.track;
-  const empty = emptyPanel('receipt', 'No orders yet', 'Orders you place on this device appear here.');
+  const empty = emptyPanel(icon('receipt', 'ic-xl'), 'No orders yet', 'Orders you place on this device appear here, ready to order again.');
   if (!myOrders.length || !ONLINE) { body.innerHTML = empty; return; }
   body.innerHTML = '<section class="sec"><p class="muted">Loading your orders…</p></section>';
   let list;
@@ -688,7 +992,7 @@ async function renderOrders() {
         <span>${plural(o.items.length, 'item')} · <b>${inr(o.total)}</b></span>
         <span class="order-actions">
           <button type="button" class="btn btn-secondary btn-sm" data-track="${esc(o.id)}">Track</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-reorder="${esc(o.id)}">Reorder</button>
+          <button type="button" class="btn btn-tint btn-sm" data-reorder="${esc(o.id)}">Order again</button>
         </span>
       </div>
     </section>`).join('') : empty;
@@ -858,14 +1162,26 @@ function logout() {
 // ---------- Header & account menu ----------
 function renderHeader() {
   const u = user();
-  $('#accountLabel').textContent = u ? u.name.split(' ')[0] : 'Log in';
+  $('#accountLabel').textContent = u ? u.name.split(' ')[0] : 'Login';
   $('#accountBtn').setAttribute('aria-label', u ? 'Account menu' : 'Log in');
   if (u) {
     $('#acctName').textContent = `Hi, ${u.name}`;
     $('#acctPhone').textContent = fmtPhone(u.phone);
   }
-  $('#locEta').textContent = area ? `Delivery in ${fmtEta(etaMins())}` : 'Set delivery address';
-  $('#address').textContent = area ? withArea(addrLine, area) : 'Chennai';
+  const mins = area ? etaMins() : null;
+  const eta = $('#locEta');
+  const text = mins ? fmtEtaLong(mins) : 'Set location';
+  if (eta.textContent !== text) {
+    eta.textContent = text;
+    eta.classList.remove('roll');
+    void eta.offsetWidth;
+    eta.classList.add('roll');
+  }
+  eta.classList.toggle('no-eta', !mins);
+  $('#locKicker').textContent = mins ? 'Madhuram in' : 'Madhuram Super Market';
+  $('#addrArea').textContent = area ? area.name : 'Chennai';
+  $('#address').textContent = area ? addrLine : '';
+  $('#locationBtn').setAttribute('aria-label', area ? `Delivery in ${fmtEtaLong(mins)} to ${fullAddress()}. Change address` : 'Set your delivery address');
 }
 
 function toggleMenu() {
@@ -1070,6 +1386,7 @@ $('#locForm').addEventListener('submit', e => {
   if (!pickedArea) { $('#locErr').textContent = 'Please choose your area from the list'; $('#areaInput').focus(); return; }
   if (line.length < 5) { $('#locErr').textContent = 'Please enter your house / flat number and street'; $('#addrInput').focus(); return; }
   if (!/^6\d{5}$/.test(pin)) { $('#locErr').textContent = 'Please enter your 6-digit PIN code'; $('#pinInput').focus(); return; }
+  const areaChanged = area?.id !== pickedArea.id;
   area = pickedArea;
   addrLine = line;
   addrPin = pin;
@@ -1081,10 +1398,22 @@ $('#locForm').addEventListener('submit', e => {
   locDlg.close();
   quote = null;
   renderHeader();
+  if (areaChanged) { renderHome(); if (!$('#listing').hidden) renderListing(); } // cards show the delivery time
   toast('Delivery address saved');
   refreshQuote();
   if ($('#drawer').classList.contains('open') && drawerMode === 'cart') renderCart();
 });
+
+// ---------- Free delivery rules ----------
+function showFreeRules() {
+  const t = CONFIG.freeDeliveryThreshold;
+  if (!t) return;
+  $('#rulesBody').innerHTML = `
+    <p>Delivery is <b>free</b> when the items in your cart add up to <b>${inr(t)}</b> or more.</p>
+    <p>Below that, one delivery charge is added at checkout. It depends on how far you are from the shop in Manapakkam, and you see the exact amount in your cart before you pay.</p>
+    <p>Tips for the delivery partner are optional and don't count towards free delivery.</p>`;
+  $('#rulesDialog').showModal();
+}
 
 // ---------- Toast ----------
 let toastTimer;
@@ -1101,8 +1430,6 @@ function toast(msg) {
 document.addEventListener('error', e => {
   const img = e.target;
   if (img.tagName !== 'IMG' || !img.hasAttribute('data-ph')) return;
-  const decorative = img.closest('.tile-pic'); // a department tile simply drops its photo
-  if (decorative) { decorative.remove(); return; }
   img.insertAdjacentHTML('afterend', FALLBACK);
   img.remove();
 }, true);
@@ -1123,7 +1450,22 @@ function act(name, el) {
     case 'pay-now': payNow(); break;
     case 'cancel-order': cancelOrder(); break;
     case 'more': showMore(); break;
+    case 'home': goHome(); break;
+    case 'free-rules': showFreeRules(); break;
+    case 'deal-close':
+      dealClosed = true;
+      session$.set('krip.dealClosed', '1');
+      $('#dealBar').hidden = true;
+      layoutVars();
+      break;
   }
+}
+
+/** Where an added product's picture starts its flight to the cart (motion.js). */
+function flightSource(btn) {
+  const box = btn.closest('.card, .line')?.querySelector('.card-media, .mini');
+  const img = box?.querySelector('img');
+  return box ? { rect: box.getBoundingClientRect(), src: img?.currentSrc || img?.src || '' } : null;
 }
 
 document.addEventListener('click', e => {
@@ -1131,17 +1473,20 @@ document.addEventListener('click', e => {
   const t = e.target.closest('button, a');
   if (!t) return;
   const d = t.dataset;
-  if (d.inc) change(d.inc, 1);
+  if (d.inc) change(d.inc, 1, flightSource(t));
   else if (d.dec) change(d.dec, -1);
   else if (d.rail) {
     const rail = t.closest('.shelf').querySelector('.rail');
     rail.scrollBy({ left: Number(d.rail) * rail.clientWidth * 0.9, behavior: 'smooth' });
   }
+  else if (d.qtab) setQtab(d.qtab);
+  else if (d.nav) navTo(d.nav);
   else if (d.tab) {
     e.preventDefault();
     closeDrawer();
     query = '';
     $('#search').value = '';
+    syncSearchHint();
     setTab(d.tab);
   }
   else if (d.tip !== undefined) { tip = +d.tip; renderAll(); }
@@ -1151,8 +1496,12 @@ document.addEventListener('click', e => {
   else if (t.id === 'cartBtn' || t.id === 'cartBar') openDrawer('cart');
   else if (t.id === 'accountBtn') (user() ? toggleMenu() : startLogin());
   else if (t.id === 'locationBtn') askAddress();
-  else if (t.id === 'logo') { e.preventDefault(); query = ''; $('#search').value = ''; setTab('all'); }
+  else if (t.id === 'logo') { e.preventDefault(); setQtab('all'); }
 });
+
+document.addEventListener('scroll', e => {
+  if (e.target.classList?.contains('rail')) updateRailButtons();
+}, true);
 
 // Clicking the dimmed backdrop closes a dialog.
 $$('dialog').forEach(dlg => dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); }));
@@ -1164,8 +1513,9 @@ document.addEventListener('keydown', e => {
 });
 let searchTimer;
 $('#search').addEventListener('input', e => {
+  syncSearchHint();
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => { query = e.target.value; renderView(); }, 120); // wait for a pause in typing
+  searchTimer = setTimeout(() => runSearch(e.target.value), 120); // wait for a pause in typing
 });
 $('#sort').addEventListener('change', e => { sortBy = e.target.value; renderListing(); });
 document.addEventListener('change', e => {
@@ -1174,13 +1524,17 @@ document.addEventListener('change', e => {
   store.set('krip.payMethod', payMethod);
   renderAll();
 });
+window.addEventListener('resize', () => { layoutVars(); updateRailButtons(); });
+if (window.ResizeObserver) new ResizeObserver(() => layoutVars()).observe($('#hdr'));
 
 // ---------- Init ----------
-renderTabs();
+renderQtabs();
 renderHome();
 renderView();
 renderHeader();
 renderCartSummary();
+setupVoice();
+setInterval(rotateHint, 2600);
 
 (async () => {
   if (ONLINE) {
@@ -1188,9 +1542,12 @@ renderCartSummary();
       CONFIG = await api('/api/config');
     } catch { /* browsing still works; ordering shows a clear message */ }
     renderStoreLine();
+    renderDealBar();
+    layoutVars();
     refreshQuote();
     if ($('#drawer').classList.contains('open')) renderDrawer();
   }
+  await (window.kripIntro || Promise.resolve()); // let the opening animation finish first
   // First visit: ask for the address once and try to detect it (the browser asks the customer's permission).
   if (!addressReady() && !store.get('krip.locAsked', false)) {
     store.set('krip.locAsked', true);

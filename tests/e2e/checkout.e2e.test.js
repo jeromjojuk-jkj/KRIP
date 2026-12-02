@@ -57,8 +57,8 @@ async function login(page, phone = '9876543210', name = 'Test Customer') {
 }
 
 const pickProducts = page => page.evaluate(() => {
-  const pack = PRODUCTS.find(p => p.dept === 'snacks' && !p.kg && p.price >= 20 && p.price <= 100);
-  const loose = PRODUCTS.find(p => p.dept === 'fresh' && p.kg);
+  const pack = PRODUCTS.find(p => p.dept === 'biscuits' && !p.kg && p.price >= 20 && p.price <= 100);
+  const loose = PRODUCTS.find(p => p.dept === 'veg' && p.kg);
   return { pack: { id: pack.id, name: pack.name, price: pack.price }, loose: { id: loose.id, price: loose.price } };
 });
 
@@ -77,7 +77,8 @@ test('checkout (cash on delivery): address detected, one delivery charge, staff 
   const { page, errors } = await newPage();
   await page.goto(server.base + '/');
   await acceptDetectedAddress(page);
-  assert.equal(await page.textContent('#locEta'), 'Delivery in 15 mins');
+  assert.equal(await page.textContent('#locEta'), '15 minutes');
+  assert.equal(await page.textContent('#addrArea'), 'Mugalivakkam');
 
   // Cart: a packaged item × 2 and 500 g of a loose vegetable.
   const { pack, loose } = await pickProducts(page);
@@ -85,7 +86,8 @@ test('checkout (cash on delivery): address detected, one delivery charge, staff 
   await page.waitForFunction(t => document.querySelector('#listTitle').textContent.includes(t), pack.name);
   await page.click(`#grid [data-inc="${pack.id}"]`);
   await page.click(`#grid [data-inc="${pack.id}"]`);
-  await page.click('.tab[data-tab="fresh"]');
+  await page.fill('#search', '');                  // back to the home page
+  await page.click('#catGrid .tile[data-tab="veg"]');
   await page.click(`#grid [data-inc="${loose.id}"]`);
   await page.click(`#grid [data-inc="${loose.id}"]`);
   assert.equal(await page.textContent(`#grid [data-ctl="${loose.id}"] .stepper span`), '500 g');
@@ -94,7 +96,7 @@ test('checkout (cash on delivery): address detected, one delivery charge, staff 
   const total = round2(items + 30.9); // Mugalivakkam: ₹10.90 courier + ₹20 store fee, shown as one charge
   await page.click('#cartBtn');
   await page.waitForFunction(() => /Delivery charge\s+₹30\.90/.test(document.querySelector('.bill').innerText));
-  assert.match(await page.innerText('.bill'), rx(`To pay\n${inr(total)}`));
+  assert.match(await page.innerText('.bill'), rx(`Grand total\n${inr(total)}`));
   assert.doesNotMatch(await page.innerText('#drawer'), /store fee|handling|courier cost/i);
 
   await page.click('input[name=pay][value=cod]');
@@ -189,7 +191,7 @@ test('owner sets free delivery in the dashboard; the cart shows FREE delivery at
     const { page, errors } = await newPage();
     await page.goto(server.base + '/');
     await acceptDetectedAddress(page);
-    const item = await page.evaluate(() => PRODUCTS.find(p => !p.kg && p.price >= 40 && p.price <= 60));
+    const item = await page.evaluate(() => PRODUCTS.find(p => !p.kg && p.price >= 50 && p.price < 100)); // two of them reach ₹100
     await page.fill('#search', item.name);
     await page.waitForFunction(t => document.querySelector('#listTitle').textContent.includes(t), item.name);
     await page.click(`#grid [data-inc="${item.id}"]`);
@@ -197,7 +199,8 @@ test('owner sets free delivery in the dashboard; the cart shows FREE delivery at
     await page.waitForFunction(() => /for free delivery/.test(document.querySelector('#drawerBody').innerText));
     assert.match(await page.innerText('.hint'), rx(`Add items worth ${inr(round2(100 - item.price))} more`));
     await page.click(`#drawerBody [data-inc="${item.id}"]`); // now at or over ₹100
-    await page.waitForFunction(() => /Delivery charge\s+₹30\.90\s*Free/.test(document.querySelector('.bill').innerText));
+    await page.waitForFunction(() => /Delivery charge\s+₹30\.90\s*FREE/.test(document.querySelector('.bill').innerText));
+    assert.match(await page.innerText('#dealBar'), /You get FREE delivery/);
     assert.deepEqual(errors, []);
   } finally {
     await owner.page.fill('#setFree', '');
@@ -218,20 +221,24 @@ test('no location permission: search the area by name (alternate names work) and
   assert.equal(await page.textContent('#locErr'), 'Please enter your 6-digit PIN code');
   await page.fill('#pinInput', '600017');
   await page.click('#locForm button[type=submit]');
-  assert.equal(await page.textContent('#address'), '4, Usman Road, Thiyagaraya Nagar');
+  assert.equal(await page.textContent('#address'), '4, Usman Road');
+  assert.equal(await page.textContent('#addrArea'), 'Thiyagaraya Nagar');
   assert.deepEqual(errors, []);
 });
 
-test('catalogue: departments, "show more" and search across 6,000+ products', { skip }, async () => {
+test('catalogue: 29 category pictures, "show more" and search across 6,000+ products', { skip }, async () => {
   const { page, errors } = await newPage({ geo: false });
   await page.goto(server.base + '/');
+  await page.waitForSelector('#locDialog[open]'); // first visit asks for the address; close it
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#catGrid .tile').count(), await page.evaluate(() => DEPTS.length));
-  await page.click('.tab[data-tab="personal"]');
+  assert.equal(await page.evaluate(() => DEPTS.length), 29);
+  await page.click('#catGrid .tile[data-tab="bath"]');
+  assert.equal(await page.textContent('#listTitle'), 'Bath & Body');
+  assert.equal(await page.locator('#sideNav .side-link').count(), 8, 'the side rail lists the Beauty & Personal Care categories');
   assert.equal(await page.locator('#grid .card').count(), 48);
   await page.click('#moreWrap button');
   assert.equal(await page.locator('#grid .card').count(), 96);
-  await page.click('.tab[data-tab="all"]');
   await page.fill('#search', 'bru');
   await page.waitForFunction(() => /bru/.test(document.querySelector('#listTitle').textContent));
   assert.match(await page.locator('#grid h4').first().textContent(), /^Bru\b/i);
@@ -247,4 +254,61 @@ test('phone screen: checkout works without sideways scrolling', { skip }, async 
   await page.waitForFunction(() => /Delivery charge\s+₹[\d.]+/.test(document.querySelector('.bill').innerText));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   assert.deepEqual(errors, []);
+});
+
+test('home screen: section tabs, featured tiles, category pictures, free-delivery bar and bottom bar', { skip }, async () => {
+  const owner = await staffDashboard('owner');
+  await owner.page.click('[data-view="settings"]');
+  await owner.page.waitForFunction(() => document.querySelector('#setStoreFee').value !== '');
+  await owner.page.fill('#setFree', '199');
+  await owner.page.click('#settingsForm button[type=submit]');
+  await owner.page.waitForFunction(() => /Settings saved/.test(document.querySelector('#toast').textContent));
+  try {
+    const { page, errors } = await newPage({ geo: false, viewport: { width: 390, height: 844 } });
+    await page.goto(server.base + '/');
+    await page.waitForSelector('#locDialog[open]'); // first visit asks for the address; close it
+    await page.keyboard.press('Escape');
+    assert.ok(await page.locator('#featRail .feat').count() >= 6);
+    assert.match(await page.innerText('#dealBar'), /Get FREE delivery\s+on orders of ₹199 or more/);
+
+    // Every category picture is served by the shop and loads.
+    await page.evaluate(async () => {
+      const imgs = [...document.querySelectorAll('#catGrid .tile img')];
+      imgs.forEach(i => { i.loading = 'eager'; });
+      await Promise.all(imgs.map(i => (i.complete ? null : new Promise(r => { i.onload = i.onerror = r; }))));
+    });
+    const broken = await page.evaluate(() => [...document.querySelectorAll('#catGrid .tile img')].filter(i => !i.naturalWidth).map(i => i.src));
+    assert.deepEqual(broken, []);
+
+    // Section tab: only Beauty & Personal Care.
+    await page.click('.qtab[data-qtab="beauty"]');
+    assert.equal(await page.locator('#catGrid .cat-section').count(), 1);
+    assert.equal(await page.locator('#catGrid .tile').count(), 8);
+    assert.equal(await page.getAttribute('.qtab.on', 'data-qtab'), 'beauty');
+
+    // A featured tile opens its category; the back button returns home.
+    const first = await page.getAttribute('#featRail .feat >> nth=0', 'data-tab');
+    await page.click('#featRail .feat >> nth=0');
+    assert.equal(await page.textContent('#listTitle'), await page.evaluate(id => deptById[id].name, first));
+    await page.click('.back-btn');
+    assert.equal(await page.isVisible('#home'), true);
+
+    // Bottom bar: all categories, then offers.
+    await page.click('.bnav-item[data-nav="cats"]');
+    assert.equal(await page.locator('#catsAll .tile').count(), 29);
+    await page.click('.bnav-item[data-nav="offers"]');
+    assert.equal(await page.textContent('#listTitle'), 'All offers');
+    const offs = await page.locator('#grid .tag-off').count();
+    assert.ok(offs > 0, 'offers show their discount');
+
+    // Adding to cart from a category page: the cart button appears and the bar counts down to free delivery.
+    await page.click('#grid [data-inc] >> nth=0');
+    assert.equal(await page.isVisible('#cartBar'), true);
+    assert.match(await page.innerText('#dealBar'), /(more for FREE delivery|You get FREE delivery)/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    assert.deepEqual(errors, []);
+  } finally {
+    await owner.page.fill('#setFree', '');
+    await owner.page.click('#settingsForm button[type=submit]');
+  }
 });
