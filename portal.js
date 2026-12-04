@@ -192,6 +192,22 @@ function prefsBox(o) {
   return rows.length ? `<ul class="prefs">${rows.join('')}</ul>` : '';
 }
 
+/** One item line; on a new order, with − qty + to change it (a paid online order can only go down). */
+function itemRow(o, i) {
+  const gone = i.qty === 0;
+  const changed = i.qty !== i.ordered;
+  const label = `${esc(i.name)}${changed ? ` <span class="was">ordered ${esc(String(i.ordered))}</span>` : ''}`;
+  if (o.status !== 'placed') return gone ? '' : `<tr><td>${esc(i.name)} × ${esc(i.qtyText)}</td><td>${inr(i.total)}</td></tr>`;
+  const step = (q, sign, name) => `<button type="button" data-act="qty" data-id="${esc(o.id)}" data-item="${esc(i.id)}" data-q="${q}"
+    aria-label="${name} ${esc(i.name)}" ${busy.has(o.id) || q < 0 || q > (o.payment.method === 'online' ? i.ordered : i.max) ? 'disabled' : ''}>${icon(sign, 'ic-xs')}</button>`;
+  return `
+    <tr class="${gone ? 'gone' : ''}">
+      <td><div class="item-edit"><span class="item-name">${label}</span>
+        <span class="qstep">${step(i.qty - 1, 'minus', 'Less')}<b>${gone ? '0' : esc(i.qtyText)}</b>${step(i.qty + 1, 'plus', 'More')}</span></div></td>
+      <td>${inr(i.total)}</td>
+    </tr>`;
+}
+
 function detail(o) {
   const a = o.address;
   const more = [];
@@ -213,11 +229,13 @@ function detail(o) {
       </div>
       <div>
         <h3>Items</h3>
+        ${o.status === 'placed' ? '<p class="muted small">Change a quantity if something is short; the total updates.</p>' : ''}
         <table class="items-table">
-          ${o.items.map(i => `<tr><td>${esc(i.name)} × ${esc(i.qtyText)}</td><td>${inr(i.total)}</td></tr>`).join('')}
+          ${o.items.map(i => itemRow(o, i)).join('')}
           <tr><td>Delivery charge${o.deliveryFree ? ' (free)' : ''}</td><td>${inr(o.deliveryCharge)}</td></tr>
           ${o.tip ? `<tr><td>Rider tip</td><td>${inr(o.tip)}</td></tr>` : ''}
-          <tr class="tot"><td>Total</td><td>${inr(o.total)}</td></tr>
+          <tr class="tot"><td>Total</td><td>${o.originalTotal !== undefined ? `<s>${inr(o.originalTotal)}</s> ` : ''}${inr(o.total)}</td></tr>
+          ${o.payment.refundDue ? `<tr class="refund"><td>Refund to the customer</td><td>${inr(o.payment.refundDue)}</td></tr>` : ''}
         </table>
       </div>
       <div>${deliveryPanel(o)}</div>
@@ -238,7 +256,7 @@ function row(o) {
       <div class="orow-main" data-toggle="${esc(o.id)}">
         <div class="c-id"><span class="cell-strong">${esc(o.id)}</span><span class="cell-sub">${fmtTime(o.createdAt)}</span></div>
         <div class="c-cust"><span class="cell-strong">${esc(o.customer.name)}</span><span class="cell-sub">${esc(o.address.areaName)} · ${esc(o.customer.phone)}${o.prefs?.cashFor ? ` · <b>Change for ${inr(o.prefs.cashFor)}</b>` : ''}</span></div>
-        <div class="c-items cell-num">${o.items.length} item${o.items.length === 1 ? '' : 's'}<span class="cell-sub">${o.weightKg} kg</span></div>
+        <div class="c-items cell-num">${o.items.filter(i => i.qty > 0).length} item${o.items.filter(i => i.qty > 0).length === 1 ? '' : 's'}<span class="cell-sub">${o.weightKg} kg</span></div>
         <div class="c-total"><span class="cell-strong cell-num">${inr(o.total)}</span><span class="cell-sub ${payCls}">${payLabel}</span></div>
         <div class="c-state"><span class="state s-${esc(o.status)}">${esc(o.statusLabel)}</span></div>
         <div class="c-action">${next ? btn(o, next[0], next[1], 'btn-primary') : ''}</div>
@@ -260,7 +278,7 @@ function renderOrders() {
     : `<p class="empty-state">${empty}</p>`;
 }
 
-async function orderAction(act, id) {
+async function orderAction(act, id, data = {}) {
   const run = (path, body = {}) => api(`/api/staff/orders/${encodeURIComponent(id)}/${path}`, { method: 'POST', body });
   if (act === 'delivered' && !window.confirm(`Mark ${id} as delivered?`)) return;
   let reason = null;
@@ -273,6 +291,10 @@ async function orderAction(act, id) {
   renderOrders();
   try {
     if (act === 'pack') { await run('pack'); toast(`${id} marked packed`); }
+    if (act === 'qty') {
+      const { order } = await run('items', { id: data.item, qty: Number(data.q) });
+      toast(`${id}: new total ${inr(order.total)}`);
+    }
     if (act === 'quote') { quotes[id] = await run('courier-quote'); expanded.add(id); }
     if (act === 'book') {
       const picked = $(`input[name="rider-${CSS.escape(id)}"]:checked`);
@@ -294,7 +316,7 @@ async function orderAction(act, id) {
 $('#orderList').addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if (b) {
-    if (!b.disabled) orderAction(b.dataset.act, b.dataset.id);
+    if (!b.disabled) orderAction(b.dataset.act, b.dataset.id, b.dataset);
     return;
   }
   if (e.target.closest('a, input, label')) return;

@@ -174,3 +174,20 @@ body.staff { background: var(--canvas); }
 .prefs { list-style: none; margin: 10px 0 0; padding: 10px 12px; display: grid; gap: 6px; border-radius: 10px; background: var(--warn-tint); color: var(--ink); font-size: 13px; }
 .prefs li { display: flex; gap: 8px; align-items: flex-start; }
 .prefs .ic { margin-top: 1px; color: var(--warn); }
+
+/* Changing item quantities on a new order */
+.item-edit { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.item-name { min-width: 0; }
+.item-name .was { display: block; font-size: 11.5px; color: var(--warn); font-weight: 600; }
+.qstep { display: inline-flex; align-items: center; height: 30px; border-radius: 8px; background: var(--brand); color: #fff; flex: none; }
+.qstep b { min-width: 34px; padding: 0 2px; text-align: center; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.qstep button { width: 28px; height: 100%; display: grid; place-items: center; color: #fff; border-radius: 8px; }
+.qstep button:hover:not(:disabled) { background: var(--brand-hover); }
+.qstep button:disabled { opacity: .4; cursor: not-allowed; }
+.items-table tr.gone td { color: var(--muted); }
+.items-table tr.gone .item-name { text-decoration: line-through; }
+.items-table tr.gone .qstep { background: #fff; color: var(--brand); box-shadow: inset 0 0 0 1.5px var(--brand); }
+.items-table tr.gone .qstep button { color: var(--brand); }
+.items-table tr.gone .qstep button:hover:not(:disabled) { background: var(--brand-soft, #e8f5ee); }
+.items-table .tot s { color: var(--muted); font-weight: 500; }
+.items-table tr.refund td { color: var(--danger); font-weight: 700; }

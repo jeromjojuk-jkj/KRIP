@@ -833,6 +833,7 @@ body.lock .toast.show { transform: translate(-50%, 0); }
 .rider-note { margin-top: 12px; }
 .cash-for { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
 .cash-change { font-size: 13px; color: var(--brand); }
+.bill-note.edited { color: var(--warn); font-weight: 600; }
 
 /* ---------- Tablet and up ---------- */
 @media (min-width: 640px) {

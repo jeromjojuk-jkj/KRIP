@@ -354,6 +354,40 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { order: O.staffView(o, staff.role) };
   }, { staff: 'any' });
 
+  // Change an item's quantity on a new order (− / +): e.g. only one of two packs in stock. The delivery charge and
+  // tip stay as quoted; the total, the weight and any change for a cash note are worked out again. A paid online
+  // order can only go down, and the difference is recorded as a refund the shop owes.
+  route('POST', '/api/staff/orders/:id/items', async ({ params, body, staff }) => {
+    const o = await findOrder(params.id);
+    if (o.status !== 'placed') throw new HttpError(409, 'Items can only be changed before the order is packed');
+    const item = o.items.find(i => i.id === String(body.id));
+    if (!item) throw new HttpError(404, 'That item is not in this order');
+    const p = catalog.products.get(item.id);
+    const max = p ? p.max : item.qty;
+    const qty = body.qty;
+    if (!Number.isInteger(qty) || qty < 0 || qty > max) throw new HttpError(400, `Choose a quantity from 0 to ${max}`);
+    if (item.ordered === undefined) item.ordered = item.qty;
+    const paidOnline = o.payment.method === 'online';
+    if (paidOnline && qty > item.ordered) throw new HttpError(409, 'This order was paid online: items can be reduced, not increased');
+    if (qty === 0 && !o.items.some(i => i !== item && i.qty > 0)) throw new HttpError(409, 'An order needs at least one item. Cancel the order instead.');
+    if (qty === item.qty) return { order: O.staffView(o, staff.role) };
+
+    const from = item.qty;
+    O.setItemQty(item, qty, p);
+    o.merchandise = merchandiseOf(o.items);
+    o.weightKg = weightOf(o.items.filter(i => i.qty > 0));
+    if (o.originalTotal === undefined) o.originalTotal = o.total;
+    o.total = P.round2(o.merchandise + o.delivery.charge + o.tip);
+    if (paidOnline) o.payment.refundDue = P.round2(Math.max(0, o.originalTotal - o.total));
+    if (o.prefs?.cashFor) {
+      if (o.prefs.cashFor >= o.total) o.prefs.change = P.round2(o.prefs.cashFor - o.total);
+      else { delete o.prefs.cashFor; delete o.prefs.change; } // the note no longer covers it: the rider settles at the door
+    }
+    (o.edits ||= []).push({ at: new Date().toISOString(), by: staff.user, id: item.id, name: item.name, from, to: qty });
+    await store.putOrder(o);
+    return { order: O.staffView(o, staff.role) };
+  }, { staff: 'any' });
+
   function assertDispatchable(o) {
     if (o.payment.method === 'online' && o.payment.status !== 'paid' && o.status !== 'cancelled') {
       throw new HttpError(409, 'Wait until the online payment is confirmed');

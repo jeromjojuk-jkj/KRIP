@@ -164,3 +164,39 @@ test('delivery instructions and change for a cash note reach the shop', async t 
   await bad({ riderNote: 5 }, /must be text/);
   assert.deepEqual((await s.post('/api/orders', orderBody())).data.order.prefs, {}, 'all optional');
 });
+
+test('the shop can change item quantities on a new order with − / +', async t => {
+  const s = await startServer();
+  t.after(() => s.close());
+  await s.login('shop');
+  const FLOWER = '52'; // Banana Flower ₹35
+  const r = await s.post('/api/orders', orderBody({ items: [{ id: PICKLE.id, qty: 2 }, { id: FLOWER, qty: 1 }], cashFor: 500 }));
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  const { id } = r.data.order;
+  const first = r.data.order.total;
+  const edit = (item, qty) => s.post(`/api/staff/orders/${id}/items`, { id: item, qty }, { as: 'shop' });
+
+  let x = await edit(PICKLE.id, 3);
+  assert.equal(x.status, 200, JSON.stringify(x.data));
+  let o = x.data.order;
+  assert.equal(o.total, first + PICKLE.price);
+  assert.equal(o.items.find(i => i.id === PICKLE.id).ordered, 2);
+  assert.equal(o.prefs.change, 500 - o.total, 'change for the cash note is recomputed');
+
+  x = await edit(FLOWER, 0);
+  o = x.data.order;
+  assert.equal(o.total, first + PICKLE.price - 35);
+  assert.deepEqual(o.edits.map(e => [e.id, e.from, e.to]), [[PICKLE.id, 2, 3], [FLOWER, 1, 0]]);
+
+  // The customer sees the new bill without the removed line, and the old total.
+  const c = (await s.get(`/api/orders/${id}?token=${r.data.token}`)).data.order;
+  assert.deepEqual(c.items.map(i => i.id), [PICKLE.id]);
+  assert.equal(c.total, o.total);
+  assert.equal(c.originalTotal, first);
+
+  assert.equal((await edit(PICKLE.id, 0)).status, 409, 'cannot remove the last item');
+  assert.equal((await edit(PICKLE.id, 99)).status, 400);
+  assert.equal((await edit('999999', 1)).status, 404);
+  assert.equal((await s.post(`/api/staff/orders/${id}/pack`, {}, { as: 'shop' })).status, 200);
+  assert.equal((await edit(PICKLE.id, 1)).status, 409, 'locked once packed');
+});

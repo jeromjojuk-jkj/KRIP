@@ -81,13 +81,23 @@ function pricedItems(items, catalog) {
   });
 }
 
+/** Sets an order line's quantity (0 removes it from the bill but keeps the line, so it can be put back). */
+function setItemQty(item, qty, product) {
+  const unitKg = item.qty ? item.weightKg / item.qty : product ? weightOf(product, 1) : 0.5;
+  item.qty = qty;
+  item.qtyText = item.kg ? fmtKg(qty * item.step) : String(qty);
+  item.total = P.round2(item.price * qty * item.step); // the price the customer ordered at
+  item.weightKg = unitKg * qty;
+}
+
 /** Everything a customer may see about their order (no store fee, courier cost or staff notes). */
 function customerView(o) {
   return {
     id: o.id, createdAt: o.createdAt, status: o.status, statusLabel: LABELS[o.status],
-    items: o.items.map(i => ({ id: i.id, name: i.name, qty: i.qty, qtyText: i.qtyText, total: i.total })),
+    items: o.items.filter(i => i.qty > 0).map(i => ({ id: i.id, name: i.name, qty: i.qty, qtyText: i.qtyText, total: i.total })),
+    ...(o.originalTotal !== undefined && o.originalTotal !== o.total ? { originalTotal: o.originalTotal } : {}),
     merchandise: o.merchandise, deliveryCharge: o.delivery.charge, deliveryFree: o.delivery.free, tip: o.tip, total: o.total,
-    payment: { method: o.payment.method, status: o.payment.status },
+    payment: { method: o.payment.method, status: o.payment.status, ...(o.payment.refundDue ? { refundDue: o.payment.refundDue } : {}) },
     address: { line: o.address.line, area: o.address.areaName, pin: o.address.pin },
     courier: o.courier ? {
       name: o.courier.courierName, awb: o.courier.awb, trackUrl: o.courier.trackUrl || '', rider: o.courier.rider || null,
@@ -111,6 +121,9 @@ function staffView(o, role) {
     ...customerView(o),
     customer: o.customer,
     address: { ...o.address },
+    items: o.items.map(i => ({ id: i.id, name: i.name, qty: i.qty, qtyText: i.qtyText, total: i.total, kg: i.kg,
+      ordered: i.ordered ?? i.qty, max: i.kg ? 20 : 10 })),
+    edits: o.edits || [],
     weightKg: o.weightKg,
     courier: o.courier ? { ...o.courier } : null,
     payment: { ...o.payment },
@@ -186,6 +199,6 @@ function orderIdFor(n) {
 }
 
 module.exports = {
-  TIPS, LABELS, STAGE_RANK, CASH_NOTES, DROP_LABELS, defaultSettings, validCustomer, validAddress, validPrefs, pricedItems, customerView, staffView,
+  TIPS, LABELS, STAGE_RANK, CASH_NOTES, DROP_LABELS, defaultSettings, validCustomer, validAddress, validPrefs, pricedItems, setItemQty, customerView, staffView,
   setStatus, applyCourierStatus, newToken, orderIdFor, fmtKg,
 };

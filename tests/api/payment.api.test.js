@@ -96,3 +96,17 @@ test('cash on delivery only: online payment is refused when no gateway is set up
     await cod.close();
   }
 });
+
+test('a paid online order can only be reduced, and the refund is recorded', async () => {
+  const { order, token, payment } = await onlineOrder({ items: [{ id: '9779', qty: 3 }] });
+  const paid = (await s.post('/api/mock/pay', { orderId: payment.orderId })).data;
+  assert.equal((await s.post(`/api/orders/${order.id}/pay/verify`, { token, ...paid })).status, 200);
+  await s.login('shop');
+  const edit = qty => s.post(`/api/staff/orders/${order.id}/items`, { id: '9779', qty }, { as: 'shop' });
+  assert.equal((await edit(4)).status, 409);
+  const r = await edit(1);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.order.total, order.total - 68);
+  const c = (await s.get(`/api/orders/${order.id}?token=${token}`)).data.order;
+  assert.equal(c.payment.refundDue, 68);
+});

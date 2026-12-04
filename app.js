@@ -968,7 +968,9 @@ function trackingHtml(o) {
       ${o.items.map(i => `<div class="bill-row"><span>${esc(i.name)} × ${esc(i.qtyText)}</span><span>${inr(i.total)}</span></div>`).join('')}
       <div class="bill-row"><span>Delivery charge</span><span>${o.deliveryFree ? '<span class="free">FREE</span>' : inr(o.deliveryCharge)}</span></div>
       ${o.tip ? `<div class="bill-row"><span>Delivery partner tip</span><span>${inr(o.tip)}</span></div>` : ''}
-      <div class="bill-row total"><span>${o.payment.status === 'paid' ? 'Paid' : 'To pay'}</span><span>${inr(o.total)}</span></div>
+      <div class="bill-row total"><span>${o.payment.status === 'paid' ? 'Order total' : 'To pay'}</span><span>${o.originalTotal ? `<s>${inr(o.originalTotal)}</s>` : ''}${inr(o.total)}</span></div>
+      ${o.originalTotal ? `<p class="bill-note edited">The shop updated your order because some items were short.${o.payment.refundDue
+        ? ` You paid ${inr(o.originalTotal)}; ${inr(o.payment.refundDue)} will be refunded to the same payment method.` : ''}</p>` : ''}
       <p class="bill-note">${PAY_NOTE[o.payment.status] || ''}</p>
     </section>
     <section class="sec"><div class="deliver-to">${icon('pin')}<div><small>Delivering to</small><p>${esc(`${o.address.line}, ${o.address.area} ${o.address.pin}`)}</p></div></div></section>`;
