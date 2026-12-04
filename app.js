@@ -312,8 +312,6 @@ function renderHome() {
   $('#shelves').innerHTML = (offers.length ? shelf('Top deals', offers, qtab === 'all' ? 'offers' : `offers:${qtab}`) : '') +
     known(cfg.rails).map(id => shelf(deptById[id].name, byDept[id].slice(0, 12), id, byDept[id].length)).join('');
   renderFestival();
-  renderRates();
-  renderListBlock();
   updateRailButtons();
   emit('krip:rendered');
 }
@@ -329,7 +327,7 @@ function renderStoreLine() {
     (t ? ` <span class="free-note">Free delivery on orders of ${inr(t)} or more.</span>` : '');
 }
 
-// ---------- Neighbourhood features: festival shelf, today's rates, write-your-list, monthly list ----------
+// ---------- Neighbourhood features: festival shelf, delivery instructions ----------
 
 // Tamil festivals, with what people buy for them. The shelf shows from `from` to `to`, counting down to `day`.
 // Dates from Tamil panchangam calendars; check each year and add the next one here.
@@ -374,234 +372,6 @@ function renderFestival() {
         <p class="fest-sub">${esc(f.sub)}</p>
       </div>
       <div class="rail-box"><div class="rail fest-rail">${list.map(card).join('')}</div></div>
-    </div>`;
-}
-
-// Today's rates: the loose vegetables and fruits, per kg, like the board at a market stall.
-// Everyday items first (the cheapest of each kind), then the rest in catalogue order.
-const RATE_FIRST = {
-  veg: ['tomato', 'onion', 'potato', 'carrot', 'beans', 'brinjal', 'cabbage', 'ladies finger', 'beetroot', 'green chilli', 'drumstick', 'cauliflower'],
-  fruits: ['banana', 'apple', 'orange', 'pomegranate', 'grapes', 'papaya', 'guava', 'mango', 'watermelon', 'sweet lime'],
-};
-function rateRows(dept, n) {
-  const loose = (byDept[dept] || []).filter(p => p.kg && !OUT.has(p.id));
-  const rows = [];
-  const add = p => { if (p && !rows.includes(p)) rows.push(p); };
-  (RATE_FIRST[dept] || []).forEach(w => add(loose.filter(p => p.key.startsWith(' ' + w)).sort((a, b) => a.price - b.price)[0]));
-  const seen = new Set(rows.map(p => norm(p.name).split(' ')[0]));
-  loose.forEach(p => { const k = norm(p.name).split(' ')[0]; if (!seen.has(k)) { seen.add(k); add(p); } });
-  return rows.slice(0, n);
-}
-
-function renderRates() {
-  const el = $('#ratesBlock');
-  const show = qtab === 'all' || qtab === 'grocery';
-  const cols = show ? [['veg', 'Vegetables'], ['fruits', 'Fruits']].map(([id, label]) => [id, label, rateRows(id, 8)]).filter(c => c[2].length) : [];
-  el.hidden = !cols.length;
-  if (!cols.length) { el.innerHTML = ''; return; }
-  const day = new Date(Date.parse(todayIso())).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
-  el.innerHTML = `
-    <div class="board">
-      <div class="board-head">
-        <h2 class="board-title">Today's rates</h2>
-        <p class="board-date">${esc(day)} · per kg · added 250 g at a time</p>
-      </div>
-      <div class="board-cols">${cols.map(([id, label, rows]) => `
-        <div class="board-col">
-          <h3>${esc(label)}</h3>
-          <ul>${rows.map(p => `
-            <li><span class="board-name">${esc(p.name.trim())}</span><i aria-hidden="true"></i><b>${inr(p.price)}</b>
-              <span class="ctl" data-ctl="${esc(p.id)}">${control(p)}</span></li>`).join('')}
-          </ul>
-          <button type="button" class="board-all" data-tab="${id}">All ${esc(label.toLowerCase())} ${icon('chevron-right', 'ic-xs')}</button>
-        </div>`).join('')}
-      </div>
-    </div>`;
-}
-
-// Write your list: type or paste a shopping list the way it would be written on paper.
-const LIST_WORDS = {
-  thakkali: 'tomato', vengayam: 'onion', urulai: 'potato', urulaikizhangu: 'potato', kizhangu: 'potato', paal: 'milk', muttai: 'egg',
-  arisi: 'rice', paruppu: 'dhal', dal: 'dhal', dall: 'dhal', sakkarai: 'sugar', sarkarai: 'sugar', uppu: 'salt', ennai: 'oil', nei: 'ghee',
-  thayir: 'curd', elumichai: 'lemon', inji: 'ginger', poondu: 'garlic', kothamalli: 'coriander', karuveppilai: 'curry', milagai: 'chilli',
-  thengai: 'coconut', manjal: 'turmeric', vellam: 'jaggery', karpooram: 'karpuram', camphor: 'karpuram', vazhaipazham: 'banana',
-  chillies: 'chilli', chilies: 'chilli', chili: 'chilli',
-};
-const LIST_SKIP = new Set(['and', 'of', 'the', 'a', 'some', 'pack', 'packs', 'packet', 'packets', 'pkt', 'pkts', 'nos', 'no', 'pcs', 'pc', 'piece', 'pieces', 'x', 'big', 'small']);
-const UNIT = { kg: 1, kgs: 1, kilo: 1, kilos: 1, g: 0.001, gm: 0.001, gms: 0.001, gram: 0.001, grams: 0.001, l: 1, ltr: 1, litre: 1, liter: 1, lit: 1, ml: 0.001 };
-
-/** One line of a list → { text, kg (weight or volume, if given), count, words }. */
-function parseListLine(raw) {
-  let s = ' ' + raw.toLowerCase().replace(/[•*\-–]+\s/g, ' ').replace(/½/g, '0.5').replace(/\bhalf\b/g, '0.5').replace(/\bquarter\b/g, '0.25')
-    .replace(/(\d)\s*\/\s*(\d)/g, (m, a, b) => String(+a / +b)).replace(/\bdozen\b/g, '12') + ' ';
-  let kg = null;
-  let count = null;
-  s = s.replace(/(\d+(?:\.\d+)?)\s*(kgs?|kilos?|grams?|gms?|g|ltr|litre|liter|lit|l|ml)\b/g, (m, n, u) => { kg = +n * UNIT[u]; return ' '; });
-  s = s.replace(/(\d+(?:\.\d+)?)\s*(?:x|nos|no|pcs|pc|pieces|packets?|pkts?)?\b/g, (m, n) => { if (count === null) count = +n; return ' '; });
-  const words = norm(s).split(' ').filter(w => w && !LIST_SKIP.has(w)).map(w => LIST_WORDS[w] || w);
-  return { text: raw.trim(), kg, count, words };
-}
-
-/** A pack's weight or volume in kg (or litres) from its size or name, e.g. "5 kg", "500ml", "Atta 1Kg". */
-function packKg(p) {
-  if (p.kg) return null;
-  const m = /(\d+(?:\.\d+)?)\s*(kgs?|grams?|gms?|g|ltr|litre|liter|lit|l|ml)\b/i.exec(`${p.size || ''} ${p.name}`);
-  return m ? +m[1] * UNIT[m[2].toLowerCase()] : null;
-}
-
-/**
- * Best matches for a parsed line. Candidates: every word, then singular forms, then the longest single word.
- * Ranked: closest name (fewest extra words), then a pack of the size asked for, then products with photos.
- */
-function listMatches(line) {
-  const words = line.words;
-  const tryQ = ws => (ws.length ? searchProducts(ws.join(' ')).filter(p => !OUT.has(p.id)) : []);
-  let hits = tryQ(words);
-  if (!hits.length) hits = tryQ(words.map(w => w.replace(/(?:es|s)$/, '')));
-  for (let n = words.length - 1; !hits.length && n > 0; n--) {
-    for (const w of [...words].sort((a, b) => b.length - a.length).slice(0, n)) { hits = tryQ([w]); if (hits.length) break; }
-  }
-  const qw = words.map(w => w.replace(/(?:es|s)$/, ''));
-  const score = (p, i) => {
-    const extra = p.key.trim().split(' ').filter(t => !/\d/.test(t) && !qw.some(w => t.startsWith(w))).length;
-    const kg = packKg(p);
-    const size = !line.kg ? 0 : p.kg ? -3 : !kg ? 0 : Math.abs(kg - line.kg) < 1e-6 ? -3 : line.kg % kg < 1e-6 ? -1 : 0;
-    const produce = p.kg && (p.dept === 'veg' || p.dept === 'fruits') && qw.some(w => p.key.startsWith(' ' + w)) ? -1.5 : 0; // "tomato", "coriander": the fresh one
-    const count = p.kg && line.kg === null && line.count !== null && line.count > 5 ? 3 : 0; // "eggs 6" is a count, not 6 kg
-    return extra + size + produce + count + (p.img ? 0 : 0.5) + i / 1000;
-  };
-  return hits.slice(0, 60).map((p, i) => [score(p, i), p]).sort((a, b) => a[0] - b[0]).slice(0, 5).map(x => x[1]);
-}
-
-/** How many cart steps a line asks for, for one product. */
-function listQty(p, line) {
-  if (p.kg) {
-    const kg = line.kg ?? (line.count === null ? 0.5 : line.count <= 5 ? line.count : line.count / 1000);
-    return Math.min(p.max, Math.max(1, Math.round(kg / p.step)));
-  }
-  const kg = packKg(p);
-  if (line.kg && kg) return Math.min(p.max, Math.max(1, Math.round(line.kg / kg))); // "atta 5kg" → five 1 kg packs, or one 5 kg pack
-  return Math.min(p.max, Math.max(1, Math.round(line.count ?? 1)));
-}
-
-let listRows = []; // [{ line, matches, pick, on }]
-const listDlg = $('#listDialog');
-
-function openList() {
-  $('#listText').value = store.get('krip.listText', '');
-  showListStep('write');
-  listDlg.showModal();
-  $('#listText').focus();
-}
-
-function showListStep(step) {
-  $('#listWrite').hidden = step !== 'write';
-  $('#listCheck').hidden = step !== 'check';
-}
-
-function readList() {
-  const text = $('#listText').value;
-  store.set('krip.listText', text);
-  const lines = text.split(/\n|,|;/).map(l => l.trim()).filter(l => /[a-z]/i.test(l)).slice(0, 40);
-  if (!lines.length) { $('#listErr').textContent = 'Write at least one item, one per line or separated by commas.'; return; }
-  $('#listErr').textContent = '';
-  listRows = lines.map(l => {
-    const line = parseListLine(l);
-    const matches = listMatches(line);
-    return { line, matches, pick: 0, on: matches.length > 0 };
-  });
-  renderListRows();
-  showListStep('check');
-}
-
-function renderListRows() {
-  const found = listRows.filter(r => r.matches.length).length;
-  $('#listSummary').textContent = `Found ${found} of ${plural(listRows.length, 'item')}. Check each one, then add them to your cart.`;
-  $('#listRows').innerHTML = listRows.map((r, i) => {
-    if (!r.matches.length) return `<li class="lr lr-miss"><span class="lr-text">${esc(r.line.text)}</span><small>Not found. Try another word, or search for it.</small></li>`;
-    const p = r.matches[r.pick];
-    return `
-      <li class="lr${r.on ? '' : ' lr-off'}">
-        <label class="lr-check"><input type="checkbox" data-lr="${i}" ${r.on ? 'checked' : ''} aria-label="Add ${esc(p.name)}"></label>
-        <div class="lr-main">
-          <span class="lr-text">${esc(r.line.text)}</span>
-          <select class="lr-pick" data-lrpick="${i}" aria-label="Product for ${esc(r.line.text)}">${r.matches.map((m, j) =>
-            `<option value="${j}" ${j === r.pick ? 'selected' : ''}>${esc(m.name.trim())}${m.kg ? '' : m.size ? ` · ${esc(m.size)}` : ''} · ${inr(m.price)}${m.kg ? '/kg' : ''}</option>`).join('')}</select>
-        </div>
-        <b class="lr-qty">${qtyText(p, listQty(p, r.line))}</b>
-      </li>`;
-  }).join('');
-  const n = listRows.filter(r => r.on && r.matches.length).length;
-  $('#listAdd').disabled = !n;
-  $('#listAdd').textContent = n ? `Add ${plural(n, 'item')} to cart` : 'Nothing to add';
-}
-
-function addListToCart() {
-  let n = 0;
-  listRows.filter(r => r.on && r.matches.length).forEach(r => {
-    const p = r.matches[r.pick];
-    cart[p.id] = Math.min(p.max, (cart[p.id] || 0) + listQty(p, r.line));
-    if (!cartOrder.includes(p.id)) cartOrder.push(p.id); // the cart keeps the list's order
-    n++;
-  });
-  saveCart();
-  renderAll();
-  listDlg.close();
-  openDrawer('cart');
-  toast(`${plural(n, 'item')} from your list added`);
-}
-
-// Monthly list: the household's regular provisions, saved from the cart and added back in one tap.
-let monthly = store.get('krip.monthly', null); // { items: [[id, qty], …] in cart order, savedAt }
-const monthlyItems = () => (monthly ? (Array.isArray(monthly.items) ? monthly.items : Object.entries(monthly.items)) : []);
-
-function saveMonthly() {
-  const items = cartItems().map(x => [x.p.id, x.qty]);
-  if (!items.length) return;
-  monthly = { items, savedAt: new Date().toISOString() };
-  store.set('krip.monthly', monthly);
-  renderListBlock();
-  if (drawerMode === 'cart') renderCart();
-  toast('Saved as your monthly list');
-}
-
-function useMonthly() {
-  if (!monthly) return;
-  let added = 0;
-  let skipped = 0;
-  monthlyItems().forEach(([id, qty]) => {
-    const p = byId[id];
-    if (!p || OUT.has(id)) { skipped++; return; }
-    cart[id] = Math.min(p.max, Math.max(cart[id] || 0, qty));
-    if (!cartOrder.includes(id)) cartOrder.push(id);
-    added++;
-  });
-  saveCart();
-  renderAll();
-  openDrawer('cart');
-  toast(skipped ? `${plural(added, 'item')} added · ${skipped} not available today` : `Your monthly list is in the cart`);
-}
-
-function renderListBlock() {
-  const items = monthlyItems().filter(([id]) => byId[id]);
-  const saved = monthly ? new Date(monthly.savedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
-  $('#listBlock').innerHTML = `
-    <div class="helpers">
-      <button type="button" class="helper" data-act="write-list">
-        <span class="helper-ic">${icon('receipt')}</span>
-        <span class="helper-text"><b>Write your list</b><small>Type it like you would on paper: “1 kg tomato, milk 2, atta 5kg”. We fill the cart.</small></span>
-        ${icon('chevron-right', 'ic-sm')}
-      </button>
-      ${items.length ? `
-      <button type="button" class="helper" data-act="use-list">
-        <span class="helper-ic">${icon('reorder')}</span>
-        <span class="helper-text"><b>Your monthly list</b><small>${plural(items.length, 'item')} · saved ${esc(saved)}. Add them all in one tap.</small></span>
-        ${icon('chevron-right', 'ic-sm')}
-      </button>` : `
-      <div class="helper helper-muted">
-        <span class="helper-ic">${icon('reorder')}</span>
-        <span class="helper-text"><b>Monthly list</b><small>Fill your cart once, then “Save as my monthly list”. Next month, add it all back in one tap.</small></span>
-      </div>`}
     </div>`;
 }
 
@@ -1035,10 +805,7 @@ function renderCart() {
             <div class="line-price">${p.mrp > p.price ? `<s>${inr(lineTotal(p, qty, p.mrp))}</s>` : ''}${inr(lineTotal(p, qty))}</div></div>
           <div class="line-r"><div class="ctl" data-ctl="${esc(p.id)}">${control(p)}</div></div>
         </div>`).join('')}
-      <div class="cart-tools">
-        <button type="button" class="add-more" data-act="close">${icon('plus', 'ic-sm')}Add more items</button>
-        <button type="button" class="text-btn save-list" data-act="save-list">${icon('reorder', 'ic-sm')}${monthly ? 'Update my monthly list' : 'Save as my monthly list'}</button>
-      </div>
+      <button type="button" class="add-more" data-act="close">${icon('plus', 'ic-sm')}Add more items</button>
     </section>
     ${need !== null && need > 0 && threshold ? `
       <section class="sec hint">
@@ -1803,12 +1570,6 @@ function act(name, el) {
     case 'home': goHome(); break;
     case 'free-rules': showFreeRules(); break;
     case 'remove-out': removeOutOfStock(); break;
-    case 'write-list': openList(); break;
-    case 'read-list': readList(); break;
-    case 'list-back': showListStep('write'); $('#listText').focus(); break;
-    case 'list-add': addListToCart(); break;
-    case 'save-list': saveMonthly(); break;
-    case 'use-list': useMonthly(); break;
     case 'deal-close':
       dealClosed = true;
       session$.set('krip.dealClosed', '1');
@@ -1883,9 +1644,6 @@ document.addEventListener('input', e => {
   store.set('krip.riderNote', riderNote);
 });
 document.addEventListener('change', e => {
-  const d = e.target.dataset;
-  if (d.lr !== undefined) { listRows[+d.lr].on = e.target.checked; renderListRows(); return; }
-  if (d.lrpick !== undefined) { listRows[+d.lrpick].pick = +e.target.value; renderListRows(); return; }
   if (e.target.name !== 'pay') return;
   payMethod = e.target.value;
   store.set('krip.payMethod', payMethod);
