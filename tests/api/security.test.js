@@ -27,7 +27,7 @@ function getWithHost(base, host, path = '/') {
 test('each site serves only its own pages — never code, spreadsheets, delivery pricing or the database', async () => {
   const own = {
     shop: ['/', '/index.html', '/app.js', '/styles.css', '/motion.js', '/icons.js', '/data/products.js', '/data/chennai-areas.js',
-      '/assets/categories/veg.webp', '/assets/fonts/plus-jakarta-sans-latin.woff2'],
+      '/assets/categories/veg.webp', '/assets/fonts/poppins-latin-400.woff2', '/assets/fonts/poppins-latin-ext-700.woff2'],
     admin: ['/', '/admin.html', '/portal.js', '/portal.css', '/styles.css', '/icons.js'],
     vendor: ['/', '/vendor.html', '/portal.js', '/portal.css', '/styles.css', '/icons.js'],
   };

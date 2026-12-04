@@ -308,7 +308,7 @@ npm run test:e2e
 Keep to these when changing the interface:
 
 - **Colour:** green and white. The brand green `--brand` (#0a7f3f) is used for actions, prices on offer and the current selection; the header is a darker green gradient that keeps white text above 4.5:1. Featured tiles and deal cards use shades of the same green. Red and amber only carry meaning (errors, warnings).
-- **Type:** Plus Jakarta Sans (served from `assets/fonts`, including the ₹ sign), with tabular figures for prices.
+- **Type:** Poppins (served from `assets/fonts`, including the ₹ sign), with tabular figures for prices.
 - **Icons:** one line-icon set (`icons.js`). Never use emoji as icons. Category pictures live in `assets/categories`.
 - **Shape:** rounded cards (10–20px). Shadows only on things that float or lift: cards being tilted, the cart panel, dialogs, menus and the bottom bar.
 - **3D motion (`motion.js`):**
@@ -333,4 +333,4 @@ Keep to these when changing the interface:
 - **Product images:** loaded from the links in the store's product list (see [Product images](#product-images)).
 - **Area names and coordinates:** © OpenStreetMap contributors (ODbL 1.0). **Road distances:** OSRM. Both come via the delivery-estimates spreadsheet.
 - **Category pictures:** Eageto (`assets/categories`).
-- **Typeface:** Plus Jakarta Sans, SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).
+- **Typeface:** Poppins, SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).

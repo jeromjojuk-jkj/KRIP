@@ -12,6 +12,6 @@ Chennai area names and coordinates © [OpenStreetMap contributors](https://www.o
 
 The 29 category pictures in `assets/categories` were supplied by Eageto.
 
-## Typefaces
+## Typeface
 
-[Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) by Tokotype and [Playfair Display](https://github.com/clauseggers/Playfair-Display) by Claus Eggers Sørensen, both under the SIL Open Font License 1.1 (see `assets/fonts/OFL.txt`).
+[Poppins](https://github.com/itfoundry/Poppins) by Indian Type Foundry, under the SIL Open Font License 1.1 (see `assets/fonts/OFL.txt`).
