@@ -1,4 +1,4 @@
-// KRIP — quick-commerce storefront for Madhuram Super Market.
+// KRIP — quick-commerce storefront for Eageto.
 // Delivery charges, orders, payment and tracking come from the KRIP server (server/). The browser never sees the
 // store fee or courier costs. Customer login is still simulated (the OTP is shown on screen; no SMS is sent).
 // Visual 3D motion lives in motion.js; this file tells it what happened through 'krip:*' events.
@@ -130,7 +130,7 @@ const HOME = {
   household: { featured: ['pooja', 'cleaning', 'laundry', 'fresheners', 'kitchen', 'kids'], picks: ['cleaning', 'laundry', 'pooja', 'fresheners', 'kitchen', 'kids'], theme: 'pooja', rails: ['cleaning', 'laundry', 'pooja', 'fresheners'] },
 };
 const THEMES = {
-  kitchen: { kicker: 'Madhuram specials', title: 'South Indian Kitchen', sub: 'Idli, dosa and filter coffee essentials', cats: ['staples', 'breakfast', 'masala', 'dairy', 'tea', 'veg'] },
+  kitchen: { kicker: 'Eageto specials', title: 'South Indian Kitchen', sub: 'Idli, dosa and filter coffee essentials', cats: ['staples', 'breakfast', 'masala', 'dairy', 'tea', 'veg'] },
   snacks: { kicker: 'Tea time', title: 'Evening Snacks', sub: 'Murukku, biscuits and something to sip', cats: ['munchies', 'biscuits', 'tea', 'freshjuice', 'sweets', 'drinks'] },
   care: { kicker: 'Self care', title: 'Glow & Groom', sub: 'Everything for your daily routine', cats: ['skin', 'hair', 'bath', 'fragrance', 'grooming', 'oral'] },
   pooja: { kicker: 'Home & pooja', title: 'Clean Home, Happy Home', sub: 'Pooja needs and cleaning essentials', cats: ['pooja', 'cleaning', 'laundry', 'fresheners', 'kitchen', 'kids'] },
@@ -268,7 +268,7 @@ function renderHome() {
       <div class="theme-rail">${themeCats.map(id => `
         <button type="button" class="theme-card" data-tab="${id}" data-tilt><b>${esc(deptById[id].name)}</b>${catPic(deptById[id])}</button>`).join('')}
       </div>
-      <p class="theme-foot">From Madhuram Super Market, Manapakkam</p>
+      <p class="theme-foot">From Eageto, Manapakkam</p>
     </div>` : '';
 
   // Deals: biggest discounts today, per section (all tab) or per category (a section tab)
@@ -322,7 +322,7 @@ function renderCatsPage() {
 function renderStoreLine() {
   const t = CONFIG.freeDeliveryThreshold;
   const pay = CONFIG.payments.online ? 'Pay online or cash on delivery.' : 'Cash on delivery.';
-  $('#storeLine .store-text').innerHTML = `<b>${esc(CONFIG.store.name || 'Madhuram Super Market')}</b>, Manapakkam Main Road. Delivered across Chennai by bike. ${pay}` +
+  $('#storeLine .store-text').innerHTML = `<b>${esc(CONFIG.store.name || 'Eageto')}</b>, Manapakkam Main Road. Delivered across Chennai by bike. ${pay}` +
     (t ? ` <span class="free-note">Free delivery on orders of ${inr(t)} or more.</span>` : '');
 }
 
@@ -835,7 +835,7 @@ async function razorpayCheckout(orderId, payment) {
   return new Promise((resolve, reject) => {
     const rzp = new window.Razorpay({
       key: payment.keyId, order_id: payment.orderId, amount: payment.amountPaise, currency: payment.currency || 'INR',
-      name: CONFIG.store.name || 'Madhuram Super Market', description: `Order ${orderId}`,
+      name: CONFIG.store.name || 'Eageto', description: `Order ${orderId}`,
       prefill: { name: u.name, contact: u.phone, email: u.email || undefined },
       theme: { color: '#0a7f3f' },
       handler: resolve,
@@ -1207,7 +1207,7 @@ function renderHeader() {
     eta.classList.add('roll');
   }
   eta.classList.toggle('no-eta', !mins);
-  $('#locKicker').textContent = mins ? 'Madhuram in' : 'Madhuram Super Market';
+  $('#locKicker').textContent = mins ? 'Eageto in' : 'Eageto';
   $('#addrArea').textContent = area ? area.name : 'Chennai';
   $('#address').textContent = area ? addrLine : '';
   $('#locationBtn').setAttribute('aria-label', area ? `Delivery in ${fmtEtaLong(mins)} to ${fullAddress()}. Change address` : 'Set your delivery address');

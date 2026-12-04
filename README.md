@@ -1,6 +1,6 @@
 # KRIP — Quick Commerce
 
-A quick-commerce shop for Madhuram Super Market in Chennai. It is three websites, each on its own link, run by one small **Node.js server** with one database:
+A quick-commerce shop for Eageto in Chennai. It is three websites, each on its own link, run by one small **Node.js server** with one database:
 
 | Website | For | What it does |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ There are no npm dependencies and no build step. The storefront is green and whi
 
 ## Features
 
-- **Header:** "Madhuram in 15 minutes" with the delivery area and address, a search box with rotating hints and voice search (where the browser supports it), the account button and, on computers, the cart button. On phones the top part scrolls away and the search bar stays.
+- **Header:** "Eageto in 15 minutes" with the delivery area and address, a search box with rotating hints and voice search (where the browser supports it), the account button and, on computers, the cart button. On phones the top part scrolls away and the search bar stays.
 - **Section tabs:** All, Grocery, Snacks & Drinks, Beauty & Care and Household. Each one switches the whole home page to that section.
 - **Home:**
   - featured tiles
@@ -158,7 +158,7 @@ On Vercel the server runs as one Vercel Function ([api/index.js](api/index.js), 
    - Framework Preset: **Other**. Leave the build settings empty; `vercel.json` sets everything.
    - Vercel builds the **production** site from your main branch. If this work is still on its own branch, merge it first, or set that branch as the Production Branch under **Settings → Git**.
 2. **Add the database.** Project → **Storage → Create Database → Upstash → Redis**, region **ap-south-1 (Mumbai)**, then **Connect** it to the project. That adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL` / `_TOKEN`), which KRIP picks up by itself.
-3. **Choose the three web addresses.** Project → **Settings → Domains**, add three. Free Vercel names work, for example `madhuram.vercel.app`, `madhuram-admin.vercel.app` and `madhuram-vendor.vercel.app` (pick ones that are free). Subdomains of your own domain also work: point each one at Vercel with the DNS record Vercel shows.
+3. **Choose the three web addresses.** Project → **Settings → Domains**, add three. Free Vercel names work, for example `eageto.vercel.app`, `eageto-admin.vercel.app` and `eageto-vendor.vercel.app` (pick ones that are free). Subdomains of your own domain also work: point each one at Vercel with the DNS record Vercel shows.
 4. **Set the environment variables** (**Settings → Environment Variables**, for Production):
 
    | Name | Value |
@@ -332,5 +332,5 @@ Keep to these when changing the interface:
 
 - **Product images:** loaded from the links in the store's product list (see [Product images](#product-images)).
 - **Area names and coordinates:** © OpenStreetMap contributors (ODbL 1.0). **Road distances:** OSRM. Both come via the delivery-estimates spreadsheet.
-- **Category pictures:** Madhuram Super Market (`assets/categories`).
+- **Category pictures:** Eageto (`assets/categories`).
 - **Typeface:** Plus Jakarta Sans, SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).

@@ -35,7 +35,7 @@ function steps(env) {
       state: hosts.every(k => env[k]) ? 'done' : 'later',
       done: 'Shop, admin portal and vendor portal each have an address.',
       todo: `Needed for the admin and vendor portals. <b>Settings → Domains</b>: add three addresses (for example
-        ${code('madhuram.vercel.app')}, ${code('madhuram-admin.vercel.app')}, ${code('madhuram-vendor.vercel.app')}),
+        ${code('eageto.vercel.app')}, ${code('eageto-admin.vercel.app')}, ${code('eageto-vendor.vercel.app')}),
         then add them as ${hosts.map(code).join(', ')} under Environment Variables. Still missing:
         ${hosts.filter(k => !env[k]).map(code).join(', ')}.`,
     },
@@ -84,7 +84,7 @@ function setupPage(env, problems = '') {
 </style></head>
 <body>
 <header><h1>Almost there: finish setting up the shop</h1>
-<p>Madhuram Super Market is deployed on Vercel. Complete the red steps below, then redeploy.</p></header>
+<p>Eageto is deployed on Vercel. Complete the red steps below, then redeploy.</p></header>
 <main>
   <ol>${items}</ol>
   <p class="redeploy"><b>Then redeploy.</b> Vercel uses new settings only in a new deployment: open <b>Deployments</b>,
