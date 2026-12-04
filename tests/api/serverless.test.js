@@ -92,7 +92,7 @@ test('a new database is set up once: settings and the first sign-ins', async () 
 
 test('the server tells you when the database is missing on Vercel', () => {
   const { loadConfig } = require('../../server/config');
-  assert.throws(() => loadConfig({ VERCEL: '1' }), /Upstash Redis/);
+  assert.throws(() => loadConfig({ VERCEL: '1' }), /Upstash for Redis/);
   const cfg = loadConfig({ VERCEL: '1', NODE_ENV: 'production', KRIP_TEST_MODE: '1', KV_REST_API_URL: 'https://x.upstash.io', KV_REST_API_TOKEN: 't' });
   assert.equal(cfg.store.kind, 'redis');
   assert.equal(cfg.cookieSecure, true);
@@ -102,4 +102,41 @@ test('the server tells you when the database is missing on Vercel', () => {
   assert.throws(() => loadConfig({ VERCEL: '1', VERCEL_ENV: 'production', ...redis }), /simulated courier/,
     'a live Vercel deployment never runs the test rider by accident');
   assert.equal(loadConfig({ VERCEL: '1', VERCEL_ENV: 'preview', ...redis }).courier.provider, 'mock', 'previews are test sites');
+});
+
+test('the database is found whatever names Vercel gives its variables', () => {
+  const { findRedis, loadConfig } = require('../../server/config');
+  assert.equal(findRedis({ KV_REST_API_URL: 'https://a.upstash.io', KV_REST_API_TOKEN: 't' }).from, 'KV_REST_API_URL');
+  assert.equal(findRedis({ STORAGE_KV_REST_API_URL: 'https://b.upstash.io', STORAGE_KV_REST_API_TOKEN: 't' }).url, 'https://b.upstash.io');
+  assert.equal(findRedis({ UPSTASH_REDIS_REST_URL: 'https://c.upstash.io', UPSTASH_REDIS_REST_TOKEN: 't' }).from, 'UPSTASH_REDIS_REST_URL');
+  assert.equal(findRedis({ KV_REST_API_URL: 'https://a.upstash.io', KV_REST_API_READ_ONLY_TOKEN: 'r' }), null, 'a read-only token is not enough');
+  assert.throws(() => loadConfig({ VERCEL: '1', KRIP_TEST_MODE: '1', REDIS_URL: 'rediss://default:x@y.upstash.io:6379' }), /REST details/);
+});
+
+test('until it is set up, the Vercel function shows a checklist of what is missing (never the values)', () => {
+  const { spawnSync } = require('node:child_process');
+  const path = require('node:path');
+  const run = env => {
+    const script = `const h = require(${JSON.stringify(path.join(__dirname, '..', '..', 'api', 'index.js'))});
+      const res = { headers: {}, setHeader(k, v) { this.headers[k] = v; }, end(b) { console.log(JSON.stringify({ status: this.statusCode, headers: this.headers, body: b })); } };
+      h({ url: process.argv[1] }, res);`;
+    const out = spawnSync(process.execPath, ['-e', script, env.URL || '/'], { env: { PATH: process.env.PATH, ...env }, encoding: 'utf8' });
+    return JSON.parse(out.stdout.trim().split('\n').pop());
+  };
+  const page = run({ VERCEL: '1', VERCEL_ENV: 'production', KRIP_OWNER_PASSWORD: 'very-secret-pass' });
+  assert.equal(page.status, 503);
+  assert.match(page.headers['Content-Type'], /text\/html/);
+  assert.match(page.body, /Connect the database/);
+  assert.match(page.body, /KRIP_TEST_MODE/);
+  assert.match(page.body, /Redeploy/);
+  assert.doesNotMatch(page.body, /very-secret-pass/);
+  const api = run({ VERCEL: '1', VERCEL_ENV: 'production', URL: '/api/config' });
+  assert.equal(api.status, 503);
+  assert.match(api.headers['Content-Type'], /json/);
+
+  const { setupPage } = require('../../server/setup-page');
+  const ready = setupPage({ VERCEL: '1', KRIP_TEST_MODE: '1', KV_REST_API_URL: 'https://x.upstash.io', KV_REST_API_TOKEN: 'token-value' });
+  assert.match(ready, /Connected/);
+  assert.match(ready, /Test mode/);
+  assert.doesNotMatch(ready, /token-value|x\.upstash\.io/);
 });

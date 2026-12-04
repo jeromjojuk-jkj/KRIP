@@ -173,6 +173,13 @@ On Vercel the server runs as one Vercel Function ([api/index.js](api/index.js), 
 5. **Redeploy** (Deployments → ⋯ → Redeploy) so the new settings take effect.
 6. Open the admin address and sign in as `owner`. Under **Vendors**, copy the vendor portal link and give it to your staff with their own account.
 
+**If the site shows "Almost there: finish setting up the shop"**, it is running but a setting is missing. The page lists each step as done, needed or recommended, and says where to click. The usual causes:
+
+- the Upstash database is not connected, or was connected after the last deployment
+- neither `KRIP_TEST_MODE=1` nor live Shiprocket settings are set
+
+After changing settings, **redeploy**: Vercel applies new settings only to new deployments.
+
 Webhooks go to the shop address: `https://<SHOP_HOST>/api/webhooks/razorpay` and `https://<SHOP_HOST>/api/webhooks/shiprocket`. Production deployments on Vercel run in production mode. Without `KRIP_TEST_MODE=1` the shop does not start until the real Razorpay (or cash only: `PAYMENT_PROVIDER=none`) and Shiprocket settings are in, so customers can never meet the test gateway by accident. If something is missing, the page says what. Preview deployments of other branches run in test mode by themselves.
 
 The Vercel copy never includes `private/`, the spreadsheets, `.env` or the tests ([.vercelignore](.vercelignore)). Only `robots.txt` is served as a plain file; everything else goes through the server's own allowlist, so server code and delivery pricing are never downloadable.

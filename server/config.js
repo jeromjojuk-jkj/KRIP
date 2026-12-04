@@ -16,13 +16,44 @@ function sitePort(given, host, fallback) {
   return host ? null : fallback;
 }
 
+/**
+ * Finds the Upstash Redis REST address and token. Vercel names them KV_REST_API_URL / KV_REST_API_TOKEN (or adds a
+ * prefix when those names are taken); Upstash's own names are UPSTASH_REDIS_REST_URL / _TOKEN.
+ */
+function findRedis(env) {
+  const pairs = [['UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN'], ['KV_REST_API_URL', 'KV_REST_API_TOKEN']];
+  for (const key of Object.keys(env).sort()) {
+    const m = /^(.+)_(REST_API|REDIS_REST)_URL$/.exec(key);
+    if (m) pairs.push([key, `${m[1]}_${m[2]}_TOKEN`]);
+  }
+  for (const [urlKey, tokenKey] of pairs) {
+    const url = String(env[urlKey] || '').trim();
+    const token = String(env[tokenKey] || '').trim();
+    if (/^https?:\/\/\S+$/.test(url) && token) return { url, token, from: urlKey };
+  }
+  return null;
+}
+
+/** A Redis connection string without the REST details (another Redis provider, or only REDIS_URL copied over). */
+const hasOtherRedis = env => Object.keys(env).some(k => /(^|_)(REDIS|KV)_URL$/.test(k) && /^rediss?:\/\//.test(String(env[k])));
+
+const FIX = {
+  database: 'Connect the database: in Vercel open your project → Storage → Create Database → choose "Upstash for Redis" '
+    + '(region Mumbai) → Connect it to this project. Then redeploy.',
+  otherRedis: 'A Redis connection string was found, but not the Upstash REST details (KV_REST_API_URL and KV_REST_API_TOKEN). '
+    + 'Use "Upstash for Redis" from Vercel → Storage and connect it to this project, then redeploy.',
+  courier: 'Choose test mode or live delivery: to try the shop first add KRIP_TEST_MODE = 1; for live deliveries add '
+    + 'COURIER_PROVIDER = shiprocket, SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD (a Shiprocket API user).',
+  payments: 'Test payments cannot run on a live site: add KRIP_TEST_MODE = 1 to try the shop, or PAYMENT_PROVIDER = razorpay '
+    + 'with RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET, or PAYMENT_PROVIDER = none for cash on delivery only.',
+};
+
 function loadConfig(env = process.env) {
   // Vercel's production deployments count as production too. KRIP_TEST_MODE=1 keeps the test payment gateway and
   // test rider anyway, so a new deployment can be tried before the Razorpay and Shiprocket keys are in.
   const production = (env.NODE_ENV === 'production' || env.VERCEL_ENV === 'production') && env.KRIP_TEST_MODE !== '1';
   const vercel = Boolean(env.VERCEL);
-  const redisUrl = env.UPSTASH_REDIS_REST_URL || env.KV_REST_API_URL || '';
-  const redisToken = env.UPSTASH_REDIS_REST_TOKEN || env.KV_REST_API_TOKEN || '';
+  const redis = findRedis(env);
   const config = {
     root: ROOT,
     production,
@@ -39,7 +70,7 @@ function loadConfig(env = process.env) {
     dbFile: env.KRIP_DB_FILE === ':memory:' ? null : env.KRIP_DB_FILE || path.join(ROOT, 'var', 'krip-db.json'),
     // Data lives in a JSON file for one long-running server, or in Upstash Redis on serverless hosts (Vercel adds
     // UPSTASH_REDIS_REST_URL / _TOKEN, or KV_REST_API_URL / _TOKEN, when you connect the database).
-    store: redisUrl && redisToken ? { kind: 'redis', url: redisUrl, token: redisToken, prefix: env.KRIP_REDIS_PREFIX || 'krip:' } : { kind: 'file' },
+    store: redis ? { kind: 'redis', url: redis.url, token: redis.token, prefix: env.KRIP_REDIS_PREFIX || 'krip:' } : { kind: 'file' },
     vercel,
     testMode: env.KRIP_TEST_MODE === '1',
     cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === '1' : production || vercel,
@@ -83,10 +114,10 @@ function loadConfig(env = process.env) {
   if (config.courier.provider === 'shiprocket' && !(config.courier.shiprocketEmail && config.courier.shiprocketPassword)) {
     problems.push('COURIER_PROVIDER=shiprocket needs SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD (an API user)');
   }
-  if (production && config.payments.provider === 'mock') problems.push('Simulated payments cannot run in production');
-  if (production && config.courier.provider === 'mock') problems.push('A simulated courier cannot run in production');
+  if (production && config.payments.provider === 'mock') problems.push(`Simulated payments are switched on. ${FIX.payments}`);
+  if (production && config.courier.provider === 'mock') problems.push(`No courier is set up for a live site (the simulated courier only runs in test mode). ${FIX.courier}`);
   if (vercel && config.store.kind !== 'redis') {
-    problems.push('On Vercel, connect an Upstash Redis database (Vercel → Storage) so orders and accounts are saved');
+    problems.push(`No database is connected, so orders and accounts could not be saved. ${hasOtherRedis(env) ? FIX.otherRedis : FIX.database}`);
   }
   const { shop, admin, vendor } = config.sites;
   if (!admin.port && !admin.host) problems.push('The admin portal needs ADMIN_PORT or ADMIN_HOST');
@@ -99,4 +130,4 @@ function loadConfig(env = process.env) {
   return config;
 }
 
-module.exports = { loadConfig, ROOT };
+module.exports = { loadConfig, findRedis, hasOtherRedis, ROOT };
