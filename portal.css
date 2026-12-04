@@ -169,3 +169,8 @@ body.staff { background: var(--canvas); }
   .stock-row { grid-template-columns: 1fr auto; }
   .stock-state { display: none; }
 }
+
+/* Customer's delivery preferences in an order */
+.prefs { list-style: none; margin: 10px 0 0; padding: 10px 12px; display: grid; gap: 6px; border-radius: 10px; background: var(--warn-tint); color: var(--ink); font-size: 13px; }
+.prefs li { display: flex; gap: 8px; align-items: flex-start; }
+.prefs .ic { margin-top: 1px; color: var(--warn); }

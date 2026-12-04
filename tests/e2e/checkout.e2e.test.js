@@ -104,6 +104,15 @@ test('checkout (cash on delivery): address detected, one delivery charge, staff 
   await page.click('#drawerFoot .pay');           // Login to proceed
   await login(page);
   await page.waitForFunction(() => /Place order/.test(document.querySelector('#drawerFoot .pay')?.innerText || ''));
+
+  // Delivery instructions, and the note the customer will pay with so the rider brings change.
+  await page.click('[data-drop="call"]');
+  await page.fill('#riderNote', 'Blue gate');
+  const note = Number(await page.getAttribute('[data-cash]:not([data-cash="0"])', 'data-cash'));
+  await page.click(`[data-cash="${note}"]`);
+  assert.match(await page.innerText('.cash-change'), rx(inr(round2(note - total))));
+  assert.equal(await page.inputValue('#riderNote'), 'Blue gate', 'the note survives the cart redrawing');
+
   await page.click('#drawerFoot .pay');           // Place order
   await page.waitForFunction(() => /Order placed/.test(document.querySelector('#drawerBody').innerText));
   assert.match(await page.innerText('#drawerBody'), rx(inr(total)));
@@ -112,6 +121,7 @@ test('checkout (cash on delivery): address detected, one delivery charge, staff 
 
   // Shopkeeper dispatches it with Shiprocket Quick from the dashboard.
   const staff = await staffDashboard('shop');
+  assert.match(await staff.page.innerText('#orderList'), rx(`Change for ${inr(note)}`));
   await staff.page.click(`[data-act="quote"][data-id="${orderId}"]`);
   await staff.page.waitForSelector('.riders');
   await staff.page.click(`[data-act="book"][data-id="${orderId}"]`);
@@ -348,4 +358,49 @@ test('admin portal adds a vendor account; the vendor portal marks stock; the sho
   await page.fill('#search', 'E-Pickle Powder 100g');
   await page.waitForSelector('#grid [data-inc="9779"]');
   assert.deepEqual([...errors, ...admin.errors, ...vendor.errors], []);
+});
+
+test('write your list fills the cart; the cart is saved as a monthly list and added back in one tap', { skip }, async () => {
+  const { page, errors } = await newPage({ geo: false });
+  await page.goto(server.base + '/');
+  await page.keyboard.press('Escape');
+  await page.click('[data-act="write-list"]');
+  await page.fill('#listText', '1 kg thakkali\nmilk 2, atta 5kg\nunicorn dust');
+  await page.click('[data-act="read-list"]');
+  assert.match(await page.textContent('#listSummary'), /Found 3 of 4 items/);
+  const picked = await page.$$eval('.lr-pick', s => s.map(x => x.selectedOptions[0].textContent));
+  assert.match(picked[0], /^Tomato/);
+  assert.match(picked[2], /Atta 5kg/);
+  assert.match(await page.innerText('.lr-miss'), /Not found/);
+  await page.click('#listAdd');
+  await page.waitForSelector('#drawer.open');
+  const cartLines = () => page.$$eval('#drawerBody .line', ls => ls.map(l => l.innerText.replace(/\s+/g, ' ')));
+  const lines = await cartLines();
+  assert.equal(lines.length, 3);
+  assert.match(lines[0], /1 kg/);
+
+  await page.click('[data-act="save-list"]');
+  await page.evaluate(() => { cart = {}; saveCart(); renderAll(); renderHome(); });
+  await page.click('[data-act="close"]');
+  assert.match(await page.innerText('#listBlock'), /Your monthly list\s+3 items/);
+  await page.click('[data-act="use-list"]');
+  await page.waitForSelector('#drawer.open');
+  assert.deepEqual(await cartLines(), lines);
+  assert.deepEqual(errors, []);
+});
+
+test("today's rates board and the festival shelf", { skip }, async () => {
+  const { page, errors } = await newPage({ geo: false });
+  await page.goto(server.base + '/?today=2027-01-10');
+  await page.keyboard.press('Escape');
+  assert.match(await page.innerText('#festBlock'), /5 days to go\s+Pongal shelf/);
+  assert.ok(await page.$$eval('#festBlock .card', c => c.length) >= 6);
+  const board = await page.innerText('#ratesBlock');
+  assert.match(board, /Today's rates/);
+  assert.match(board, /VEGETABLES[\s\S]*Tomato[\s\S]*FRUITS[\s\S]*Banana/);
+  await page.click('#ratesBlock li:first-child .add');
+  assert.equal(await page.textContent('#ratesBlock li:first-child .stepper span'), '250 g');
+  await page.goto(server.base + '/?today=2027-06-01');
+  assert.equal(await page.isHidden('#festBlock'), true, 'no festival that week');
+  assert.deepEqual(errors, []);
 });

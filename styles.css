@@ -829,6 +829,96 @@ body.lock .toast.show { transform: translate(-50%, 0); }
   to { transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotateX(720deg) rotateZ(var(--r)); opacity: 0; }
 }
 
+/* ---------- Neighbourhood features ---------- */
+/* Write your list / monthly list */
+.helpers { display: grid; gap: 10px; }
+.helper {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--radius-lg); text-align: left; color: var(--ink);
+  background: var(--sheen); border: 1px solid #e3ece6; box-shadow: 0 1px 2px rgba(6, 40, 20, .04), inset 0 1px 0 #fff;
+}
+button.helper:hover { border-color: #cfe1d6; box-shadow: var(--lift); }
+.helper > .ic { color: var(--muted); }
+.helper-ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--brand-tint); color: var(--brand); flex: none; }
+.helper-ic .ic { width: 22px; height: 22px; }
+.helper-text { flex: 1; min-width: 0; display: grid; gap: 2px; line-height: 1.3; }
+.helper-text b { font-size: 15px; font-weight: 700; }
+.helper-text small { font-size: 12.5px; color: var(--muted); }
+.helper-muted { background: #fff; border-style: dashed; }
+.helper-muted .helper-ic { background: var(--canvas); color: var(--muted); }
+.list-text { height: auto; min-height: 180px; padding: 12px; line-height: 1.7; resize: vertical; font-size: 15px;
+  background-image: repeating-linear-gradient(transparent 0 calc(1.7em - 1px), #e8efe9 calc(1.7em - 1px) 1.7em); background-position: 0 12px;
+  background-attachment: local; }
+.list-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: min(52vh, 420px); overflow-y: auto; }
+.lr { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--line); }
+.lr-off { opacity: .55; }
+.lr-check input { width: 18px; height: 18px; accent-color: var(--brand); margin: 0; }
+.lr-main { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.lr-text { font-size: 12px; color: var(--muted); }
+.lr-pick { height: 36px; font-size: 13.5px; font-weight: 600; padding: 0 8px; }
+.lr-qty { font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lr-miss { display: grid; gap: 2px; padding-left: 32px; }
+.lr-miss .lr-text { color: var(--ink); font-size: 13.5px; text-decoration: line-through; text-decoration-color: var(--line-2); }
+.lr-miss small { color: var(--danger); font-size: 12px; }
+
+/* Festival shelf */
+.fest {
+  position: relative; overflow: hidden; border-radius: var(--radius-xl); padding: 18px 0 14px;
+  background: linear-gradient(135deg, #fff8e6 0%, #fff 55%, #f1faf4 100%); border: 1px solid #f1e3bd;
+}
+.fest::before { /* a row of small lamps' glow along the top */
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 4px;
+  background: repeating-linear-gradient(90deg, #e0a526 0 18px, transparent 18px 30px); opacity: .7;
+}
+.fest-head { padding: 0 16px 12px; }
+.fest-kicker { display: inline-block; padding: 3px 9px; border-radius: 999px; background: #fdecc0; color: #7a5200; font-size: 11px; font-weight: 700; letter-spacing: .04em; }
+.fest-title { font-size: 22px; font-weight: 800; letter-spacing: -.01em; margin-top: 6px; }
+.fest-sub { font-size: 13px; color: var(--ink-2); margin-top: 2px; }
+.fest .rail { padding-bottom: 4px; }
+
+/* Today's rates board */
+.board {
+  border-radius: var(--radius-xl); padding: 18px 16px 12px; color: #f4f1e4;
+  background: radial-gradient(120% 80% at 20% 0%, rgba(255, 255, 255, .06), transparent 60%), #1f3a2d;
+  border: 6px solid #8a5a2b; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25), 0 8px 20px rgba(40, 25, 10, .18);
+}
+.board-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-bottom: 10px; }
+.board-title { font-size: 22px; font-weight: 700; letter-spacing: .01em; }
+.board-date { font-size: 12px; color: rgba(244, 241, 228, .7); }
+.board-cols { display: grid; gap: 8px 28px; }
+.board-col h3 { font-size: 12px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #f0d98c; margin: 6px 0 4px; }
+.board-col ul { list-style: none; margin: 0; padding: 0; }
+.board-col li { display: flex; align-items: center; gap: 8px; min-height: 42px; border-bottom: 1px dashed rgba(244, 241, 228, .14); }
+.board-name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.board-col li > i { flex: 1; min-width: 12px; border-bottom: 2px dotted rgba(244, 241, 228, .35); transform: translateY(4px); }
+.board-col li > b { font-size: 14.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.board .ctl { flex: none; }
+.board .add { height: 30px; min-width: 54px; padding: 0 10px; font-size: 12px; box-shadow: none; }
+.board .stepper { height: 30px; box-shadow: none; background: #f0d98c; color: #1f3a2d; }
+.board .stepper button { color: #1f3a2d; }
+.board .stepper button:hover { background: rgba(0, 0, 0, .08); }
+.board .stepper.wide span { min-width: 40px; font-size: 12.5px; }
+.board .sold-out { height: 30px; background: transparent; color: rgba(244, 241, 228, .6); border-color: rgba(244, 241, 228, .25); }
+.board-all { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; color: #f0d98c; font-weight: 600; font-size: 13px; }
+
+/* Cart: tools, delivery instructions, change for cash */
+.cart-tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--line); }
+.cart-tools .add-more { width: auto; padding-top: 0; border-top: 0; }
+.save-list { font-size: 13px; }
+.rider-note { margin-top: 12px; }
+.cash-for { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+.cash-change { font-size: 13px; color: var(--brand); }
+
+@media (min-width: 640px) {
+  .helpers { grid-template-columns: 1fr 1fr; }
+  .board-cols { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 1024px) {
+  .fest-head { padding: 0 24px 14px; }
+  .fest-title { font-size: 26px; }
+  .board { padding: 22px 26px 14px; }
+  .board-title { font-size: 26px; }
+}
+
 /* ---------- Tablet and up ---------- */
 @media (min-width: 640px) {
   .feat-rail { grid-auto-columns: calc((100% - 48px) / 5); }

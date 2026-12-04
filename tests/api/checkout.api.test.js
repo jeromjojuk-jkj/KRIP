@@ -140,3 +140,27 @@ test('the vendor marks an item out of stock: the shop is told, and orders with i
   assert.deepEqual((await s.get('/api/stock')).data.outOfStock, []);
   assert.equal((await s.post('/api/orders', orderBody())).status, 201);
 });
+
+test('delivery instructions and change for a cash note reach the shop', async t => {
+  const s = await startServer(); // its own server: the order rate limit counts per connection
+  t.after(() => s.close());
+  // ₹98.90 total: a ₹100 note needs ₹1.10 change.
+  const r = await s.post('/api/orders', orderBody({ dropOff: 'security', riderNote: '  Blue gate,\n2nd floor  ', cashFor: 100 }));
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  assert.deepEqual(r.data.order.prefs, { dropOff: 'Leave with security', riderNote: 'Blue gate, 2nd floor', cashFor: 100, change: 1.1 });
+  await s.login('shop');
+  const list = (await s.get('/api/staff/orders', { as: 'shop' })).data.orders;
+  assert.deepEqual(list.find(o => o.id === r.data.order.id).prefs.cashFor, 100);
+
+  const bad = async (over, msg) => {
+    const x = await s.post('/api/orders', orderBody(over));
+    assert.equal(x.status, 400, JSON.stringify(over));
+    assert.match(x.data.error, msg);
+  };
+  await bad({ cashFor: 50 }, /valid note/);
+  await bad({ cashFor: 100, items: [{ id: PICKLE.id, qty: 4 }] }, /does not cover/);
+  await bad({ dropOff: 'roof' }, /delivery option/);
+  await bad({ riderNote: 'x'.repeat(141) }, /under 140/);
+  await bad({ riderNote: 5 }, /must be text/);
+  assert.deepEqual((await s.post('/api/orders', orderBody())).data.order.prefs, {}, 'all optional');
+});

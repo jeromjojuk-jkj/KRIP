@@ -84,10 +84,16 @@
         <div class="wrap feat-rail" id="featRail"></div>
       </section>
 
+      <section class="wrap block" id="listBlock" aria-label="Shopping lists"></section>
+
+      <section class="wrap block" id="festBlock" aria-label="Festival shelf" hidden data-reveal></section>
+
       <section class="wrap block" id="picksBlock" aria-labelledby="picksTitle" data-reveal>
         <h2 class="block-title" id="picksTitle">Top picks</h2>
         <div class="picks" id="picks"></div>
       </section>
+
+      <section class="wrap block" id="ratesBlock" aria-label="Today's rates" hidden data-reveal></section>
 
       <section class="wrap block" id="themeBlock" data-reveal></section>
 
@@ -297,6 +303,31 @@
       </button>
     </div>
     <div class="modal-body prose" id="rulesBody"></div>
+  </dialog>
+
+  <!-- Write your list -->
+  <dialog id="listDialog" class="modal" aria-labelledby="listTitle">
+    <div class="modal-head">
+      <h2 id="listTitle">Write your list</h2>
+      <button class="icon-btn" type="button" data-act="close-dialog" aria-label="Close">
+        <svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <div class="modal-body form" id="listWrite">
+      <p class="muted">One item per line, or separated by commas. Add an amount if you like. Tamil names such as thakkali, vengayam and paal work too.</p>
+      <textarea id="listText" class="input list-text" rows="8" spellcheck="false" aria-label="Your shopping list"
+        placeholder="1 kg tomato&#10;onion 2 kg&#10;milk 2&#10;atta 5kg&#10;eggs 6&#10;coriander"></textarea>
+      <p class="field-err" id="listErr" role="alert"></p>
+      <button type="button" class="btn btn-primary btn-block" data-act="read-list">Find my items</button>
+    </div>
+    <div class="modal-body form" id="listCheck" hidden>
+      <p class="muted" id="listSummary"></p>
+      <ul class="list-rows" id="listRows"></ul>
+      <div class="actions-row split">
+        <button type="button" class="btn btn-secondary" data-act="list-back">Edit list</button>
+        <button type="button" class="btn btn-primary" id="listAdd" data-act="list-add">Add to cart</button>
+      </div>
+    </div>
   </dialog>
 
   <!-- Test payment page (development only; live payments open Razorpay) -->

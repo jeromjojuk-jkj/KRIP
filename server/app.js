@@ -191,12 +191,13 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (body.expectedTotal !== undefined && Math.abs(Number(body.expectedTotal) - total) > 0.009) {
       throw new HttpError(409, `Prices have changed. Your new total is ₹${total}. Please check your cart.`, { total });
     }
+    const prefs = O.validPrefs(body, method, total);
 
     const now = new Date().toISOString();
     const o = {
       id: O.orderIdFor(await store.nextOrderNumber()), token: O.newToken(), createdAt: now,
       status: method === 'online' ? 'awaiting_payment' : 'placed',
-      customer, address, items, merchandise, weightKg, tip, total,
+      customer, address, items, merchandise, weightKg, tip, total, prefs,
       delivery: {
         charge: q.deliveryCharge, paidDelivery: q.paidDelivery, free: q.free, courierCost: q.courierCost,
         storeFee: q.storeFee, source: q.source, km: q.area.km,

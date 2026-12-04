@@ -182,6 +182,16 @@ function deliveryPanel(o) {
   return `<h3>Delivery</h3><p class="muted">Not dispatched yet.</p>${economics(o)}`;
 }
 
+/** What the customer asked for at the door: drop-off, a note for the rider, change for a cash note. */
+function prefsBox(o) {
+  const p = o.prefs || {};
+  const rows = [];
+  if (p.cashFor) rows.push(`<li class="pref-cash">${icon('cash', 'ic-sm')}<span>Paying with a <b>${inr(p.cashFor)}</b> note: carry <b>${inr(p.change)}</b> change</span></li>`);
+  if (p.dropOff) rows.push(`<li>${icon('box', 'ic-sm')}<span>${esc(p.dropOff)}</span></li>`);
+  if (p.riderNote) rows.push(`<li>${icon('info', 'ic-sm')}<span>“${esc(p.riderNote)}”</span></li>`);
+  return rows.length ? `<ul class="prefs">${rows.join('')}</ul>` : '';
+}
+
 function detail(o) {
   const a = o.address;
   const more = [];
@@ -195,6 +205,7 @@ function detail(o) {
         <p>${esc(a.line)}</p>
         <p>${esc(a.areaName)}, Chennai ${esc(a.pin)}</p>
         <p class="muted small">${a.exact ? 'Exact location shared by the customer' : 'Area centre: the customer did not share an exact location'}</p>
+        ${prefsBox(o)}
         <div class="link-row">
           <a href="tel:+91${esc(o.customer.phone)}">${icon('phone', 'ic-sm')}Call ${esc(o.customer.phone)}</a>
           <a href="https://www.google.com/maps?q=${a.lat},${a.lon}" target="_blank" rel="noopener">${icon('pin', 'ic-sm')}Open map</a>
@@ -226,7 +237,7 @@ function row(o) {
     <div class="orow ${open ? 'open' : ''}" role="listitem">
       <div class="orow-main" data-toggle="${esc(o.id)}">
         <div class="c-id"><span class="cell-strong">${esc(o.id)}</span><span class="cell-sub">${fmtTime(o.createdAt)}</span></div>
-        <div class="c-cust"><span class="cell-strong">${esc(o.customer.name)}</span><span class="cell-sub">${esc(o.address.areaName)} · ${esc(o.customer.phone)}</span></div>
+        <div class="c-cust"><span class="cell-strong">${esc(o.customer.name)}</span><span class="cell-sub">${esc(o.address.areaName)} · ${esc(o.customer.phone)}${o.prefs?.cashFor ? ` · <b>Change for ${inr(o.prefs.cashFor)}</b>` : ''}</span></div>
         <div class="c-items cell-num">${o.items.length} item${o.items.length === 1 ? '' : 's'}<span class="cell-sub">${o.weightKg} kg</span></div>
         <div class="c-total"><span class="cell-strong cell-num">${inr(o.total)}</span><span class="cell-sub ${payCls}">${payLabel}</span></div>
         <div class="c-state"><span class="state s-${esc(o.status)}">${esc(o.statusLabel)}</span></div>

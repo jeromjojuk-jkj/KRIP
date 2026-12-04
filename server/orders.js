@@ -93,7 +93,16 @@ function customerView(o) {
       name: o.courier.courierName, awb: o.courier.awb, trackUrl: o.courier.trackUrl || '', rider: o.courier.rider || null,
     } : null,
     timeline: o.timeline.map(t => ({ status: t.status, label: LABELS[t.status], at: t.at })),
+    prefs: prefsView(o.prefs),
   };
+}
+
+function prefsView(p = {}) {
+  const v = {};
+  if (p.dropOff) v.dropOff = DROP_LABELS[p.dropOff];
+  if (p.riderNote) v.riderNote = p.riderNote;
+  if (p.cashFor) Object.assign(v, { cashFor: p.cashFor, change: p.change });
+  return v;
 }
 
 /** Staff view; only the owner sees the delivery economics. */
@@ -141,12 +150,42 @@ function newToken() {
   return crypto.randomBytes(24).toString('base64url');
 }
 
+const CASH_NOTES = [100, 200, 500, 2000]; // notes a customer can ask the rider to bring change for
+const DROP_OFF = ['call', 'door', 'security', 'no_bell'];
+const DROP_LABELS = { call: 'Call when you arrive', door: 'Leave at the door', security: 'Leave with security', no_bell: "Don't ring the bell" };
+
+/**
+ * Delivery preferences: how to hand over the order, a short note for the rider, and (cash on delivery only) the note
+ * the customer will pay with so the rider carries change. Everything is optional.
+ */
+function validPrefs(body = {}, method, total) {
+  const prefs = {};
+  if (body.dropOff !== undefined && body.dropOff !== '') {
+    if (!DROP_OFF.includes(body.dropOff)) throw new HttpError(400, 'Choose a valid delivery option');
+    prefs.dropOff = body.dropOff;
+  }
+  if (body.riderNote !== undefined) {
+    if (typeof body.riderNote !== 'string') throw new HttpError(400, 'The note for the rider must be text');
+    const note = body.riderNote.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (note.length > 140) throw new HttpError(400, 'Keep the note for the rider under 140 characters');
+    if (note) prefs.riderNote = note;
+  }
+  if (body.cashFor !== undefined && body.cashFor !== null && body.cashFor !== 0) {
+    if (method !== 'cod') throw new HttpError(400, 'Change is only for cash on delivery');
+    if (!CASH_NOTES.includes(body.cashFor)) throw new HttpError(400, 'Choose a valid note');
+    if (body.cashFor < total) throw new HttpError(400, `A ₹${body.cashFor} note does not cover the ₹${total} total`);
+    prefs.cashFor = body.cashFor;
+    prefs.change = P.round2(body.cashFor - total);
+  }
+  return prefs;
+}
+
 /** Order number n → "KR000042". */
 function orderIdFor(n) {
   return `KR${String(n).padStart(6, '0')}`;
 }
 
 module.exports = {
-  TIPS, LABELS, STAGE_RANK, defaultSettings, validCustomer, validAddress, pricedItems, customerView, staffView,
+  TIPS, LABELS, STAGE_RANK, CASH_NOTES, DROP_LABELS, defaultSettings, validCustomer, validAddress, validPrefs, pricedItems, customerView, staffView,
   setStatus, applyCourierStatus, newToken, orderIdFor, fmtKg,
 };
