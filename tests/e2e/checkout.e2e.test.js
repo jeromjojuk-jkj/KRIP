@@ -359,14 +359,3 @@ test('admin portal adds a vendor account; the vendor portal marks stock; the sho
   await page.waitForSelector('#grid [data-inc="9779"]');
   assert.deepEqual([...errors, ...admin.errors, ...vendor.errors], []);
 });
-
-test('festival shelf counts down to the festival, and is gone when there is none', { skip }, async () => {
-  const { page, errors } = await newPage({ geo: false });
-  await page.goto(server.base + '/?today=2027-01-10');
-  await page.keyboard.press('Escape');
-  assert.match(await page.innerText('#festBlock'), /5 days to go\s+Pongal shelf/);
-  assert.ok(await page.$$eval('#festBlock .card', c => c.length) >= 6);
-  await page.goto(server.base + '/?today=2027-06-01');
-  assert.equal(await page.isHidden('#festBlock'), true, 'no festival that week');
-  assert.deepEqual(errors, []);
-});

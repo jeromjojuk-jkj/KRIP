@@ -40,7 +40,6 @@ There are no npm dependencies and no build step. The storefront is green and whi
 - **Live tracking:** order placed → packed → rider booked → rider on the way to the shop → on the way to you → delivered, with the rider's name and phone and Shiprocket's tracking link when available
 - **My Orders:** orders placed on this device, with **Track** and one-click **Reorder**
 - **Out of stock:** items the shop marks out of stock show "Out of stock" instead of ADD, and orders with them are refused with a clear message
-- **Festival shelf:** for three weeks before Christmas, Pongal, Tamil New Year, Vinayagar Chathurthi and Deepavali, the home page shows what people buy for it, with a countdown. The dates are in `FESTIVALS` at the top of the neighbourhood-features part of `app.js`; add each new year's dates there. Preview another day with `?today=2027-01-10`.
 - **Delivery instructions and change for cash:** at checkout the customer can choose "Call when you arrive", "Leave at the door", "Leave with security" or "Don't ring the bell", add a short note for the rider, and (cash on delivery) say which note they will pay with. The portals show it on the order, including how much change the rider should carry.
 - **Admin portal and vendor portal:** separate links with separate sign-ins; see [Admin portal and vendor portal](#admin-portal-and-vendor-portal)
 - **Phones:** a floating "View cart" button at the bottom of the screen

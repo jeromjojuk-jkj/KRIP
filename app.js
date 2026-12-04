@@ -311,7 +311,6 @@ function renderHome() {
   const offers = PRODUCTS.filter(p => inScope(p) && p.img && pct(p) >= 5).sort((a, b) => pct(b) - pct(a)).slice(0, 12);
   $('#shelves').innerHTML = (offers.length ? shelf('Top deals', offers, qtab === 'all' ? 'offers' : `offers:${qtab}`) : '') +
     known(cfg.rails).map(id => shelf(deptById[id].name, byDept[id].slice(0, 12), id, byDept[id].length)).join('');
-  renderFestival();
   updateRailButtons();
   emit('krip:rendered');
 }
@@ -327,53 +326,7 @@ function renderStoreLine() {
     (t ? ` <span class="free-note">Free delivery on orders of ${inr(t)} or more.</span>` : '');
 }
 
-// ---------- Neighbourhood features: festival shelf, delivery instructions ----------
-
-// Tamil festivals, with what people buy for them. The shelf shows from `from` to `to`, counting down to `day`.
-// Dates from Tamil panchangam calendars; check each year and add the next one here.
-const FESTIVALS = [
-  { name: 'Christmas', from: '2026-12-04', day: '2026-12-25', to: '2026-12-25', sub: 'Cakes, cookies, candles and treats for the season',
-    terms: ['cake', 'cookies', 'chocolate', 'badam mix', 'cashew', 'nut raisin', 'candle'], depts: ['sweets', 'biscuits'] },
-  { name: 'Pongal', from: '2026-12-26', day: '2027-01-15', to: '2027-01-16', sub: 'Bhogi, Thai Pongal and Mattu Pongal · 14 to 16 January',
-    terms: ['raw rice', 'moong', 'jaggery', 'ghee', 'cashew', 'sugar cane', 'turmeric leaf', 'coconut', 'banana leaf', 'kumkum', 'karpuram'], depts: ['pooja'] },
-  { name: 'Tamil New Year', from: '2027-03-25', day: '2027-04-14', to: '2027-04-14', sub: 'Puthandu · 14 April · mango, jaggery and pooja needs',
-    terms: ['mango raw', 'banganapalli', 'jaggery', 'neem', 'coconut', 'banana leaf', 'kumkum', 'karpuram'], depts: ['pooja', 'fruits'] },
-  { name: 'Vinayagar Chathurthi', from: '2027-08-15', day: '2027-09-04', to: '2027-09-04', sub: '4 September · for kozhukattai and the pooja',
-    terms: ['rice flour', 'jaggery', 'coconut', 'sesame', 'banana leaf', 'karpuram', 'sambrani', 'kumkum'], depts: ['pooja'] },
-  { name: 'Deepavali', from: '2027-10-09', day: '2027-10-29', to: '2027-10-29', sub: 'Oil bath, sweets, savouries and lamps',
-    terms: ['gingelly oil', 'ghee', 'gram flour', 'sugar', 'cashew', 'badam', 'candle', 'match box', 'sambrani'], depts: ['sweets', 'pooja'] },
-];
-// ?today=2027-01-10 previews the shelf for another day.
-const todayIso = () => (/^\?(?:.*&)?today=(\d{4}-\d{2}-\d{2})/.exec(location.search)?.[1]
-  || new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10)); // Chennai date
-const festivalNow = () => FESTIVALS.find(f => f.from <= todayIso() && todayIso() <= f.to) || null;
-
-function festivalProducts(f) {
-  const seen = new Set();
-  const pick = p => p && !seen.has(p.id) && !OUT.has(p.id) && (seen.add(p.id), true);
-  const list = [];
-  f.terms.forEach(t => searchProducts(t).filter(p => p.img).slice(0, 2).forEach(p => pick(p) && list.push(p)));
-  f.depts.filter(id => byDept[id]).forEach(id => byDept[id].filter(p => p.img).slice(0, 4).forEach(p => pick(p) && list.push(p)));
-  return list.slice(0, 16);
-}
-
-function renderFestival() {
-  const f = qtab === 'all' || qtab === 'grocery' || qtab === 'household' ? festivalNow() : null;
-  const list = f ? festivalProducts(f) : [];
-  const el = $('#festBlock');
-  el.hidden = !list.length;
-  if (!list.length) { el.innerHTML = ''; return; }
-  const days = Math.round((Date.parse(f.day) - Date.parse(todayIso())) / 864e5);
-  el.innerHTML = `
-    <div class="fest">
-      <div class="fest-head">
-        <span class="fest-kicker">${days > 1 ? `${days} days to go` : days === 1 ? 'Tomorrow' : days === 0 ? 'Today' : 'On now'}</span>
-        <h2 class="fest-title">${esc(f.name)} shelf</h2>
-        <p class="fest-sub">${esc(f.sub)}</p>
-      </div>
-      <div class="rail-box"><div class="rail fest-rail">${list.map(card).join('')}</div></div>
-    </div>`;
-}
+// ---------- Delivery instructions ----------
 
 // Delivery preferences at checkout: drop-off, a note for the rider, and change for a cash note.
 let dropOff = store.get('krip.dropOff', '');

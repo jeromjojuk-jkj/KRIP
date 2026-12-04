@@ -829,31 +829,10 @@ body.lock .toast.show { transform: translate(-50%, 0); }
   to { transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotateX(720deg) rotateZ(var(--r)); opacity: 0; }
 }
 
-/* ---------- Neighbourhood features ---------- */
-/* Festival shelf */
-.fest {
-  position: relative; overflow: hidden; border-radius: var(--radius-xl); padding: 18px 0 14px;
-  background: linear-gradient(135deg, #fff8e6 0%, #fff 55%, #f1faf4 100%); border: 1px solid #f1e3bd;
-}
-.fest::before { /* a row of small lamps' glow along the top */
-  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 4px;
-  background: repeating-linear-gradient(90deg, #e0a526 0 18px, transparent 18px 30px); opacity: .7;
-}
-.fest-head { padding: 0 16px 12px; }
-.fest-kicker { display: inline-block; padding: 3px 9px; border-radius: 999px; background: #fdecc0; color: #7a5200; font-size: 11px; font-weight: 700; letter-spacing: .04em; }
-.fest-title { font-size: 22px; font-weight: 800; letter-spacing: -.01em; margin-top: 6px; }
-.fest-sub { font-size: 13px; color: var(--ink-2); margin-top: 2px; }
-.fest .rail { padding-bottom: 4px; }
-
-/* Cart: delivery instructions, change for cash */
+/* ---------- Cart: delivery instructions, change for cash ---------- */
 .rider-note { margin-top: 12px; }
 .cash-for { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
 .cash-change { font-size: 13px; color: var(--brand); }
-
-@media (min-width: 1024px) {
-  .fest-head { padding: 0 24px 14px; }
-  .fest-title { font-size: 26px; }
-}
 
 /* ---------- Tablet and up ---------- */
 @media (min-width: 640px) {
