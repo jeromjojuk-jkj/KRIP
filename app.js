@@ -135,8 +135,8 @@ const THEMES = {
   care: { kicker: 'Self care', title: 'Glow & Groom', sub: 'Everything for your daily routine', cats: ['skin', 'hair', 'bath', 'fragrance', 'grooming', 'oral'] },
   pooja: { kicker: 'Home & pooja', title: 'Clean Home, Happy Home', sub: 'Pooja needs and cleaning essentials', cats: ['pooja', 'cleaning', 'laundry', 'fresheners', 'kitchen', 'kids'] },
 };
-// Featured tile colours: shades of the shop's green, plus two light ones with dark text.
-const FEAT_COLORS = [['#0a7f3f', '#19b35d'], ['#05502a', '#0c8a44'], ['#e0f5e8', '#b9e8cb', 1], ['#0b6b5e', '#12a58c'], ['#ecf8dc', '#cdeca8', 1], ['#0f5132', '#1f9d55']];
+// Featured tile colours: deep emerald alternating with ivory, sage and champagne (dark text on the light ones).
+const FEAT_COLORS = [['#0a3523', '#14563a'], ['#fbf9f3', '#eee7d6', 1], ['#f3f7f2', '#dbe8dd', 1], ['#0e4530', '#1a6646'], ['#faf6ee', '#ecdfc4', 1], ['#f3f7f2', '#dbe8dd', 1]];
 const SEARCH_HINTS = ['milk', 'atta', 'onion', 'bread', 'eggs', 'dal', 'chips', 'shampoo', 'agarbatti', 'coffee', 'detergent', 'biscuits'];
 
 // ---------- Products ----------
@@ -237,7 +237,6 @@ function renderHome() {
         <span class="feat-in"></span>
         <span class="feat-text"><span class="feat-title">${esc(d.short)}</span><span class="feat-sub">${esc(sub)}</span></span>
         <img class="feat-img" src="${esc(d.img)}" alt="" decoding="async" ${i > 3 ? 'loading="lazy"' : ''}>
-        <span class="feat-notch">Featured</span>
       </button>`;
   }).join('');
 

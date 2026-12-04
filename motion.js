@@ -150,11 +150,11 @@
   // ---------- Order placed: a 3D tick and confetti ----------
   document.addEventListener('krip:ordered', () => {
     if (!on()) return;
-    const colors = ['#0a7f3f', '#19b35d', '#ffffff', '#9be3b4', '#05502a', '#d9f7e4'];
+    const colors = ['#0f5c3a', '#b8955a', '#dcc394', '#ffffff', '#0a3523', '#ebf3ed'];
     const wrap = document.createElement('div');
     wrap.className = 'celebrate';
     let html = '<div class="celebrate-badge"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></div>';
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 28; i++) {
       const a = Math.random() * Math.PI * 2;
       const d = 110 + Math.random() * 240;
       html += `<i class="confetti" style="--x:${(Math.cos(a) * d).toFixed(0)}px;--y:${(Math.sin(a) * d - 70).toFixed(0)}px;` +
