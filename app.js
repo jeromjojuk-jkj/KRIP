@@ -12,10 +12,15 @@ const groupById = Object.fromEntries(GROUPS.map(g => [g.id, g]));
 const deptsIn = g => DEPTS.filter(d => d.group === g);
 const KG_STEP = 0.25;                              // loose items sold per kg are added 250 g at a time
 // Products come from the sellers (the server adds them to data/products.js); the shop starts empty.
-const PRODUCTS = CATALOG.products.map(([id, name, d, price, mrp, size, img, kg, seller]) => ({
-  id: String(id), name, dept: DEPTS[d].id, price, mrp: mrp || price, size, img, seller: seller || '',
-  kg: !!kg, step: kg ? KG_STEP : 1, max: kg ? 20 : 10, // up to 5 kg, or 10 packs, of one item
-}));
+const PRODUCTS = CATALOG.products.map(([id, name, d, price, mrp, size, img, kg, seller, stock]) => {
+  const step = kg ? KG_STEP : 1;
+  const limit = kg ? 20 : 10; // up to 5 kg, or 10 packs, of one item
+  const left = stock === null || stock === undefined ? null : Number(stock);
+  return {
+    id: String(id), name, dept: DEPTS[d].id, price, mrp: mrp || price, size, img, seller: seller || '', kg: !!kg, step,
+    stock: left, max: left === null ? limit : Math.max(0, Math.min(limit, Math.floor(left / step))), // never more than is left
+  };
+});
 const byId = Object.fromEntries(PRODUCTS.map(p => [p.id, p]));
 const PAGE = 48;                                   // products per "page" in category and search results
 
@@ -172,7 +177,7 @@ function card(p) {
         <div class="ctl" data-ctl="${esc(p.id)}">${control(p)}</div>
       </div>
       <div class="card-chips">${size ? `<span class="chip-s">${esc(size)}</span>` : ''}<span class="chip-s">${esc(d.short)}</span></div>
-      <h4 class="card-name">${esc(p.name)}</h4>
+      <h4 class="card-name"><button type="button" class="card-open" data-open="${esc(p.id)}">${esc(p.name)}</button></h4>
       ${etaChip()}
       <div class="card-foot">
         <div class="price"><b>${inr(p.price)}${p.kg ? '<small> /kg</small>' : ''}</b>${p.mrp > p.price ? `<s>${inr(p.mrp)}</s>` : ''}</div>
@@ -630,7 +635,7 @@ function change(id, delta, from) {
   const before = cart[id] || 0;
   if (delta > 0 && OUT.has(id)) return toast('Sorry, this item is out of stock');
   const q = before + delta;
-  if (q > p.max) return toast(`You can add up to ${qtyText(p, p.max)} of this item`);
+  if (q > p.max) return toast(p.stock !== null && p.max < (p.kg ? 20 : 10) ? `Only ${qtyText(p, p.max)} left of this item` : `You can add up to ${qtyText(p, p.max)} of this item`);
   if (q <= 0) delete cart[id];
   else cart[id] = q;
   saveCart();
@@ -1564,6 +1569,104 @@ function act(name, el) {
       break;
   }
 }
+
+// ---------- Product page: every detail before buying ----------
+let pdId = null;
+const detailCache = {};
+function detailRow(label, value, pre = false) {
+  return value ? `<div class="pd-row"><dt>${esc(label)}</dt><dd${pre ? ' class="pre"' : ''}>${esc(value)}</dd></div>` : '';
+}
+function renderProductPage(p, info) {
+  const d = deptById[p.dept];
+  const off = pct(p);
+  const out = OUT.has(p.id);
+  const x = info?.product || {};
+  const seller = info?.seller;
+  const left = p.stock;
+  const low = left !== null && left > 0 && left <= (p.kg ? 5 : 5);
+  const similar = byDept[p.dept].filter(q => q.id !== p.id && !OUT.has(q.id)).slice(0, 12);
+  $('#pdTitle').textContent = p.name;
+  $('#pdBody').innerHTML = `
+    <div class="pdp">
+      <div class="pdp-media">${photo(p)}${off >= 5 ? `<span class="tag-off">${off}%<small>off</small></span>` : ''}</div>
+      <div class="pdp-main">
+        <button type="button" class="pdp-cat" data-tab="${esc(p.dept)}">${esc(d.name)} ${icon('chevron-right', 'ic-xs')}</button>
+        ${x.brand ? `<p class="pdp-brand">${esc(x.brand)}</p>` : ''}
+        <h3 class="pdp-name">${esc(p.name)}</h3>
+        <p class="pdp-size">${esc(p.kg ? 'Sold loose by weight · price per kg' : p.size || '')}</p>
+        <div class="pdp-price">
+          <b>${inr(p.price)}${p.kg ? '<small> /kg</small>' : ''}</b>
+          ${p.mrp > p.price ? `<span class="pdp-mrp">MRP <s>${inr(p.mrp)}</s></span><span class="pdp-off">${off}% off · you save ${inr(p.mrp - p.price)}</span>` : ''}
+        </div>
+        <p class="pdp-tax">${p.mrp > p.price ? '' : 'MRP · '}Inclusive of all taxes</p>
+        <div class="pdp-buy">
+          <div class="ctl" data-ctl="${esc(p.id)}">${control(p)}</div>
+          ${out ? '<span class="pdp-stock out">Out of stock right now</span>' : low ? `<span class="pdp-stock low">Only ${esc(qtyText(p, p.max))} left</span>` : '<span class="pdp-stock ok">In stock</span>'}
+        </div>
+        ${p.kg ? `<p class="pdp-note">${icon('info', 'ic-xs')} Add 250 g at a time; the price is for 1 kg.</p>` : ''}
+        <ul class="pdp-promises">
+          <li>${icon('scooter', 'ic-xs')} ${area ? `Delivery in about ${esc(fmtEta(etaMins()))}` : 'Fast delivery across Chennai'}</li>
+          <li>${icon('cash', 'ic-xs')} Pay online or cash on delivery</li>
+          <li>${icon('check', 'ic-xs')} Sealed, fresh stock from local shops</li>
+        </ul>
+      </div>
+    </div>
+    ${x.features?.length ? `<section class="pdp-sec"><h4>Key features</h4><ul class="pdp-feats">${x.features.map(f => `<li>${esc(f)}</li>`).join('')}</ul></section>` : ''}
+    ${x.description ? `<section class="pdp-sec"><h4>About this product</h4><p class="pre">${esc(x.description)}</p></section>` : ''}
+    <section class="pdp-sec"><h4>Product details</h4>
+      <dl class="pd-list">
+        ${detailRow('Name', p.name)}
+        ${detailRow('Brand', x.brand)}
+        ${detailRow('Category', d.name)}
+        ${detailRow(p.kg ? 'Sold as' : 'Pack size', p.kg ? 'Loose, by weight (250 g steps)' : p.size)}
+        ${detailRow('Price', `${inr(p.price)}${p.kg ? ' per kg' : ''}`)}
+        ${p.mrp > p.price ? detailRow('MRP', `${inr(p.mrp)}${p.kg ? ' per kg' : ''} (inclusive of all taxes)`) : ''}
+        ${detailRow('Shelf life', x.shelfLife)}
+        ${detailRow('Country of origin', x.origin)}
+        ${detailRow('Ingredients', x.ingredients, true)}
+        ${detailRow('Manufacturer', x.manufacturer, true)}
+        ${seller ? detailRow('Sold by', [seller.name, seller.city].filter(Boolean).join(', ')) : ''}
+        ${seller?.fssai ? detailRow('Seller FSSAI licence', seller.fssai) : ''}
+        ${info ? '' : '<div class="pd-row"><dt>More details</dt><dd class="muted">Loading…</dd></div>'}
+      </dl>
+    </section>
+    <section class="pdp-sec pdp-help"><h4>Returns and help</h4>
+      <p>Check your items when they arrive. If anything is damaged, wrong or missing, tell us from <b>My orders</b> or call the shop and we will replace or refund it.</p>
+      <p class="muted small">Product details are given by the seller. Please read the pack label before use.</p>
+    </section>
+    ${similar.length ? `<section class="pdp-sec"><h4>More in ${esc(d.name)}</h4><div class="rail pdp-rail">${similar.map(card).join('')}</div></section>` : ''}`;
+}
+async function openProductPage(id) {
+  const p = byId[id];
+  if (!p) return;
+  pdId = id;
+  const dlg = $('#productDialog');
+  renderProductPage(p, detailCache[id]);
+  if (!dlg.open) dlg.showModal();
+  $('#pdBody').scrollTop = 0;
+  if (!detailCache[id]) {
+    try {
+      detailCache[id] = await api(`/api/products/${encodeURIComponent(id)}`);
+    } catch {
+      detailCache[id] = { product: {}, seller: null };
+    }
+    if (pdId === id && dlg.open) renderProductPage(p, detailCache[id]);
+  }
+}
+// Tap a product's picture or name to see its page (the ADD and +/- buttons keep working as before).
+document.addEventListener('click', e => {
+  const open = e.target.closest('[data-open]');
+  const media = !open && e.target.closest('.card .card-media') && !e.target.closest('button, a');
+  const id = open?.dataset.open || (media ? e.target.closest('.card').dataset.pid : null);
+  if (!id) return;
+  e.preventDefault();
+  e.stopPropagation();
+  openProductPage(id);
+}, true);
+document.addEventListener('click', e => { // leaving the page for a category closes it
+  if (e.target.closest('#productDialog [data-tab]')) $('#productDialog').close();
+});
+$('#productDialog')?.addEventListener('close', () => { pdId = null; });
 
 /** Where an added product's picture starts its flight to the cart (motion.js). */
 function flightSource(btn) {

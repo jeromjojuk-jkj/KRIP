@@ -650,6 +650,23 @@ function productDialog() {
         <label class="field"><span class="field-label">Stock quantity (optional)</span>
           <input id="pdStock" class="input" type="number" inputmode="decimal" min="0" step="any" placeholder="Leave empty if you don't count stock" />
           <span class="muted small">Goes down with each order. At 0 the product shows as out of stock.</span></label>
+        <details class="pd-more" id="pdMore">
+          <summary>Product details for customers <span class="muted small">(optional, recommended)</span></summary>
+          <p class="muted small">Shown on the product page in the shop. Copy them from the pack label.</p>
+          <label class="field"><span class="field-label">Brand</span><input id="pdBrand" class="input" maxlength="60" placeholder="e.g. Aashirvaad" /></label>
+          <label class="field"><span class="field-label">About this product</span>
+            <textarea id="pdDesc" class="input" rows="3" maxlength="1500" placeholder="What it is, how to use it, what makes it good"></textarea></label>
+          <label class="field"><span class="field-label">Key features (one per line, up to 8)</span>
+            <textarea id="pdFeatures" class="input" rows="3" placeholder="100% whole wheat&#10;No added preservatives"></textarea></label>
+          <div class="set-fields two">
+            <label class="field"><span class="field-label">Shelf life</span><input id="pdShelf" class="input" maxlength="60" placeholder="e.g. 6 months" /></label>
+            <label class="field"><span class="field-label">Country of origin</span><input id="pdOrigin" class="input" maxlength="60" placeholder="e.g. India" /></label>
+          </div>
+          <label class="field"><span class="field-label">Ingredients</span>
+            <textarea id="pdIngr" class="input" rows="2" maxlength="1000"></textarea></label>
+          <label class="field"><span class="field-label">Manufacturer name and address</span>
+            <textarea id="pdMaker" class="input" rows="2" maxlength="300"></textarea></label>
+        </details>
         <p class="field-err" id="pdErr" role="alert"></p>
         <div class="ph-actions">
           <button type="button" class="btn btn-secondary" data-pd="close">Cancel</button>
@@ -702,6 +719,14 @@ function openProduct(p = null) {
   $('#pdSize').value = p && !p.kg ? p.size || '' : '';
   $('#pdSizeField').hidden = Boolean(p?.kg);
   $('#pdStock').value = p?.stock ?? '';
+  $('#pdBrand').value = p?.brand || '';
+  $('#pdDesc').value = p?.description || '';
+  $('#pdFeatures').value = (p?.features || []).join('\n');
+  $('#pdShelf').value = p?.shelfLife || '';
+  $('#pdOrigin').value = p?.origin || '';
+  $('#pdIngr').value = p?.ingredients || '';
+  $('#pdMaker').value = p?.manufacturer || '';
+  $('#pdMore').open = Boolean(p?.brand || p?.description || p?.features?.length);
   $('#pdErr').textContent = '';
   $('#pdNotes').hidden = true;
   setPhotoTile(p?.img || '');
@@ -723,6 +748,8 @@ async function saveProduct(e) {
     name: val('pdName'), dept: $('#pdDept').value, price: Number($('#pdPrice').value),
     mrp: $('#pdMrp').value ? Number($('#pdMrp').value) : '', kg: $('#pdKg').checked, size: val('pdSize'),
     stock: $('#pdStock').value === '' ? null : Number($('#pdStock').value),
+    brand: val('pdBrand'), description: $('#pdDesc').value.trim(), features: $('#pdFeatures').value,
+    shelfLife: val('pdShelf'), origin: val('pdOrigin'), ingredients: $('#pdIngr').value.trim(), manufacturer: $('#pdMaker').value.trim(),
   };
   if (body.mrp === '') body.mrp = body.price;
   $('#pdSave').disabled = true;

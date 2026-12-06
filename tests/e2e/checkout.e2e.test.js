@@ -412,6 +412,16 @@ test('a seller registers from the shop footer, pays the fee, adds a product with
   await shop.page.fill('#search', 'paneer');
   await shop.page.waitForSelector('#grid .card');
   assert.match(await shop.page.innerText('#grid .card'), /Fresh Paneer 200g[\s\S]*₹90/);
+  // Tapping the product shows its page with every detail, and it can be added from there.
+  await shop.page.click('#grid .card .card-open');
+  await shop.page.waitForSelector('#productDialog[open] .pd-list');
+  await shop.page.waitForFunction(() => /Sold by/.test(document.querySelector('#pdBody').textContent));
+  const details = await shop.page.innerText('#pdBody');
+  assert.match(details, /Fresh Paneer 200g[\s\S]*₹90[\s\S]*Product details[\s\S]*Category\s+Dairy, Bread & Eggs[\s\S]*Pack size\s+200 g[\s\S]*Sold by\s+Meena Traders/);
+  await shop.page.click('#productDialog .pdp-buy [data-inc]');
+  await shop.page.waitForSelector('#productDialog .pdp-buy .stepper');
+  await shop.page.keyboard.press('Escape');
+  await shop.page.waitForSelector('#grid .card .stepper'); // the card shows the same quantity
   assert.ok(await shop.page.$eval('#grid .card img', i => i.complete && i.naturalWidth > 0), 'the cleaned photo loads');
   assert.deepEqual([...errors, ...shop.errors], []);
 });

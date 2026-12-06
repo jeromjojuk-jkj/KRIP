@@ -309,3 +309,35 @@ test('registration fee: the admin can mark it paid or waive it, the webhook conf
   assert.equal(free.data.fee.status, 'waived');
   assert.equal((await s.post('/api/seller/products', oil(), { as: 'anbu' })).status, 201);
 });
+
+test('product page: every detail the seller gives, who sells it, and stock left', async t => {
+  const s = await startServer();
+  t.after(() => s.close());
+  await register(s);
+  await s.put('/api/seller/profile', { fssai: '12345678901234', pin: '600125' }, { as: 'ravi' });
+  assert.equal((await s.post('/api/seller/products', oil({ description: 'x'.repeat(1501) }), { as: 'ravi' })).status, 400);
+  assert.equal((await s.post('/api/seller/products', oil({ features: Array(9).fill('Pure') }), { as: 'ravi' })).status, 400);
+  const made = await s.post('/api/seller/products', oil({
+    stock: 7, brand: 'Gold Winner', description: 'Cold-pressed groundnut oil.\nFor everyday cooking.',
+    features: '• Cold pressed\n\n- No added colour\n', shelfLife: '9 months', origin: 'India',
+    manufacturer: 'Ravi Oil Mills, Chennai 600125', ingredients: 'Groundnut oil',
+  }), { as: 'ravi' });
+  assert.equal(made.status, 201, JSON.stringify(made.data));
+  const { id } = made.data.product;
+
+  const r = await s.get(`/api/products/${id}`);
+  assert.equal(r.status, 200);
+  const p = r.data.product;
+  assert.deepEqual([p.name, p.price, p.mrp, p.size, p.stock, p.inStock, p.brand, p.shelfLife, p.origin, p.ingredients],
+    ['Groundnut Oil 1L', 180, 200, '1 L', 7, true, 'Gold Winner', '9 months', 'India', 'Groundnut oil']);
+  assert.deepEqual(p.features, ['Cold pressed', 'No added colour']);
+  assert.equal(p.description, 'Cold-pressed groundnut oil.\nFor everyday cooking.');
+  assert.deepEqual(r.data.seller, { name: 'Ravi Stores', fssai: '12345678901234', city: 'Chennai 600125' });
+  assert.equal(/phone|password|hash|payout|upi|account/i.test(JSON.stringify(r.data)), false, 'nothing private about the seller');
+
+  // Editing keeps the details unless they are changed; the shop's own products name the shop.
+  const edited = await s.put(`/api/seller/products/${id}`, { price: 175 }, { as: 'ravi' });
+  assert.equal(edited.data.product.brand, 'Gold Winner');
+  assert.equal((await s.get(`/api/products/${PICKLE.id}`)).data.product.brand, '');
+  assert.equal((await s.get('/api/products/nope')).status, 404);
+});

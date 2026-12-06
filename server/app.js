@@ -653,8 +653,27 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (!catalog.deptIndex.has(dept)) throw new HttpError(400, 'Choose a category');
     if (!(price > 0 && price <= 100000)) throw new HttpError(400, 'Enter a selling price in rupees');
     if (!(mrp >= price && mrp <= 100000)) throw new HttpError(400, 'MRP must be at least the selling price');
-    return { name, dept, price: P.round2(price), mrp: P.round2(mrp), size: kg ? 'per kg' : size, kg, stock: stock === null ? null : P.round2(stock) };
+    return { name, dept, price: P.round2(price), mrp: P.round2(mrp), size: kg ? 'per kg' : size, kg, stock: stock === null ? null : P.round2(stock),
+      ...detailFields(body, old) };
   }
+
+  // Optional details customers see on the product page. All plain text; empty means "not given".
+  const DETAIL_LIMITS = { brand: 60, description: 1500, shelfLife: 60, origin: 60, manufacturer: 300, ingredients: 1000 };
+  function detailFields(body, old) {
+    const out = {};
+    for (const [k, max] of Object.entries(DETAIL_LIMITS)) {
+      const v = body[k] === undefined ? old[k] : body[k];
+      const text = String(v ?? '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+      if (text.length > max) throw new HttpError(400, `${DETAIL_NAMES[k]} is too long (${max} characters at most)`);
+      out[k] = text;
+    }
+    const raw = body.features === undefined ? old.features : body.features;
+    const lines = (Array.isArray(raw) ? raw : String(raw ?? '').split('\n')).map(s => String(s).replace(/^[\s•*-]+/, '').trim()).filter(Boolean);
+    if (lines.length > 8 || lines.some(s => s.length > 120)) throw new HttpError(400, 'Key features: up to 8 lines, 120 characters each');
+    out.features = lines;
+    return out;
+  }
+  const DETAIL_NAMES = { brand: 'Brand', description: 'Description', shelfLife: 'Shelf life', origin: 'Country of origin', manufacturer: 'Manufacturer', ingredients: 'Ingredients' };
   async function myProduct(id, staff) {
     const p = await store.getProduct(String(id));
     if (!p || (staff.role === ROLES.seller && p.seller !== staff.user)) throw new HttpError(404, 'No such product');
@@ -884,6 +903,26 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     else throw new HttpError(400, 'Say whether the product is in stock');
     return { id: p.id, inStock: body.inStock };
   }, { staff: 'all' });
+
+  // ---------- product page: everything a customer may want to know before buying ----------
+  route('GET', '/api/products/:id', async ({ params }) => {
+    const p = await store.getProduct(String(params.id));
+    if (!p) throw new HttpError(404, 'This product is no longer sold');
+    const out = new Set(await outIds());
+    const r = p.seller && p.seller !== SHOP_SELLER ? await store.getStaff(p.seller) : null;
+    const s = await settings();
+    return {
+      product: {
+        id: p.id, name: p.name, dept: p.dept, price: p.price, mrp: p.mrp, size: p.size || '', kg: Boolean(p.kg), img: imageOf(p),
+        inStock: !out.has(p.id), stock: p.stock ?? null,
+        brand: p.brand || '', description: p.description || '', features: p.features || [], shelfLife: p.shelfLife || '',
+        origin: p.origin || '', manufacturer: p.manufacturer || '', ingredients: p.ingredients || '',
+        updatedAt: p.updatedAt || p.createdAt || null,
+      },
+      seller: r ? { name: r.shopName, fssai: r.fssai || '', city: r.pin ? `Chennai ${r.pin}` : 'Chennai' }
+        : { name: s.pickup?.name || 'Kripfresh', fssai: '', city: [s.pickup?.address, String(s.pickup?.address || '').includes(s.pickup?.pin) ? '' : s.pickup?.pin].filter(Boolean).join(' ') || 'Chennai' },
+    };
+  });
 
   // ---------- product photos (every site shows them) ----------
   route('GET', '/api/photos/:id', async ({ params }) => {

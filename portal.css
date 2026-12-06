@@ -352,3 +352,10 @@ dialog.photo-dlg { width: min(520px, calc(100% - 24px)); }
 .sh-panel, .acct-grid .panel, #earnView .panel { padding: 0 20px 18px; }
 .sh-panel .panel-head, .acct-grid .panel-head, #earnView .panel-head { padding: 16px 0 10px; }
 #earnView > .panel { margin-top: 0; }
+
+/* Product form: optional details for the shop's product page */
+.pd-more { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin: 4px 0 8px; }
+.pd-more summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+.pd-more[open] summary { margin-bottom: 8px; }
+.pd-more textarea.input { height: auto; min-height: 64px; padding-top: 10px; padding-bottom: 10px; resize: vertical; font: inherit; }
+#productDlg .modal-body { max-height: calc(100dvh - 90px); overflow-y: auto; }

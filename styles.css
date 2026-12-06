@@ -964,3 +964,58 @@ body.lock .toast.show { transform: translate(-50%, 0); }
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
   .intro { display: none !important; }
 }
+
+/* ---------- Product page (opens from a product's picture or name) ---------- */
+.card-open { all: unset; cursor: pointer; display: block; }
+.card-open:hover { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
+.card-open:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+.card .card-media { cursor: pointer; }
+dialog.modal-product { width: min(920px, calc(100% - 24px)); display: none; flex-direction: column; overflow: hidden; }
+dialog.modal-product[open] { display: flex; }
+.pd-head-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pd-body { overflow-y: auto; overscroll-behavior: contain; }
+.pdp { display: grid; gap: 20px; }
+.pdp-media { position: relative; aspect-ratio: 1; border: 1px solid var(--line); border-radius: 18px; background: #fff; overflow: hidden; display: grid; place-items: center; }
+.pdp-media > img { width: 100%; height: 100%; object-fit: contain; padding: 8%; }
+.pdp-media .tag-off { top: 12px; left: 12px; }
+.pdp-cat { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 700; color: var(--brand); }
+.pdp-cat:hover { text-decoration: underline; }
+.pdp-brand { margin: 8px 0 0; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.pdp-name { font-size: 22px; font-weight: 800; line-height: 1.25; margin: 4px 0 4px; }
+.pdp-size { color: var(--ink-2); font-size: 14.5px; margin: 0 0 12px; }
+.pdp-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.pdp-price > b { font-size: 28px; font-weight: 800; }
+.pdp-price small { font-size: 14px; font-weight: 600; color: var(--muted); }
+.pdp-mrp { color: var(--muted); font-size: 14px; }
+.pdp-off { font-size: 13px; font-weight: 700; color: var(--brand); background: var(--brand-tint); padding: 2px 8px; border-radius: 999px; }
+.pdp-tax { margin: 4px 0 14px; font-size: 12.5px; color: var(--muted); }
+.pdp-buy { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; }
+.pdp-buy .ctl { position: static; }
+.pdp-buy .add, .pdp-buy .stepper { min-width: 140px; height: 44px; font-size: 15px; }
+.pdp-stock { font-size: 13.5px; font-weight: 700; }
+.pdp-stock.ok { color: var(--brand); }
+.pdp-stock.low { color: #8a5a00; }
+.pdp-stock.out { color: var(--danger); }
+.pdp-note { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
+.pdp-promises { list-style: none; padding: 14px 0 0; margin: 16px 0 0; border-top: 1px solid var(--line); display: grid; gap: 8px; font-size: 13.5px; color: var(--ink-2); }
+.pdp-promises li { display: flex; align-items: center; gap: 8px; }
+.pdp-promises .ic { color: var(--brand); }
+.pdp-sec { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.pdp-sec h4 { font-size: 16px; font-weight: 800; margin: 0 0 10px; }
+.pdp-sec p { margin: 0 0 8px; line-height: 1.6; color: var(--ink-2); font-size: 14.5px; }
+.pre { white-space: pre-line; }
+.pdp-feats { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--ink-2); font-size: 14.5px; }
+.pd-list { margin: 0; display: grid; }
+.pd-row { display: grid; grid-template-columns: minmax(120px, 34%) 1fr; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.pd-row:last-child { border-bottom: 0; }
+.pd-row dt { color: var(--muted); font-weight: 600; }
+.pd-row dd { margin: 0; color: var(--ink); }
+.pdp-rail { grid-auto-columns: 160px; }
+@media (min-width: 760px) {
+  .pdp { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 28px; align-items: start; }
+  .pdp-name { font-size: 26px; }
+}
+@media (max-width: 759px) {
+  dialog.modal-product { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; margin: 0; }
+  .pdp-media { max-width: 360px; width: 100%; justify-self: center; }
+}
