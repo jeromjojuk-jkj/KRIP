@@ -81,7 +81,7 @@ test('a seller registers, pays the ₹1,000 fee, lists a product with a photo an
   const listed = (await shopCatalog(s)).find(p => p[0] === id);
   assert.deepEqual(listed.slice(1, 6), ['Groundnut Oil 1L', listed[2], 180, 200, '1 L']);
   assert.match(listed[6], new RegExp(`^api/photos/${id}\\?v=[0-9a-f]{8}$`));
-  assert.equal(listed[8], 'Ravi Stores');
+  assert.equal(listed[8], '', 'customers are not told who sells it');
   assert.equal((await s.call('GET', '/' + listed[6])).status, 200, 'the photo is served');
 
   // Edit, stock, then delete.
@@ -182,7 +182,7 @@ test('a new shop starts with the demo products, once', async t => {
   const demo = require('../../data/demo-products.json').products;
   assert.equal(list.length, demo.length + SEED.length); // + the test seller's products
   const first = list.find(p => p[0] === demo[0].id);
-  assert.deepEqual([first[1], first[6], first[8]], [demo[0].name, demo[0].img, 'Kripfresh']);
+  assert.deepEqual([first[1], first[6], first[8]], [demo[0].name, demo[0].img, '']);
   await s.login('owner');
   assert.equal((await s.del(`/api/staff/products/${demo[0].id}`, { as: 'owner' })).status, 200);
   assert.equal((await shopCatalog(s)).some(p => p[0] === demo[0].id), false, 'the admin can remove a demo product');
@@ -254,7 +254,7 @@ test('seller account: dashboard, profile and payout details, earnings with no co
   assert.equal(saved.status, 200, JSON.stringify(saved.data));
   assert.equal(saved.data.account.gstin, '33ABCDE1234F1Z5');
   assert.deepEqual(saved.data.account.payout, { upi: 'ravi@okaxis', holder: 'Ravi Kumar', bank: 'SBI', account: '123456789012', ifsc: 'SBIN0001234' });
-  assert.equal((await shopCatalog(s)).find(p => p[0] === id)[8], 'Ravi Fresh Stores', 'the new shop name shows on the products');
+  assert.equal((await s.get('/api/seller/products', { as: 'ravi' })).data.products.find(p => p.id === id).sellerName, 'Ravi Fresh Stores', 'the new shop name is saved on the products');
 
   // Delivered: the full item price is earned (no commission). The admin records a payout.
   await s.login('owner');

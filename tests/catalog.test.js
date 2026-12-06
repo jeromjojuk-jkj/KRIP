@@ -56,9 +56,10 @@ test('seller products are served in the shape the shop reads, with customer-faci
   assert.equal(out.departments.length, 29);
   assert.equal(out.fields.length, 10);
   assert.deepEqual(out.products, [ // newest first; unknown categories and products without a photo are left out
-    ['pa2', 'Tomato', out.departments.findIndex(d => d.id === 'veg'), 30, 0, 'per kg', 'https://example.com/tomato.jpg', 1, 'Ravi Stores', null],
-    ['pa1', 'Groundnut Oil 1L', out.departments.findIndex(d => d.id === 'staples'), 180, 200, '1 L', 'api/photos/pa1?v=abcd1234', 0, 'Ravi Stores', null],
+    ['pa2', 'Tomato', out.departments.findIndex(d => d.id === 'veg'), 30, 0, 'per kg', 'https://example.com/tomato.jpg', 1, '', null],
+    ['pa1', 'Groundnut Oil 1L', out.departments.findIndex(d => d.id === 'staples'), 180, 200, '1 L', 'api/photos/pa1?v=abcd1234', 0, '', null],
   ]);
+  assert.equal(c.script().includes('Ravi Stores'), false, 'customers are never told who the seller is');
   assert.equal(c.products.has('pa4'), false, 'a product without a photo cannot be ordered');
   assert.equal(c.products.get('pa2').step, 0.25, 'loose items sell 250 g at a time');
 });

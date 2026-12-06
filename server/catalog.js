@@ -36,9 +36,9 @@ function loadCatalog(root) {
       const list = [...products.values()].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
       const out = {
         ...raw, generated: new Date().toISOString().slice(0, 10), source: ['sellers'],
-        fields: ['code', 'name', 'department', 'price', 'mrp (0 = none)', 'size', 'image', 'soldByKg', 'seller', 'stock left (null = not counted)'],
+        fields: ['code', 'name', 'department', 'price', 'mrp (0 = none)', 'size', 'image', 'soldByKg', 'seller (always empty: not shown to customers)', 'stock left (null = not counted)'],
         products: list.map(p => [p.id, p.name, deptIndex.get(p.dept), p.price, p.mrp === p.price ? 0 : p.mrp, p.size || '',
-          imageOf(p), p.kg ? 1 : 0, p.sellerName || '', p.stock ?? null]),
+          imageOf(p), p.kg ? 1 : 0, '', p.stock ?? null]), // the seller is never named to customers
       };
       return `// Products listed by the sellers. Built by the server on each request.\nwindow.KRIP_CATALOG = ${JSON.stringify(out)};\n`;
     },
