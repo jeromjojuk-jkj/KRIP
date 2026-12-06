@@ -23,7 +23,7 @@ function checkPassword(password, record) {
  * KRIP_OWNER_PASSWORD / KRIP_SHOP_PASSWORD; if those are not set, random ones are created and printed once so the
  * owner can sign in and change them. A vendor account the owner removed later is not created again.
  */
-async function ensureStaff(store, { ownerPassword, shopPassword }, log = console.log) {
+async function ensureStaff(store, { ownerPassword, shopPassword, ownerReset }, log = console.log) {
   const staff = await store.listStaff();
   const has = role => Object.values(staff).some(r => r.role === role);
   let vendorCreated = Boolean(await store.getFlag('vendorCreated'));
@@ -35,6 +35,24 @@ async function ensureStaff(store, { ownerPassword, shopPassword }, log = console
   if (!has(ROLES.owner)) await create('owner', ownerPassword, 'admin portal');
   if (!vendorCreated && !has(ROLES.shop)) await create('shop', shopPassword, 'vendor portal');
   if (!vendorCreated) await store.setFlag('vendorCreated', true);
+  if (ownerReset) await resetOwner(store, ownerReset, log);
+}
+
+/**
+ * KRIP_RESET_OWNER_PASSWORD: sets the admin password to this value and signs the owner out everywhere. Each value is
+ * applied once only (a fingerprint is kept), so a password changed later in the admin portal is not overwritten
+ * when the server restarts with the setting still there.
+ */
+async function resetOwner(store, password, log) {
+  const mark = crypto.createHash('sha256').update(`krip-owner-reset:${password}`).digest('hex');
+  if ((await store.getFlag('ownerResetApplied')) === mark) return false;
+  const record = await store.getStaff('owner');
+  const next = { role: ROLES.owner, createdAt: new Date().toISOString(), ...record, ...hashPassword(password) };
+  await store.putStaff('owner', next);
+  await store.deleteSessionsFor('owner');
+  await store.setFlag('ownerResetApplied', mark);
+  log('[krip] The admin password was reset from KRIP_RESET_OWNER_PASSWORD. Sign in, then remove that setting.');
+  return true;
 }
 
 function createSessions(store) {

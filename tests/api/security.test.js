@@ -184,3 +184,22 @@ test('production refuses simulated payments, and test controls are off', () => {
   assert.equal(prod.mockControls, false);
   assert.equal(prod.cookieSecure, true);
 });
+
+test('a forgotten admin password is reset once from KRIP_RESET_OWNER_PASSWORD', async () => {
+  const { ensureStaff, checkPassword } = require('../../server/auth');
+  const store = require('../../server/store').createFileStore(null); // memory only
+  const quiet = () => {};
+  await ensureStaff(store, { ownerPassword: 'first-password-1' }, quiet);
+  await store.putSession('tok-1', { user: 'owner', role: 'owner', site: 'admin' }, 3600);
+
+  await ensureStaff(store, { ownerPassword: 'first-password-1', ownerReset: 'new-password-22' }, quiet);
+  assert.ok(checkPassword('new-password-22', await store.getStaff('owner')));
+  assert.equal(await store.getSession('tok-1'), null, 'signed out everywhere');
+
+  // Changed later in the portal: a restart with the same setting does not undo it.
+  const { hashPassword } = require('../../server/auth');
+  await store.putStaff('owner', { ...(await store.getStaff('owner')), ...hashPassword('changed-in-portal') });
+  await ensureStaff(store, { ownerPassword: 'first-password-1', ownerReset: 'new-password-22' }, quiet);
+  assert.ok(checkPassword('changed-in-portal', await store.getStaff('owner')));
+  assert.throws(() => loadConfig({ KRIP_RESET_OWNER_PASSWORD: 'short' }), /8 or more/);
+});

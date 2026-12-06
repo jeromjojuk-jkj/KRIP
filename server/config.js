@@ -80,6 +80,8 @@ function loadConfig(env = process.env) {
     staff: {
       ownerPassword: env.KRIP_OWNER_PASSWORD || '',
       shopPassword: env.KRIP_SHOP_PASSWORD || '',
+      // A forgotten admin password: set this, redeploy, sign in with it, then remove it (it is applied once).
+      ownerReset: env.KRIP_RESET_OWNER_PASSWORD || '',
     },
     payments: {
       // razorpay = live online payments, mock = simulated (development/tests), none = cash on delivery only
@@ -107,6 +109,7 @@ function loadConfig(env = process.env) {
     problems.push(`No database is connected, so orders and accounts could not be saved. ${hasOtherRedis(env) ? FIX.otherRedis : FIX.database}`);
   }
   const { shop, admin, vendor } = config.sites;
+  if (config.staff.ownerReset && config.staff.ownerReset.length < 8) problems.push('KRIP_RESET_OWNER_PASSWORD must be 8 or more characters');
   if (!admin.port && !admin.host) problems.push('The admin portal needs ADMIN_PORT or ADMIN_HOST');
   if (!vendor.port && !vendor.host) problems.push('The vendor portal needs VENDOR_PORT or VENDOR_HOST');
   const hosts = [shop.host, admin.host, vendor.host].filter(Boolean);

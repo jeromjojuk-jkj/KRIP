@@ -131,7 +131,7 @@ It prints the three links:
 | Admin portal | http://localhost:8081 (sign in as `owner`) |
 | Seller portal | http://localhost:8082 (sign in as `shop` for staff). Sellers: http://localhost:8080/seller (the test payment page stands in for Razorpay) |
 
-On the first start the server prints the `owner` and `shop` passwords, unless you set `KRIP_OWNER_PASSWORD` and `KRIP_SHOP_PASSWORD`. Change them in the admin portal.
+On the first start the server prints the `owner` and `shop` passwords, unless you set `KRIP_OWNER_PASSWORD` and `KRIP_SHOP_PASSWORD`. Change them in the admin portal. Forgot the admin password? Set `KRIP_RESET_OWNER_PASSWORD` to a new one (8+ characters) and redeploy: it replaces the old password once, signs the owner out everywhere, and is never applied again. Sign in with it, then delete the setting.
 
 All settings are environment variables; see [.env.example](.env.example). Orders, accounts and settings are saved in `var/krip-db.json`, which git ignores. Back it up. On Vercel they are saved in Upstash Redis instead (see [Deploy on Vercel](#deploy-on-vercel)).
 
