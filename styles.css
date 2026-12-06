@@ -174,6 +174,9 @@ a { color: var(--brand); }
 }
 .hdr-in { max-width: 1280px; margin: 0 auto; padding: 0 16px; }
 .hdr-top { display: flex; align-items: center; gap: 12px; padding: 14px 0 12px; }
+/* Phones and tablets: the tagline sits on its own thin line under the logo and location (desktop shows it under the logo word). */
+.hdr-tag { order: 5; flex: 1 0 100%; margin: -6px 0 0; padding-left: 52px; font-size: 10.5px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: #fff; opacity: .85; }
+.hdr-top { flex-wrap: wrap; }
 .logo { display: flex; align-items: center; gap: 10px; text-decoration: none; color: #fff; line-height: 1; flex: none; }
 .logo-mark { width: 40px; height: 40px; flex: none; filter: drop-shadow(0 2px 4px rgba(0, 40, 20, .25)); }
 .logo-text { display: none; }
@@ -903,6 +906,7 @@ body.lock .toast.show { transform: translate(-50%, 0); }
   .hdr-in { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "logo loc search actions" "tabs tabs tabs tabs"; column-gap: 24px; align-items: center; }
   .hdr-top { display: contents; }
   .logo-text { display: block; }
+  .hdr-tag { display: none; }
   .logo-mark { width: 46px; height: 46px; }
   .logo { display: flex; grid-area: logo; padding: 14px 24px 14px 0; border-right: 1px solid rgba(255, 255, 255, .25); }
   .loc { grid-area: loc; max-width: 270px; }
