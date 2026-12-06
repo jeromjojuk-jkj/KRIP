@@ -1375,7 +1375,11 @@ function renderHeader() {
 let installPrompt = null;
 const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const canInstall = () => !isInstalled() && (installPrompt || isIOS());
+const isPhone = () => matchMedia('(pointer: coarse)').matches; // phones and tablets: they can always add to the home screen
+// Chrome only offers its install prompt after the visitor has tapped the page and stayed a little while, so on
+// phones the bar shows anyway: Install then uses the prompt if it has arrived, or shows the steps for the menu.
+const canInstall = () => !isInstalled() && Boolean(installPrompt || isIOS() || isPhone());
+let installReady = false; // the page has settled (opening animation done); the bar may show
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
@@ -1384,6 +1388,7 @@ addEventListener('beforeinstallprompt', e => {
   e.preventDefault(); // show our own Install button instead of the browser's mini bar
   installPrompt = e;
   syncInstallLinks();
+  if (installReady) offerInstall(); // arrived late (e.g. on a computer): show the bar now
 });
 addEventListener('appinstalled', () => {
   installPrompt = null;
@@ -1398,8 +1403,9 @@ function syncInstallLinks() {
 
 /** The bar at the bottom: once a visit, not again for a week after "Not now", never once installed. */
 function offerInstall() {
-  if (!canInstall() || Date.now() < store.get('krip.installLater', 0)) return;
-  if ($$('dialog[open]').length || $('#drawer').classList.contains('open')) { setTimeout(offerInstall, 15000); return; }
+  installReady = true;
+  if (!canInstall() || Date.now() < store.get('krip.installLater', 0) || !$('#installBar').hidden) return;
+  if ($$('dialog[open]').length || $('#drawer').classList.contains('open')) { setTimeout(offerInstall, 3000); return; }
   $('#installBar').hidden = false;
 }
 function hideInstallBar(later) {
@@ -1423,7 +1429,7 @@ async function installApp() {
     ? '<p>Kripfresh is already installed on this device. Open it from your home screen.</p>'
     : isIOS()
       ? `<ol class="install-steps">
-           <li>Open this page in <b>Safari</b>.</li>
+           <li>Open this page in <b>Safari</b> (or Chrome).</li>
            <li>Tap the <b>Share</b> button ${share} at the bottom of the screen.</li>
            <li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
          </ol>`
@@ -1926,7 +1932,7 @@ setInterval(rotateHint, 2600);
     if ($('#drawer').classList.contains('open')) renderDrawer();
   }
   await (window.kripIntro || Promise.resolve()); // let the opening animation finish first
-  setTimeout(offerInstall, 8000);
+  setTimeout(offerInstall, 2000);
   // First visit: ask for the address once and try to detect it (the browser asks the customer's permission).
   if (!addressReady() && !store.get('krip.locAsked', false)) {
     store.set('krip.locAsked', true);
