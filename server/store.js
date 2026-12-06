@@ -15,13 +15,16 @@ const FINAL = ['delivered', 'cancelled'];
 const copy = v => (v === undefined || v === null ? null : JSON.parse(JSON.stringify(v)));
 const newestFirst = (a, b) => b.createdAt.localeCompare(a.createdAt);
 
+const LOG_MAX = 1000;
+
 function createFileStore(file) {
-  let data = { version: 1, settings: null, staff: {}, orders: {}, counters: { order: 0 }, stock: { out: {} }, photos: { index: {}, files: {} }, products: {}, flags: {} };
+  let data = { version: 1, settings: null, staff: {}, orders: {}, counters: { order: 0 }, stock: { out: {} }, photos: { index: {}, files: {} }, products: {}, flags: {}, log: [] };
   if (file && fs.existsSync(file)) data = { ...data, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
   data.stock ||= { out: {} };
   data.photos ||= { index: {}, files: {} };
   data.products ||= {};
   data.flags ||= {};
+  data.log ||= [];
   if (data.vendorCreated) { // older databases kept this flag at the top level
     data.flags.vendorCreated = true;
     delete data.vendorCreated;
@@ -120,6 +123,13 @@ function createFileStore(file) {
       const e = hits.get(key);
       return e && Date.now() - e.start <= windowSec * 1000 ? e.count : 0;
     },
+
+    // Audit log: newest first, the last LOG_MAX entries kept.
+    async addLog(entry) { data.log.unshift(copy(entry)); data.log.length = Math.min(data.log.length, LOG_MAX); save(); },
+    async listLog(limit) { return copy(data.log.slice(0, limit)); },
+    // Named counters (e.g. how many orders used a coupon).
+    async incr(name, by = 1) { data.counters[name] = (data.counters[name] || 0) + by; save(); return data.counters[name]; },
+    async getCount(name) { return data.counters[name] || 0; },
 
     async kvGet(key) { const e = kv.get(key); return live(e) ? copy(e.value) : null; },
     async kvSet(key, value, ttlSec) { kv.set(key, { value: copy(value), expires: ttlSec ? Date.now() + ttlSec * 1000 : 0 }); },
@@ -240,6 +250,11 @@ function createRedisStore({ url, token, prefix = 'krip:' }, fetchImpl = fetch) {
       return Number(n);
     },
     async count(key) { return Number(await cmd('GET', k(`rl:${key}`))) || 0; },
+
+    async addLog(entry) { await pipe([['LPUSH', k('log'), JSON.stringify(entry)], ['LTRIM', k('log'), 0, LOG_MAX - 1]]); },
+    async listLog(limit) { return (await cmd('LRANGE', k('log'), 0, limit - 1)).map(v => JSON.parse(v)); },
+    async incr(name, by = 1) { return Number(await cmd('INCRBY', k(`count:${name}`), by)); },
+    async getCount(name) { return Number(await cmd('GET', k(`count:${name}`))) || 0; },
 
     async kvGet(key) { return parse(await cmd('GET', k(`kv:${key}`))); },
     async kvSet(key, value, ttlSec) {

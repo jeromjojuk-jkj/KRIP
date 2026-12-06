@@ -96,6 +96,8 @@ function customerView(o) {
     items: o.items.filter(i => i.qty > 0).map(i => ({ id: i.id, name: i.name, qty: i.qty, qtyText: i.qtyText, total: i.total })),
     ...(o.originalTotal !== undefined && o.originalTotal !== o.total ? { originalTotal: o.originalTotal } : {}),
     merchandise: o.merchandise, deliveryCharge: o.delivery.charge, deliveryFree: o.delivery.free, tip: o.tip, total: o.total,
+    ...(o.discount?.total ? { discount: { total: o.discount.total, festival: o.discount.festival ? { name: o.discount.festival.name, amount: o.discount.festival.amount } : null,
+      coupon: o.discount.coupon ? { code: o.discount.coupon.code, amount: o.discount.coupon.amount } : null } } : {}),
     payment: { method: o.payment.method, status: o.payment.status, ...(o.payment.refundDue ? { refundDue: o.payment.refundDue } : {}) },
     address: { line: o.address.line, area: o.address.areaName, pin: o.address.pin },
     rider: riderOf(o),

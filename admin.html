@@ -17,29 +17,89 @@
 </head>
 <body class="staff portal-admin" data-portal="admin">
   <script src="icons.js"></script>
-  <header class="topbar">
-    <div class="container topbar-row staff-row">
-      <a href="/" class="brand" aria-label="Admin portal home">
-        <img class="brand-mark" src="assets/brand/mark-white-192.png" alt="" width="38" height="38" />
-        <span class="brand-text"><span class="brand-name">kripfresh</span>
-        <span class="brand-sub">Admin portal</span></span>
-      </a>
-      <nav class="staff-nav" id="staffNav" aria-label="Admin sections" hidden>
-        <button type="button" class="tab on" data-view="orders">Orders</button>
-        <button type="button" class="tab" data-view="products">Products</button>
-        <button type="button" class="tab" data-view="stock">Stock</button>
-        <button type="button" class="tab" data-view="vendors">Sellers</button>
-        <button type="button" class="tab" data-view="settings">Settings</button>
-        <button type="button" class="tab" data-view="report">Report</button>
-      </nav>
-      <div class="staff-user">
-        <span id="staffUser" class="muted small"></span>
-        <button type="button" class="btn btn-secondary btn-sm" id="signOut" hidden>Sign out</button>
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><defs><symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol><symbol id="i-wallet" viewBox="0 0 24 24"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18a1 1 0 0 1 1 1v2"/><rect x="4" y="8" width="16" height="11" rx="2"/><path d="M16 13.5h.01"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5c.6-3.2 3.2-5.3 6.5-5.3s5.9 2.1 6.5 5.3"/><path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4"/><path d="M18 14.6c1.8.8 3.1 2.6 3.5 4.9"/></symbol><symbol id="i-ticket" viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 0 0 4v0a2 2 0 0 0 0 4v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1a2 2 0 0 1 0-4 2 2 0 0 1 0-4V7a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1Z"/><path d="M14 6v12" stroke-dasharray="2 2.5"/></symbol><symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><path d="m6 6 2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></symbol><symbol id="i-layout" viewBox="0 0 24 24"><rect x="3.5" y="4" width="7" height="7" rx="1.5"/><rect x="13.5" y="4" width="7" height="7" rx="1.5"/><rect x="3.5" y="14" width="17" height="6" rx="1.5"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5.5c0 4.3 3 8 7 9.5 4-1.5 7-5.2 7-9.5V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol><symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12L16 12h5"/></symbol><symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol><symbol id="i-collapse" viewBox="0 0 24 24"><path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/></symbol></defs></svg>
+  <div class="adm-shell">
+    <aside class="adm-side" id="staffNav" aria-label="Admin sections" hidden>
+      <div class="side-brand">
+        <a href="/" class="side-logo" aria-label="Admin home"><img src="assets/brand/mark-white-192.png" alt="" width="32" height="32" /><span class="side-word">kripfresh</span></a>
+        <span class="admin-badge">ADMIN</span>
       </div>
-    </div>
-  </header>
+      <nav class="adm-nav">
+        <div class="nav-group" data-group="overview">
+          <button type="button" class="nav-group-head" aria-expanded="true"><span>Overview</span><svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+          <div class="nav-group-items">
+            <button type="button" class="tab" data-view="dashboard" title="Dashboard"><svg class="ic" aria-hidden="true"><use href="#i-grid"/></svg><span class="nav-label">Dashboard</span></button>
+          </div>
+        </div>
+        <div class="nav-group" data-group="commerce">
+          <button type="button" class="nav-group-head" aria-expanded="true"><span>Commerce</span><svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+          <div class="nav-group-items">
+            <button type="button" class="tab" data-view="orders" title="Orders"><svg class="ic" aria-hidden="true"><use href="#i-receipt"/></svg><span class="nav-label">Orders</span><span class="nav-badge" id="navOrders" hidden></span></button>
+            <button type="button" class="tab" data-view="products" title="Products"><svg class="ic" aria-hidden="true"><use href="#i-box"/></svg><span class="nav-label">Products</span></button>
+            <button type="button" class="tab" data-view="stock" title="Inventory"><svg class="ic" aria-hidden="true"><use href="#i-basket"/></svg><span class="nav-label">Inventory</span></button>
+            <button type="button" class="tab" data-view="csv" title="CSV import"><svg class="ic" aria-hidden="true"><use href="#i-upload"/></svg><span class="nav-label">CSV import</span></button>
+          </div>
+        </div>
+        <div class="nav-group" data-group="marketplace">
+          <button type="button" class="nav-group-head" aria-expanded="true"><span>Marketplace</span><svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+          <div class="nav-group-items">
+            <button type="button" class="tab" data-view="vendors" title="Sellers"><svg class="ic" aria-hidden="true"><use href="#i-store"/></svg><span class="nav-label">Sellers</span><span class="nav-badge" id="navSellers" hidden></span></button>
+            <button type="button" class="tab" data-view="review" title="Listing review"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span class="nav-label">Listing review</span><span class="nav-badge" id="navReview" hidden></span></button>
+            <button type="button" class="tab" data-view="payouts" title="Seller payouts"><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg><span class="nav-label">Seller payouts</span></button>
+          </div>
+        </div>
+        <div class="nav-group" data-group="customers">
+          <button type="button" class="nav-group-head" aria-expanded="true"><span>Customers</span><svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+          <div class="nav-group-items">
+            <button type="button" class="tab" data-view="customers" title="Customers"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span class="nav-label">Customers</span></button>
+          </div>
+        </div>
+        <div class="nav-group" data-group="growthampmar">
+          <button type="button" class="nav-group-head" aria-expanded="true"><span>Growth &amp; marketing</span><svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+          <div class="nav-group-items">
+            <button type="button" class="tab" data-view="coupons" title="Coupons &amp; discounts"><svg class="ic" aria-hidden="true"><use href="#i-ticket"/></svg><span class="nav-label">Coupons &amp; discounts</span></button>
+            <button type="button" class="tab" data-view="festivals" title="Festival offers"><svg class="ic" aria-hidden="true"><use href="#i-sparkle"/></svg><span class="nav-label">Festival offers</span></button>
+            <button type="button" class="tab" data-view="tiles" title="Offer tiles"><svg class="ic" aria-hidden="true"><use href="#i-layout"/></svg><span class="nav-label">Offer tiles</span></button>
+          </div>
+        </div>
+        <div class="nav-group" data-group="storefront">
+          <button type="button" class="nav-group-head" aria-expanded="true"><span>Storefront</span><svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+          <div class="nav-group-items">
+            <button type="button" class="tab" data-view="storefront" title="Store &amp; footer"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span class="nav-label">Store &amp; footer</span></button>
+          </div>
+        </div>
+        <div class="nav-group" data-group="finance">
+          <button type="button" class="nav-group-head" aria-expanded="true"><span>Finance</span><svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+          <div class="nav-group-items">
+            <button type="button" class="tab" data-view="settings" title="Delivery &amp; charges"><svg class="ic" aria-hidden="true"><use href="#i-scooter"/></svg><span class="nav-label">Delivery &amp; charges</span></button>
+          </div>
+        </div>
+        <div class="nav-group" data-group="system">
+          <button type="button" class="nav-group-head" aria-expanded="true"><span>System</span><svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+          <div class="nav-group-items">
+            <button type="button" class="tab" data-view="staff" title="Staff &amp; roles"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span class="nav-label">Staff &amp; roles</span></button>
+            <button type="button" class="tab" data-view="audit" title="Audit log"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg><span class="nav-label">Audit log</span></button>
+            <button type="button" class="tab" data-view="health" title="System health"><svg class="ic" aria-hidden="true"><use href="#i-pulse"/></svg><span class="nav-label">System health</span></button>
+            <button type="button" class="tab" data-view="roadmap" title="Roadmap"><svg class="ic" aria-hidden="true"><use href="#i-flag"/></svg><span class="nav-label">Roadmap</span></button>
+          </div>
+        </div>
+      </nav>
+      <button type="button" class="side-collapse" id="sideCollapse" aria-label="Collapse the menu"><svg class="ic" aria-hidden="true"><use href="#i-collapse"/></svg><span class="nav-label">Collapse</span></button>
+    </aside>
+    <div class="side-scrim" id="sideScrim" hidden></div>
 
-  <main class="container staff-main">
+    <div class="adm-main">
+      <header class="adm-top">
+        <button type="button" class="icon-btn adm-burger" id="sideToggle" aria-label="Open the menu" aria-controls="staffNav"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button>
+        <div class="adm-crumb"><span id="pageGroup"></span><b id="pageName">Admin portal</b></div>
+        <a href="/" class="brand adm-top-brand" aria-label="Admin portal home"><img class="brand-mark" src="assets/brand/mark-192.png" alt="" width="32" height="32" /><span class="brand-text"><span class="brand-name">kripfresh</span><span class="brand-sub">Admin portal</span></span></a>
+        <div class="staff-user">
+          <span id="staffUser" class="muted small"></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="signOut" hidden>Sign out</button>
+        </div>
+      </header>
+
+      <main class="staff-main adm-content">
     <!-- Sign in -->
     <section id="loginView" class="panel login-panel" hidden>
       <span class="login-badge">Admin portal</span>
@@ -57,8 +117,33 @@
       </form>
     </section>
 
-    <!-- Orders -->
-    <section id="ordersView" hidden>
+    <section id="dashboardView" class="adm-view" hidden>
+      <div class="pg-head">
+        <div><h1 class="pg-title">Dashboard</h1><p class="pg-sub">How the shop is doing today and what needs your attention.</p></div>
+        
+      </div>
+      <div class="kpis" id="dashKpis"></div>
+      <div class="dash-grid">
+        <div class="panel dash-chart"><div class="panel-head"><h2>Sales, last 7 days</h2><span class="muted small" id="dashWeek"></span></div><div id="dashChart" class="bars"></div></div>
+        <div class="panel"><div class="panel-head"><h2>Needs attention</h2></div><div id="dashTodo" class="todo-list"></div></div>
+      </div>
+      <div class="panel"><div class="panel-head"><h2>Latest orders</h2><button type="button" class="btn btn-sm btn-secondary" data-go="orders">All orders</button></div><div id="dashOrders"></div></div>
+      <div class="panel-head plain"><h2>Report</h2></div>
+      <div class="toolbar">
+        <div class="seg" id="reportDays" aria-label="Period">
+          <button type="button" data-days="1">Today</button>
+          <button type="button" class="on" data-days="7">7 days</button>
+          <button type="button" data-days="30">30 days</button>
+        </div>
+      </div>
+      <div class="report" id="reportBody"></div>
+    </section>
+
+    <section id="ordersView" class="adm-view" hidden>
+      <div class="pg-head">
+        <div><h1 class="pg-title">Orders</h1><p class="pg-sub">Pack, send out with a rider, deliver and collect cash.</p></div>
+        
+      </div>
       <div class="toolbar">
         <div class="seg" id="orderFilter" role="tablist" aria-label="Order status">
           <button type="button" class="on" data-filter="active" role="tab">To do</button>
@@ -75,12 +160,16 @@
         </button>
       </div>
       <div class="orders" id="orderList" role="list"></div>
+    
     </section>
 
-    <!-- Products: every product in the shop (demo, the shop's own and the sellers'). Change price, size, stock. -->
-    <section id="productsView" hidden>
+    <section id="productsView" class="adm-view" hidden>
+      <div class="pg-head">
+        <div><h1 class="pg-title">Products</h1><p class="pg-sub">Every product in the shop: yours and the sellers’.</p></div>
+        
+      </div>
       <div class="toolbar">
-        <h1 class="view-title">Products <span class="count-pill" id="myCount">0</span></h1>
+        <span class="count-pill" id="myCount">0</span>
         <input type="search" id="mpSearch" class="input mp-search" placeholder="Search by name, category or seller" aria-label="Search products">
         <button type="button" class="btn btn-secondary" id="mpNoPhoto" title="Checks every product's photo and deletes the ones that do not load">Remove products without a photo</button>
         <button type="button" class="btn btn-primary" id="addProduct">+ Add product</button>
@@ -88,10 +177,14 @@
       <p class="muted small">Change the price, MRP, size or stock of any product, including sellers' products. Products you add are sold by Kripfresh.</p>
       <div class="my-products" id="myProducts"></div>
       <div class="more-wrap" id="mpMore" hidden><button type="button" class="btn btn-secondary">Show more</button></div>
+    
     </section>
 
-    <!-- Stock -->
-    <section id="stockView" hidden>
+    <section id="stockView" class="adm-view" hidden>
+      <div class="pg-head">
+        <div><h1 class="pg-title">Inventory</h1><p class="pg-sub">Mark products out of stock, or find one to check.</p></div>
+        
+      </div>
       <div class="toolbar">
         <label class="search staff-search stock-search">
           <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
@@ -107,16 +200,43 @@
         <p class="muted small">Customers see these as “Out of stock” and cannot order them.</p>
         <div class="stock-list" id="outList"></div>
       </div>
+    
     </section>
 
-    <!-- Vendors -->
-    <section id="vendorsView" hidden>
+    <section id="csvView" class="adm-view" hidden>
+      <div class="pg-head">
+        <div><h1 class="pg-title">CSV import</h1><p class="pg-sub">Add or update many of the shop’s own products at once from a spreadsheet.</p></div>
+        
+      </div>
+      <div class="panel csv-panel">
+        <ol class="steps">
+          <li><b>Download the template</b> and fill it in (Excel or Google Sheets), one product per row.</li>
+          <li><b>Save it as CSV</b> (File → Download → CSV) and choose it below.</li>
+          <li><b>Check the preview</b>, then import. A row with the same name (or id) as one of your products updates it; anything else is added.</li>
+        </ol>
+        <div class="csv-actions">
+          <button type="button" class="btn btn-secondary" id="csvTemplate">Download template</button>
+          <label class="btn btn-primary csv-pick"><input type="file" id="csvFile" accept=".csv,text/csv" hidden />Choose CSV file</label>
+        </div>
+        <p class="muted small">Columns: <code>name</code>, <code>category</code> (e.g. staples or “Atta, Rice, Oil &amp; Dals”), <code>price</code>, <code>mrp</code>, <code>size</code>, <code>stock</code> (blank = not counted), <code>image</code> (an https:// link), <code>brand</code>, <code>description</code>, <code>kg</code> (yes for loose items sold per kg). Products without a photo are kept but not shown in the shop.</p>
+      </div>
+      <div class="panel" id="csvPreviewWrap" hidden>
+        <div class="panel-head"><h2>Preview <span class="count-pill" id="csvCount">0</span></h2><button type="button" class="btn btn-primary" id="csvImport">Import products</button></div>
+        <div class="table-wrap"><table class="dtable" id="csvPreview"></table></div>
+      </div>
+      <div class="panel" id="csvResult" hidden></div>
+    </section>
+
+    <section id="vendorsView" class="adm-view" hidden>
+      <div class="pg-head">
+        <div><h1 class="pg-title">Sellers</h1><p class="pg-sub">Approve sellers, set the commission, and see their sales.</p></div>
+        
+      </div>
       <div class="sl-head">
         <div>
-          <h1 class="sl-title">Sellers</h1>
           <p class="muted">Marketplace sellers: one-time registration fee, <span id="commShort">no commission</span> on sales, and Kripfresh packs and delivers their orders.</p>
         </div>
-        <button type="button" class="btn btn-primary sl-review-btn" id="reviewBtn"><span>Listing review (<span id="reviewCount">0</span>)</span></button>
+        <button type="button" class="btn btn-primary sl-review-btn" id="reviewBtn" data-go="review"><span>Listing review (<span id="reviewCount">0</span>)</span></button>
       </div>
       <p class="sl-note">Customers pay Kripfresh. Each seller's sale, minus any commission, goes into their wallet when the order is delivered. Sellers ask for their money; you send it and record the payout.</p>
       <div class="sl-chips" id="sellerFilter" role="tablist" aria-label="Show sellers">
@@ -150,6 +270,181 @@
         </form>
       </div>
 
+    
+    </section>
+
+    <section id="reviewView" class="adm-view" hidden>
+      <div class="pg-head">
+        <div><h1 class="pg-title">Listing review</h1><p class="pg-sub">New seller products, and listings a seller changed, wait here for your approval before they show in the shop.</p></div>
+        <button type="button" class="btn btn-secondary" data-go="vendors">Sellers</button>
+      </div>
+      <div class="panel"><div id="rvBody"></div></div>
+    </section>
+
+    <section id="payoutsView" class="adm-view" hidden>
+      <div class="pg-head">
+        <div><h1 class="pg-title">Seller payouts</h1><p class="pg-sub">What each seller has earned from delivered orders, what you have paid them, and what is due.</p></div>
+        
+      </div>
+      <div class="kpis" id="payKpis"></div>
+      <div class="panel"><div class="panel-head"><h2>Balances</h2></div><div class="table-wrap"><table class="dtable" id="payTable"></table></div></div>
+      <div class="panel"><div class="panel-head"><h2>Payout history</h2></div><div class="table-wrap"><table class="dtable" id="payHistory"></table></div></div>
+    </section>
+
+    <section id="customersView" class="adm-view" hidden>
+      <div class="pg-head">
+        <div><h1 class="pg-title">Customers</h1><p class="pg-sub">Everyone who has ordered, from their orders.</p></div>
+        
+      </div>
+      <div class="kpis" id="custKpis"></div>
+      <div class="panel">
+        <div class="panel-head"><input type="search" id="custSearch" class="input" placeholder="Search by name, phone or area" aria-label="Search customers" />
+          <button type="button" class="btn btn-sm btn-secondary" id="custExport">Export CSV</button></div>
+        <div class="table-wrap"><table class="dtable" id="custTable"></table></div>
+      </div>
+    </section>
+
+    <section id="couponsView" class="adm-view" hidden>
+      <div class="pg-head">
+        <div><h1 class="pg-title">Coupons &amp; discounts</h1><p class="pg-sub">Codes customers type at checkout. Codes are never shown in the shop: share them on WhatsApp, flyers or social media.</p></div>
+        <button type="button" class="btn btn-primary" id="cpAdd">+ New coupon</button>
+      </div>
+      <div class="panel"><div class="table-wrap"><table class="dtable" id="cpTable"></table></div></div>
+    </section>
+
+    <section id="festivalsView" class="adm-view" hidden>
+      <div class="pg-head">
+        <div><h1 class="pg-title">Festival offers</h1><p class="pg-sub">An automatic % off every order between two dates (Diwali, Pongal, Onam…), with a banner at the top of the shop. It adds up with a coupon.</p></div>
+        <button type="button" class="btn btn-primary" id="fsAdd">+ New festival offer</button>
+      </div>
+      <div class="cards-grid" id="fsList"></div>
+    </section>
+
+    <section id="tilesView" class="adm-view" hidden>
+      <div class="pg-head">
+        <div><h1 class="pg-title">Offer tiles</h1><p class="pg-sub">Coloured tiles at the top of the shop’s home page. Each opens a category or the offers page.</p></div>
+        <button type="button" class="btn btn-primary" id="tlAdd">+ New tile</button>
+      </div>
+      <div class="tiles-preview" id="tlList"></div>
+    </section>
+
+    <section id="storefrontView" class="adm-view" hidden>
+      <div class="pg-head">
+        <div><h1 class="pg-title">Store &amp; footer</h1><p class="pg-sub">Contact details, opening hours and links shown in the shop’s footer, and an announcement strip at the top.</p></div>
+        
+      </div>
+      <form class="panel settings" id="sfForm" novalidate>
+        <div class="set-section">
+          <div class="set-intro"><h2>Announcement</h2><p class="muted">A thin strip at the top of every page. Leave blank for none.</p></div>
+          <div class="set-fields"><label class="field"><span class="field-label">Announcement</span><input id="sfAnnouncement" class="input" maxlength="140" placeholder="e.g. Open on Sunday till 10 pm" /></label></div>
+        </div>
+        <div class="set-section">
+          <div class="set-intro"><h2>About the shop</h2><p class="muted">Shown under the logo in the footer.</p></div>
+          <div class="set-fields">
+            <label class="field"><span class="field-label">Tagline</span><input id="sfTagline" class="input" maxlength="100" /></label>
+            <label class="field"><span class="field-label">About</span><textarea id="sfAbout" class="input" rows="3" maxlength="400"></textarea></label>
+          </div>
+        </div>
+        <div class="set-section">
+          <div class="set-intro"><h2>Contact</h2><p class="muted">How customers reach you.</p></div>
+          <div class="set-fields two">
+            <label class="field"><span class="field-label">Phone</span><input id="sfPhone" class="input" inputmode="tel" /></label>
+            <label class="field"><span class="field-label">WhatsApp</span><input id="sfWhatsapp" class="input" inputmode="tel" /></label>
+            <label class="field"><span class="field-label">Email</span><input id="sfEmail" class="input" type="email" /></label>
+            <label class="field"><span class="field-label">Opening hours</span><input id="sfHours" class="input" placeholder="e.g. 7 am to 10 pm, every day" /></label>
+            <label class="field span-2"><span class="field-label">Address</span><input id="sfAddress" class="input" /></label>
+          </div>
+        </div>
+        <div class="set-section">
+          <div class="set-intro"><h2>Social media</h2><p class="muted">Full links starting with https://</p></div>
+          <div class="set-fields">
+            <label class="field"><span class="field-label">Instagram</span><input id="sfInstagram" class="input" inputmode="url" /></label>
+            <label class="field"><span class="field-label">Facebook</span><input id="sfFacebook" class="input" inputmode="url" /></label>
+            <label class="field"><span class="field-label">YouTube</span><input id="sfYoutube" class="input" inputmode="url" /></label>
+          </div>
+        </div>
+        <div class="set-foot"><p class="field-err" id="sfErr" role="alert"></p><button type="submit" class="btn btn-primary">Save</button></div>
+      </form>
+    </section>
+
+    <section id="settingsView" class="adm-view" hidden>
+      <div class="pg-head">
+        <div><h1 class="pg-title">Delivery &amp; charges</h1><p class="pg-sub">The delivery charge customers pay, the seller fee and where riders collect orders.</p></div>
+        
+      </div>
+      <form id="settingsForm" class="panel settings" novalidate>
+        <div class="set-section">
+          <div class="set-intro">
+            <h2>Delivery charge</h2>
+            <p class="muted">Customers see one delivery charge: your delivery cost plus your store fee. The store fee is never shown on its own.</p>
+          </div>
+          <div class="set-fields">
+            <label class="field"><span class="field-label">Free delivery for orders of (₹)</span>
+              <input id="setFree" class="input" inputmode="decimal" placeholder="Leave blank to turn off" />
+              <span class="hint-text">Item totals at or above this pay no delivery charge, store fee included. The shop shows a free-delivery bar.</span>
+            </label>
+            <label class="field"><span class="field-label">Store fee per delivery (₹)</span>
+              <input id="setStoreFee" class="input" inputmode="decimal" />
+            </label>
+            <label class="field"><span class="field-label">Delivery cost (₹ per road km)</span>
+              <input id="setRate" class="input" inputmode="decimal" />
+            </label>
+            <label class="field"><span class="field-label">Minimum delivery cost (₹)</span>
+              <input id="setMin" class="input" inputmode="decimal" placeholder="Optional" />
+              <span class="hint-text">Short trips cost at least this much.</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="set-section">
+          <div class="set-intro">
+            <h2>Sellers</h2>
+            <p class="muted">New sellers pay this once, online, when they register. Commission is set on the Sellers page.</p>
+          </div>
+          <div class="set-fields">
+            <label class="field"><span class="field-label">Seller registration fee (₹, one-time)</span>
+              <input id="setSellerFee" class="input" inputmode="numeric" />
+              <span class="hint-text">0 makes registration free. Sellers who already registered are not affected.</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="set-section">
+          <div class="set-intro">
+            <h2>Pickup</h2>
+            <p class="muted">Where your riders collect orders.</p>
+          </div>
+          <div class="set-fields two">
+            <label class="field"><span class="field-label">Shop name</span><input id="pkName" class="input" /></label>
+            <label class="field"><span class="field-label">Phone</span><input id="pkPhone" class="input" inputmode="tel" /></label>
+            <label class="field span-2"><span class="field-label">Address</span><input id="pkAddress" class="input" /></label>
+            <label class="field"><span class="field-label">PIN code</span><input id="pkPin" class="input" inputmode="numeric" maxlength="6" /></label>
+            <label class="field"><span class="field-label">Email</span><input id="pkEmail" class="input" type="email" /></label>
+            <label class="field"><span class="field-label">Latitude</span><input id="pkLat" class="input" inputmode="decimal" /></label>
+            <label class="field"><span class="field-label">Longitude</span><input id="pkLon" class="input" inputmode="decimal" /></label>
+          </div>
+        </div>
+
+        <div class="set-foot">
+          <p class="muted small" id="providerInfo"></p>
+          <p class="field-err" id="settingsErr" role="alert"></p>
+          <button type="submit" class="btn btn-primary">Save settings</button>
+        </div>
+      </form>
+
+    
+    </section>
+
+    <section id="staffView" class="adm-view" hidden>
+      <div class="pg-head">
+        <div><h1 class="pg-title">Staff &amp; roles</h1><p class="pg-sub">Who can sign in where. The admin (you) has every page; shop staff use the vendor portal to pack and deliver orders and manage stock.</p></div>
+        
+      </div>
+      <div class="roles">
+        <div class="role-card"><b>Admin</b><span>Everything in this portal: orders, products, sellers, money, marketing and settings.</span></div>
+        <div class="role-card"><b>Shop staff</b><span>Vendor portal: orders (pack, send out, delivered, cash) and stock. No prices, settings or reports.</span></div>
+        <div class="role-card"><b>Seller</b><span>Vendor portal: their own products, their part of each order, earnings and payouts.</span></div>
+      </div>
       <div class="panel share-panel">
         <div class="set-intro">
           <h2>Links and shop staff</h2>
@@ -190,75 +485,11 @@
         <div class="panel-head"><h2>Admin and shop staff</h2></div>
         <div id="userList"></div>
       </div>
-    </section>
-
-    <!-- Settings -->
-    <section id="settingsView" hidden>
-      <form id="settingsForm" class="panel settings" novalidate>
-        <div class="set-section">
-          <div class="set-intro">
-            <h2>Delivery charge</h2>
-            <p class="muted">Customers see one delivery charge: your delivery cost plus your store fee. The store fee is never shown on its own.</p>
-          </div>
-          <div class="set-fields">
-            <label class="field"><span class="field-label">Free delivery for orders of (₹)</span>
-              <input id="setFree" class="input" inputmode="decimal" placeholder="Leave blank to turn off" />
-              <span class="hint-text">Item totals at or above this pay no delivery charge, store fee included. The shop shows a free-delivery bar.</span>
-            </label>
-            <label class="field"><span class="field-label">Store fee per delivery (₹)</span>
-              <input id="setStoreFee" class="input" inputmode="decimal" />
-            </label>
-            <label class="field"><span class="field-label">Delivery cost (₹ per road km)</span>
-              <input id="setRate" class="input" inputmode="decimal" />
-            </label>
-            <label class="field"><span class="field-label">Minimum delivery cost (₹)</span>
-              <input id="setMin" class="input" inputmode="decimal" placeholder="Optional" />
-              <span class="hint-text">Short trips cost at least this much.</span>
-            </label>
-          </div>
-        </div>
-
-        <div class="set-section">
-          <div class="set-intro">
-            <h2>Sellers</h2>
-            <p class="muted">New sellers pay this once, online, when they register. There is no commission on their sales.</p>
-          </div>
-          <div class="set-fields">
-            <label class="field"><span class="field-label">Seller registration fee (₹, one-time)</span>
-              <input id="setSellerFee" class="input" inputmode="numeric" />
-              <span class="hint-text">0 makes registration free. Sellers who already registered are not affected.</span>
-            </label>
-          </div>
-        </div>
-
-        <div class="set-section">
-          <div class="set-intro">
-            <h2>Pickup</h2>
-            <p class="muted">Where your riders collect orders.</p>
-          </div>
-          <div class="set-fields two">
-            <label class="field"><span class="field-label">Shop name</span><input id="pkName" class="input" /></label>
-            <label class="field"><span class="field-label">Phone</span><input id="pkPhone" class="input" inputmode="tel" /></label>
-            <label class="field span-2"><span class="field-label">Address</span><input id="pkAddress" class="input" /></label>
-            <label class="field"><span class="field-label">PIN code</span><input id="pkPin" class="input" inputmode="numeric" maxlength="6" /></label>
-            <label class="field"><span class="field-label">Email</span><input id="pkEmail" class="input" type="email" /></label>
-            <label class="field"><span class="field-label">Latitude</span><input id="pkLat" class="input" inputmode="decimal" /></label>
-            <label class="field"><span class="field-label">Longitude</span><input id="pkLon" class="input" inputmode="decimal" /></label>
-          </div>
-        </div>
-
-        <div class="set-foot">
-          <p class="muted small" id="providerInfo"></p>
-          <p class="field-err" id="settingsErr" role="alert"></p>
-          <button type="submit" class="btn btn-primary">Save settings</button>
-        </div>
-      </form>
-
       <form id="passwordForm" class="panel settings" novalidate>
         <div class="set-section">
           <div class="set-intro">
             <h2>Your password</h2>
-            <p class="muted">Changing it signs you out everywhere. Vendor passwords are on the Vendors page.</p>
+            <p class="muted">Changing it signs you out everywhere. Shop staff passwords are reset in the list above.</p>
           </div>
           <div class="set-fields">
             <label class="field"><span class="field-label">New password (8 or more characters)</span>
@@ -273,20 +504,42 @@
       </form>
     </section>
 
-    <!-- Report -->
-    <section id="reportView" hidden>
-      <div class="toolbar">
-        <div class="seg" id="reportDays" aria-label="Period">
-          <button type="button" data-days="1">Today</button>
-          <button type="button" class="on" data-days="7">7 days</button>
-          <button type="button" data-days="30">30 days</button>
-        </div>
+    <section id="auditView" class="adm-view" hidden>
+      <div class="pg-head">
+        <div><h1 class="pg-title">Audit log</h1><p class="pg-sub">Every change made in the admin and vendor portals: who, what and when. The last 1,000 are kept.</p></div>
+        
       </div>
-      <div class="panel report" id="reportBody"></div>
+      <div class="panel">
+        <div class="panel-head"><input type="search" id="auSearch" class="input" placeholder="Search by person or action" aria-label="Search the log" />
+          <button type="button" class="icon-btn" id="auRefresh" aria-label="Refresh"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg></button></div>
+        <div class="table-wrap"><table class="dtable" id="auTable"></table></div>
+      </div>
     </section>
-  </main>
+
+    <section id="healthView" class="adm-view" hidden>
+      <div class="pg-head">
+        <div><h1 class="pg-title">System health</h1><p class="pg-sub">Whether everything the shop depends on is working.</p></div>
+        
+      </div>
+      <div class="health-banner" id="hlBanner"></div>
+      <div class="panel"><div class="panel-head"><h2>Checks</h2><button type="button" class="icon-btn" id="hlRefresh" aria-label="Check again"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg></button></div><div id="hlChecks"></div></div>
+      <div class="kpis" id="hlKpis"></div>
+    </section>
+
+    <section id="roadmapView" class="adm-view" hidden>
+      <div class="pg-head">
+        <div><h1 class="pg-title">Roadmap</h1><p class="pg-sub">Your plans for the shop: ideas, what you are working on, and what is done.</p></div>
+        <button type="button" class="btn btn-primary" id="rmAdd">+ Add item</button>
+      </div>
+      <div class="board" id="rmBoard"></div>
+    </section>
+
+      </main>
+    </div>
+  </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="portal.js"></script>
+  <script src="admin.js"></script>
 </body>
 </html>

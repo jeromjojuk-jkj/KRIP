@@ -18,6 +18,7 @@ const { createQuoter, customerView: quoteForCustomer } = require('./quote');
 const { createPayments } = require('./payments');
 const { createGeocoder } = require('./geocode');
 const O = require('./orders');
+const OF = require('./offers');
 
 const FINAL = ['delivered', 'cancelled'];
 const SETTINGS_FRESH_MS = 5000; // each copy of the server re-reads the owner's settings at least this often
@@ -219,10 +220,33 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       payments: { online: Boolean(payments), provider: payments?.name || null, keyId: payments?.keyId || null },
       addressLookup: Boolean(geocoder),
       outOfStock: await outIds(),
+      ...OF.publicOffers(s),
     };
   });
 
   route('GET', '/api/stock', async () => ({ outOfStock: await outIds() }));
+
+  /** The discount on an order: today's festival offer, plus a coupon code if one was typed (and can be used). */
+  async function discountOn(merchandise, code, phone) {
+    const s = await settings();
+    const festival = OF.activeFestival(s.festivals);
+    let coupon = null;
+    let couponError = '';
+    if (code) {
+      const want = String(code).trim().toUpperCase();
+      try {
+        const cp = (s.coupons || []).find(c => c.code === want);
+        coupon = OF.checkCoupon(s.coupons, want, merchandise, {
+          uses: cp ? await store.getCount(`coupon:${want}`) : 0,
+          usedBefore: Boolean(cp?.oncePerCustomer && phone && await store.kvGet(`coupon:${want}:${phone}`)),
+        });
+      } catch (e) {
+        if (!(e instanceof HttpError)) throw e;
+        couponError = e.message;
+      }
+    }
+    return { discount: OF.discountFor(merchandise, { festival, coupon }), couponError };
+  }
 
   route('POST', '/api/quote', async ({ body, ip }) => {
     if (!await limits.hit('quote', ip)) throw new HttpError(429, 'Too many requests, please slow down');
@@ -230,7 +254,9 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const merchandise = items.length ? merchandiseOf(items) : Math.max(0, Number(body.merchandise) || 0);
     const q = await quoter.quote({ areaId: body.areaId, merchandise });
     if (!q) throw new HttpError(400, 'Choose your delivery area');
-    return { merchandise, ...quoteForCustomer(q) };
+    const phone = String(body.phone || '').replace(/\D/g, '').slice(-10);
+    const { discount, couponError } = await discountOn(merchandise, body.coupon, phone);
+    return { merchandise, ...quoteForCustomer(q), discount, ...(couponError ? { couponError } : {}) };
   });
 
   route('POST', '/api/orders', async ({ body, ip }) => {
@@ -261,7 +287,9 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const merchandise = merchandiseOf(items);
     const weightKg = weightOf(items);
     const q = await quoter.quote({ areaId: address.areaId, merchandise });
-    const total = P.round2(merchandise + q.deliveryCharge + tip);
+    const { discount, couponError } = await discountOn(merchandise, body.coupon, customer.phone);
+    if (couponError) throw new HttpError(400, couponError, { couponError });
+    const total = P.round2(merchandise - discount.total + q.deliveryCharge + tip);
     if (body.expectedTotal !== undefined && Math.abs(Number(body.expectedTotal) - total) > 0.009) {
       throw new HttpError(409, `Prices have changed. Your new total is ₹${total}. Please check your cart.`, { total });
     }
@@ -271,7 +299,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const o = {
       id: O.orderIdFor(await store.nextOrderNumber()), token: O.newToken(), createdAt: now,
       status: method === 'online' ? 'awaiting_payment' : 'placed',
-      customer, address, items, merchandise, weightKg, tip, total, prefs,
+      customer, address, items, merchandise, weightKg, tip, total, prefs, ...(discount.total || discount.coupon ? { discount } : {}),
       delivery: {
         charge: q.deliveryCharge, paidDelivery: q.paidDelivery, free: q.free, courierCost: q.courierCost,
         storeFee: q.storeFee, km: q.area.km,
@@ -283,6 +311,10 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (method === 'online') payment = await startOnlinePayment(o);
     await store.putOrder(o);
     await moveStock(o.items, -1);
+    if (discount.coupon) { // count the use (for the usage limit and the admin's numbers)
+      await store.incr(`coupon:${discount.coupon.code}`);
+      await store.kvSet(`coupon:${discount.coupon.code}:${customer.phone}`, o.id);
+    }
     return [201, { order: O.customerView(o), token: o.token, payment }];
   });
 
@@ -376,6 +408,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       throw new HttpError(403, 'This seller account is suspended. Please contact Kripfresh.');
     }
     const token = await sessions.start(user, record.role, site);
+    audit({ user, role: record.role }, site, 'POST', '/api/staff/login');
     res.setHeader('Set-Cookie', cookie(PORTALS[site].cookie, token, { maxAge: sessions.maxAgeSeconds, secure: config.cookieSecure }));
     return { user, role: record.role, portal: site, ...(record.role === ROLES.seller ? { status: sellerStatus(record), statusNote: record.statusNote || '' } : {}) };
   }, { sites: ['admin', 'vendor'] });
@@ -860,7 +893,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     o.merchandise = merchandiseOf(o.items);
     o.weightKg = weightOf(o.items.filter(i => i.qty > 0));
     if (o.originalTotal === undefined) o.originalTotal = o.total;
-    o.total = P.round2(o.merchandise + o.delivery.charge + (o.tip || 0));
+    if (o.discount) o.discount = OF.recomputeDiscount(o.discount, o.merchandise);
+    o.total = P.round2(o.merchandise - (o.discount?.total || 0) + o.delivery.charge + (o.tip || 0));
     if (paidOnline) o.payment.refundDue = P.round2(Math.max(0, o.originalTotal - o.total));
     if (o.prefs?.cashFor) {
       if (o.prefs.cashFor >= o.total) o.prefs.change = P.round2(o.prefs.cashFor - o.total);
@@ -1118,11 +1152,214 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const sum = f => P.round2(list.reduce((s, o) => s + f(o), 0));
     return {
       days, orders: list.length,
-      sales: sum(o => o.merchandise), deliveryCharges: sum(o => o.delivery.charge),
+      sales: sum(o => o.merchandise), discounts: sum(o => o.discount?.total || 0), deliveryCharges: sum(o => o.delivery.charge),
       deliveryCosts: sum(o => o.delivery.courierCost),
       deliveryContribution: sum(o => o.delivery.charge - o.delivery.courierCost),
       freeDeliveries: list.filter(o => o.delivery.free).length,
       cashToCollect: sum(o => (o.payment.method === 'cod' && o.payment.status === 'cod_due' ? o.total : 0)),
+    };
+  }, { staff: 'owner' });
+
+  // ---------- admin: dashboard ----------
+  route('GET', '/api/staff/dashboard', async () => {
+    const dayStart = new Date(`${OF.todayIST()}T00:00:00+05:30`).toISOString();
+    const week = new Date(Date.now() - 7 * 864e5).toISOString();
+    const counted = o => o.status !== 'cancelled' && o.status !== 'awaiting_payment';
+    const recent = (await store.ordersSince(week)).filter(counted);
+    const today = recent.filter(o => o.createdAt >= dayStart);
+    const open = await store.openOrders();
+    const staffList = await store.listStaff();
+    const sellers = Object.values(staffList).filter(r => r.role === ROLES.seller);
+    const products = await store.listProducts();
+    const sum = (list, f) => P.round2(list.reduce((s, o) => s + f(o), 0));
+    const byDay = {};
+    for (let i = 6; i >= 0; i--) byDay[OF.todayIST(Date.now() - i * 864e5)] = { orders: 0, sales: 0 };
+    for (const o of recent) {
+      const d = byDay[OF.todayIST(Date.parse(o.createdAt))];
+      if (d) { d.orders += 1; d.sales = P.round2(d.sales + o.merchandise); }
+    }
+    const status = {};
+    for (const o of open) status[o.status] = (status[o.status] || 0) + 1;
+    const s = await settings();
+    return {
+      today: { orders: today.length, sales: sum(today, o => o.merchandise), discounts: sum(today, o => o.discount?.total || 0) },
+      week: { orders: recent.length, sales: sum(recent, o => o.merchandise),
+        avgOrder: recent.length ? P.round2(sum(recent, o => o.merchandise) / recent.length) : 0 },
+      days: Object.entries(byDay).map(([day, v]) => ({ day, ...v })),
+      open: { total: open.filter(o => o.status !== 'awaiting_payment').length, byStatus: status },
+      sellers: { total: sellers.length, pending: sellers.filter(r => sellerStatus(r) === 'pending').length },
+      review: products.filter(p => p.seller !== SHOP_SELLER && reviewOf(p) === 'pending').length,
+      lowStock: products.filter(p => p.stock !== null && p.stock !== undefined && p.stock <= 5).length,
+      outOfStock: (await outIds()).length,
+      cashToCollect: sum(open, o => (o.payment.method === 'cod' && o.payment.status === 'cod_due' ? o.total : 0)),
+      festival: OF.activeFestival(s.festivals)?.name || null,
+      recentOrders: (await store.recentOrders(6)).map(o => ({ id: o.id, createdAt: o.createdAt, status: o.status,
+        statusLabel: O.LABELS[o.status], customer: o.customer.name, total: o.total, items: o.items.filter(i => i.qty > 0).length })),
+    };
+  }, { staff: 'owner' });
+
+  // ---------- admin: customers (from their orders) ----------
+  route('GET', '/api/staff/customers', async () => {
+    const people = new Map();
+    for (const o of await store.recentOrders(5000)) {
+      const key = o.customer.phone;
+      const c = people.get(key) || { phone: key, name: o.customer.name, email: o.customer.email || '', orders: 0, cancelled: 0, spent: 0,
+        firstOrder: o.createdAt, lastOrder: o.createdAt, area: o.address.areaName || '', lastOrderId: o.id };
+      if (o.createdAt > c.lastOrder) Object.assign(c, { lastOrder: o.createdAt, name: o.customer.name, area: o.address.areaName || c.area, lastOrderId: o.id });
+      if (o.createdAt < c.firstOrder) c.firstOrder = o.createdAt;
+      if (o.status === 'cancelled') c.cancelled += 1;
+      else if (o.status !== 'awaiting_payment') { c.orders += 1; c.spent = P.round2(c.spent + o.total); }
+      if (!c.email && o.customer.email) c.email = o.customer.email;
+      people.set(key, c);
+    }
+    const customers = [...people.values()].sort((a, b) => b.lastOrder.localeCompare(a.lastOrder));
+    return { customers, total: customers.length, repeat: customers.filter(c => c.orders > 1).length };
+  }, { staff: 'owner' });
+
+  // ---------- admin: marketing and the shop's details ----------
+  const tabOk = t => t === 'offers' || catalog.deptIndex.has(t) || (t.startsWith('offers:') && catalog.deptIndex.has(t.slice(7)));
+  async function marketing() {
+    const s = await settings();
+    const coupons = await Promise.all((s.coupons || []).map(async c => ({ ...c, uses: await store.getCount(`coupon:${c.code}`) })));
+    return { coupons, festivals: s.festivals || [], tiles: s.tiles || [], storefront: s.storefront || {}, roadmap: s.roadmap || [],
+      activeFestival: OF.activeFestival(s.festivals)?.id || null, today: OF.todayIST(),
+      departments: catalog.departments.map(d => ({ id: d.id, name: d.name })) };
+  }
+  route('GET', '/api/staff/marketing', () => marketing(), { staff: 'owner' });
+  const MARKETING = {
+    coupons: b => OF.validCoupons(b.coupons),
+    festivals: b => OF.validFestivals(b.festivals),
+    tiles: b => OF.validTiles(b.tiles, tabOk),
+    storefront: b => OF.validStorefront(b.storefront),
+    roadmap: b => OF.validRoadmap(b.roadmap),
+  };
+  for (const [key, check] of Object.entries(MARKETING)) {
+    route('PUT', `/api/staff/${key}`, async ({ body }) => {
+      const value = check(body || {});
+      await saveSettings({ ...await store.getSettings(), [key]: value });
+      return marketing();
+    }, { staff: 'owner', maxBody: 256 * 1024 });
+  }
+
+  // ---------- admin: add or update the shop's products from a spreadsheet (CSV) ----------
+  route('POST', '/api/staff/products/import', async ({ body, staff }) => {
+    const rows = Array.isArray(body.rows) ? body.rows : [];
+    if (!rows.length) throw new HttpError(400, 'The file has no product rows');
+    if (rows.length > 2000) throw new HttpError(400, 'Up to 2,000 rows at a time');
+    const deptByName = new Map(catalog.departments.flatMap(d => [[d.id.toLowerCase(), d.id], [d.name.toLowerCase(), d.id]]));
+    const mine = (await store.listProducts()).filter(p => p.seller === SHOP_SELLER);
+    const byId = new Map(mine.map(p => [p.id, p]));
+    const byName = new Map(mine.map(p => [p.name.toLowerCase(), p]));
+    const result = { added: 0, updated: 0, noPhoto: 0, errors: [] };
+    const now = new Date().toISOString();
+    for (const [i, raw] of rows.entries()) {
+      const row = Object.fromEntries(Object.entries(raw || {}).map(([k, v]) => [String(k).trim().toLowerCase(), String(v ?? '').trim()]));
+      try {
+        const old = byId.get(row.id) || byName.get((row.name || '').toLowerCase().replace(/\s+/g, ' '));
+        const dept = row.category ? deptByName.get(row.category.toLowerCase()) : old?.dept;
+        if (row.category && !dept) throw new HttpError(400, `Unknown category "${row.category}"`);
+        const sameName = old && row.name && row.name.toLowerCase() === old.name.toLowerCase();
+        const input = { name: sameName ? old.name : row.name || old?.name, dept, price: row.price || old?.price, size: row.size };
+        if (row.mrp !== undefined) input.mrp = row.mrp;
+        if (row.stock !== undefined) input.stock = row.stock === '' ? null : row.stock;
+        if (row.kg !== undefined) input.kg = /^(1|y|yes|true)$/i.test(row.kg);
+        for (const k of ['brand', 'description']) if (row[k] !== undefined) input[k] = row[k];
+        const fields = productFields(input, old || {});
+        let img = old?.img;
+        if (row.image) {
+          if (!/^https:\/\/[^\s"'<>]{4,500}$/.test(row.image)) throw new HttpError(400, 'The image must be an https:// link');
+          img = row.image;
+        }
+        const p = old ? { ...old, ...fields, updatedAt: now } : { id: 'p' + crypto.randomBytes(5).toString('hex'), seller: SHOP_SELLER,
+          sellerName: 'Kripfresh', ...fields, createdAt: now, updatedAt: now };
+        if (img && !p.photo) p.img = img;
+        await store.putProduct(p);
+        byId.set(p.id, p);
+        byName.set(p.name.toLowerCase(), p);
+        if (old) result.updated += 1; else result.added += 1;
+        if (!imageOf(p)) result.noPhoto += 1;
+      } catch (e) {
+        if (!(e instanceof HttpError)) throw e;
+        if (result.errors.length < 100) result.errors.push({ row: i + 2, name: row.name || '', error: e.message });
+      }
+    }
+    await freshProducts(true);
+    void staff;
+    return result;
+  }, { staff: 'owner', maxBody: 4 * 1024 * 1024 });
+
+  // ---------- admin: audit log (who changed what) ----------
+  const ACTIONS = [
+    [/^POST \/api\/staff\/login$/, 'Signed in'],
+    [/^POST \/api\/staff\/orders\/([^/]+)\/pack$/, 'Packed order $1'],
+    [/^POST \/api\/staff\/orders\/([^/]+)\/items$/, 'Changed items in order $1'],
+    [/^POST \/api\/staff\/orders\/([^/]+)\/out-for-delivery$/, 'Sent order $1 out for delivery'],
+    [/^POST \/api\/staff\/orders\/([^/]+)\/delivered$/, 'Marked order $1 delivered'],
+    [/^POST \/api\/staff\/orders\/([^/]+)\/cash-collected$/, 'Collected cash for order $1'],
+    [/^POST \/api\/staff\/orders\/([^/]+)\/cancel$/, 'Cancelled order $1'],
+    [/^PUT \/api\/staff\/stock$/, 'Changed stock'],
+    [/^POST \/api\/staff\/products\/import$/, 'Imported products from a CSV file'],
+    [/^POST \/api\/staff\/products\/delete$/, 'Deleted products'],
+    [/^POST \/api\/staff\/products\/([^/]+)\/review$/, 'Reviewed listing $1'],
+    [/^POST \/api\/staff\/products$/, 'Added a product'],
+    [/^PUT \/api\/staff\/products\/([^/]+)$/, 'Edited product $1'],
+    [/^DELETE \/api\/staff\/products\/([^/]+)$/, 'Removed product $1'],
+    [/^POST \/api\/staff\/sellers\/([^/]+)\/status$/, 'Changed the status of seller $1'],
+    [/^POST \/api\/staff\/sellers\/([^/]+)\/payouts$/, 'Recorded a payout to seller $1'],
+    [/^POST \/api\/staff\/sellers\/([^/]+)\/fee$/, 'Changed the fee of seller $1'],
+    [/^PUT \/api\/staff\/commission$/, 'Changed the commission'],
+    [/^PUT \/api\/staff\/settings$/, 'Changed delivery and charges'],
+    [/^POST \/api\/staff\/password$/, 'Changed a password'],
+    [/^POST \/api\/staff\/users$/, 'Added a staff account'],
+    [/^DELETE \/api\/staff\/users\/([^/]+)$/, 'Removed account $1'],
+    [/^PUT \/api\/staff\/coupons$/, 'Changed coupons'],
+    [/^PUT \/api\/staff\/festivals$/, 'Changed festival offers'],
+    [/^PUT \/api\/staff\/tiles$/, 'Changed offer tiles'],
+    [/^PUT \/api\/staff\/storefront$/, 'Changed the store details and footer'],
+    [/^PUT \/api\/staff\/roadmap$/, 'Changed the roadmap'],
+  ];
+  function audit(staff, site, method, pathname) {
+    const key = `${method} ${pathname}`;
+    const hit = ACTIONS.find(([re]) => re.test(key));
+    if (!hit && !pathname.startsWith('/api/staff/')) return; // sellers' own changes are not logged
+    const what = hit ? key.replace(hit[0], hit[1]) : key;
+    store.addLog({ at: new Date().toISOString(), user: staff.user, role: staff.role, site, what })
+      .catch(e => log(`[krip] audit log: ${e.message}`));
+  }
+  route('GET', '/api/staff/audit', async ({ query }) => ({
+    entries: await store.listLog(Math.min(1000, Math.max(1, Number(query.get('limit')) || 300))),
+  }), { staff: 'owner' });
+
+  // ---------- admin: system health ----------
+  const startedAt = Date.now();
+  route('GET', '/api/staff/health', async () => {
+    const t0 = Date.now();
+    let dbOk = true;
+    let dbError = '';
+    try { await store.getSettings(); } catch (e) { dbOk = false; dbError = e.message; }
+    const dbMs = Date.now() - t0;
+    const products = await store.listProducts().catch(() => []);
+    const staffList = await store.listStaff().catch(() => ({}));
+    const open = await store.openOrders().catch(() => []);
+    const checks = [
+      { name: 'Database', ok: dbOk, note: dbOk ? `${store.kind === 'redis' ? 'Upstash Redis' : 'File on this server'} · answered in ${dbMs} ms` : dbError },
+      { name: 'Online payments', ok: Boolean(payments), warn: !payments, note: payments ? (payments.name === 'mock' ? 'Test payments (no real money)' : 'Razorpay is on') : 'Off: customers can pay cash on delivery only' },
+      { name: 'Address lookup', ok: Boolean(geocoder), warn: !geocoder, note: geocoder ? 'On' : 'Off: customers type their address' },
+      { name: 'Admin web address', ok: Boolean(config.sites.admin.host) || !config.vercel, warn: Boolean(config.vercel && !config.sites.admin.host),
+        note: config.sites.admin.host || (config.vercel ? 'ADMIN_HOST is not set' : `Port ${boundPorts.admin || config.sites.admin.port}`) },
+      { name: 'Password reset setting', ok: !config.staff.ownerReset, warn: Boolean(config.staff.ownerReset),
+        note: config.staff.ownerReset ? 'KRIP_RESET_OWNER_PASSWORD is still set: remove it now that you can sign in' : 'Not set (good)' },
+      { name: 'Products in the shop', ok: catalog.products.size > 0, warn: catalog.products.size === 0, note: `${catalog.products.size.toLocaleString('en-IN')} listed` },
+    ];
+    return {
+      checks, status: checks.some(c => !c.ok && !c.warn) ? 'down' : checks.some(c => c.warn) ? 'warn' : 'ok',
+      runtime: {
+        node: process.version, hosting: config.vercel ? 'Vercel' : 'Own server', region: process.env.VERCEL_REGION || '',
+        version: (process.env.VERCEL_GIT_COMMIT_SHA || '').slice(0, 7), uptimeSec: Math.round((Date.now() - startedAt) / 1000),
+        memoryMb: Math.round(process.memoryUsage().rss / 1048576),
+      },
+      counts: { products: products.length, live: catalog.products.size, sellers: Object.values(staffList).filter(r => r.role === ROLES.seller).length,
+        staff: Object.values(staffList).filter(r => r.role === ROLES.shop).length, openOrders: open.length },
     };
   }, { staff: 'owner' });
 
@@ -1178,6 +1415,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       const out = await match.handler({ req, res, params, query: url.searchParams, body: json, raw, ip, staff, site });
       if (out instanceof RawReply) return out.write(res, req.method);
       const [status, payload] = Array.isArray(out) ? out : [200, out];
+      if (staff && req.method !== 'GET') audit(staff, site, req.method, pathname);
       send(res, status, payload);
     } catch (e) {
       if (e instanceof HttpError) return send(res, e.status, { error: e.message, ...e.extra });

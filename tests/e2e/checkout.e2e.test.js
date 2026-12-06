@@ -70,7 +70,7 @@ async function staffDashboard(user = 'shop', password = user === 'owner' ? 'owne
   await page.fill('#loginUser', user);
   await page.fill('#loginPass', password);
   await page.click('#loginForm button[type=submit]');
-  await page.waitForSelector('#ordersView:not([hidden])');
+  await page.waitForSelector(user === 'owner' ? '#dashboardView:not([hidden])' : '#ordersView:not([hidden])');
   return { page, errors };
 }
 
@@ -330,7 +330,7 @@ test('home screen: section tabs, featured tiles, category pictures, free-deliver
 test('admin portal adds a vendor account; the vendor portal marks stock; the shop follows', { skip }, async () => {
   const admin = await staffDashboard('owner');
   assert.match(await admin.page.title(), /Admin portal/);
-  await admin.page.click('[data-view="vendors"]');
+  await admin.page.click('[data-view="staff"]');
   await admin.page.waitForFunction(() => /^http/.test(document.querySelector('#vendorLink').textContent));
   assert.equal(await admin.page.textContent('#vendorLink'), server.vendorBase);
   await admin.page.fill('#nvUser', 'ravi');
@@ -511,11 +511,12 @@ test('phone Back button in the admin and seller portals: tabs, dialogs, registra
   await page.fill('#loginUser', 'owner');
   await page.fill('#loginPass', 'owner-pass-1');
   await page.click('#loginForm button[type=submit]');
-  await page.waitForSelector('#ordersView:not([hidden])');
+  await page.waitForSelector('#dashboardView:not([hidden])');
   const start = page.url();
-  await page.click('.tab[data-view="products"]');
-  await page.click('.tab[data-view="report"]');
-  assert.equal(await tab(), 'report');
+  const menu = async view => { await page.click('#sideToggle'); await page.click(`.tab[data-view="${view}"]`); }; // phones: the menu slides in
+  await menu('products');
+  await menu('coupons');
+  assert.equal(await tab(), 'coupons');
   await back();
   assert.equal(await tab(), 'products', 'Back returns to the previous tab');
   assert.equal(await page.isVisible('#productsView'), true);
@@ -528,7 +529,7 @@ test('phone Back button in the admin and seller portals: tabs, dialogs, registra
   await page.click('#addProduct');
   await page.click('#productDlg [data-pd="close"]');
   await back();
-  assert.equal(await tab(), 'orders', 'closing a form with × leaves no extra step');
+  assert.equal(await tab(), 'dashboard', 'closing a form with × leaves no extra step');
   assert.equal(page.url(), start);
 
   // seller portal: registration is a step back to sign in
@@ -541,4 +542,47 @@ test('phone Back button in the admin and seller portals: tabs, dialogs, registra
   assert.equal(await page.isVisible('#loginView'), true, 'Back from registration returns to sign in');
   assert.match(page.url(), /\/seller\/portal\/$/);
   assert.deepEqual(errors, []);
+});
+
+test('admin offers in the shop: announcement, festival banner, offer tile, and a coupon at checkout', { skip }, async () => {
+  await server.login('owner');
+  const put = (path, body) => server.put(path, body, { as: 'owner' });
+  assert.equal((await put('/api/staff/festivals', { festivals: [{ name: 'Diwali Dhamaka', pct: 10, banner: '10% off every order' }] })).status, 200);
+  assert.equal((await put('/api/staff/coupons', { coupons: [{ code: 'FLAT5', type: 'flat', value: 5 }] })).status, 200);
+  assert.equal((await put('/api/staff/tiles', { tiles: [{ title: 'Fresh veggies', sub: 'Picked this morning', tab: 'veg' }] })).status, 200);
+  assert.equal((await put('/api/staff/storefront', { storefront: { announcement: 'Open on Sunday till 10 pm', phone: '98765 43210' } })).status, 200);
+
+  const { page, errors } = await newPage();
+  await page.goto(server.base + '/');
+  await acceptDetectedAddress(page);
+  assert.equal(await page.textContent('#promoStrip'), 'Open on Sunday till 10 pm');
+  assert.match(await page.innerText('#festBlock'), /Diwali Dhamaka[\s\S]*10% off every order/);
+  assert.match(await page.innerText('#ftrStore'), /98765 43210/);
+  await page.click('#otiles .otile');
+  await page.waitForSelector('#grid .card');
+  const { id, price } = await page.evaluate(() => { const p = PRODUCTS.find(x => x.dept === 'veg' && !x.kg) || PRODUCTS.find(x => x.dept === 'veg'); return { id: p.id, price: p.kg ? p.price / 4 : p.price }; });
+  await page.click(`#grid [data-inc="${id}"]`);
+  await page.click('#cartBtn');
+  await page.waitForFunction(() => /Diwali Dhamaka/.test(document.querySelector('.bill')?.innerText || ''));
+  await page.fill('#couponInput', 'nope');
+  await page.click('#couponForm button');
+  await page.waitForFunction(() => /not a valid coupon/.test(document.querySelector('.coupon-box')?.innerText || ''));
+  await page.click('[data-act="coupon-remove"]');
+  await page.fill('#couponInput', 'flat5');
+  await page.click('#couponForm button');
+  await page.waitForFunction(() => /Coupon FLAT5/.test(document.querySelector('.bill').innerText));
+  const festival = round2(price * 0.1);
+  const total = round2(price - festival - Math.min(5, price - festival) + 30.9);
+  assert.match(await page.innerText('.bill'), rx(`Grand total\n${inr(total)}`));
+
+  await page.click('input[name=pay][value=cod]');
+  await page.click('#drawerFoot .pay');
+  await login(page, '9123456780', 'Offer Customer');
+  await page.waitForFunction(() => /Place order/.test(document.querySelector('#drawerFoot .pay')?.innerText || ''));
+  await page.click('#drawerFoot .pay');
+  await page.waitForFunction(() => /Order placed/.test(document.querySelector('#drawerBody').innerText));
+  assert.match(await page.innerText('#drawerBody'), /Coupon FLAT5/);
+  assert.match(await page.innerText('#drawerBody'), rx(inr(total)));
+  assert.deepEqual(errors, []);
+  await put('/api/staff/festivals', { festivals: [] });
 });

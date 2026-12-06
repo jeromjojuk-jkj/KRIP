@@ -36,6 +36,7 @@
     </div>
   </div>
 
+  <div class="promo-strip" id="promoStrip" hidden></div>
   <header class="hdr" id="hdr">
     <div class="hdr-in">
       <div class="hdr-top" id="hdrTop">
@@ -91,6 +92,9 @@
       <section class="feat-rail-wrap" aria-label="Featured">
         <div class="wrap feat-rail" id="featRail"></div>
       </section>
+
+      <section class="wrap block" id="festBlock" hidden></section>
+      <section class="wrap block" id="tilesBlock" aria-label="Offers" hidden><div class="otiles" id="otiles"></div></section>
 
       <section class="wrap block" id="picksBlock" aria-labelledby="picksTitle" data-reveal>
         <h2 class="block-title" id="picksTitle">Top picks</h2>
@@ -157,6 +161,7 @@
       <div class="footer-brand">
         <p class="footer-logo"><img src="assets/brand/mark-192.png" alt="" width="36" height="36" /><span class="logo-word">kripfresh</span></p>
         <p>Kripfresh<br />Manapakkam Main Road, Chennai 600125</p>
+        <div id="ftrStore"></div>
         <p class="muted small">This shop is in testing. Orders, payments and SMS are not live yet.</p>
         <button class="text-btn" type="button" data-act="credits">Image and map credits</button>
       </div>
@@ -369,6 +374,7 @@
       <button class="icon-btn" type="button" data-act="close-dialog" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
     <div class="modal-body">
       <p><b>Kripfresh</b><br>Manapakkam Main Road, Chennai 600125</p>
+      <div id="contactMore"></div>
       <p>For help with an order, open <b>My orders</b> and use the order's help options, or visit the shop.</p>
     </div>
   </dialog>

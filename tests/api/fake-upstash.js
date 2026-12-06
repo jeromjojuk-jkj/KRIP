@@ -8,16 +8,17 @@ async function startFakeUpstash(token = 'test-token') {
   const hashes = new Map();  // key → Map(field → value)
   const sets = new Map();    // key → Set(member)
   const zsets = new Map();   // key → Map(member → score)
+  const lists = new Map();   // key → array
   const ttl = new Map();     // key → expiry time (ms)
   const stats = { commands: 0 };
 
   const expired = key => ttl.has(key) && ttl.get(key) <= Date.now();
   function purge(key) {
     if (!expired(key)) return;
-    for (const m of [strings, hashes, sets, zsets]) m.delete(key);
+    for (const m of [strings, hashes, sets, zsets, lists]) m.delete(key);
     ttl.delete(key);
   }
-  const exists = key => strings.has(key) || hashes.has(key) || sets.has(key) || zsets.has(key);
+  const exists = key => strings.has(key) || hashes.has(key) || sets.has(key) || zsets.has(key) || lists.has(key);
   const score = v => (v === '+inf' ? Infinity : v === '-inf' ? -Infinity : Number(v));
 
   function run([name, ...args]) {
@@ -94,6 +95,28 @@ async function startFakeUpstash(token = 'test-token') {
         return n;
       }
       case 'SMEMBERS': return [...(sets.get(key) || [])];
+      case 'INCRBY': {
+        const n = (Number(strings.get(key)) || 0) + Number(args[1]);
+        strings.set(key, String(n));
+        return n;
+      }
+      case 'LPUSH': {
+        const l = lists.get(key) || [];
+        for (const v of args.slice(1)) l.unshift(v);
+        lists.set(key, l);
+        return l.length;
+      }
+      case 'LTRIM': {
+        const l = lists.get(key) || [];
+        const stop = Number(args[2]);
+        lists.set(key, l.slice(Number(args[1]), stop < 0 ? l.length + stop + 1 : stop + 1));
+        return 'OK';
+      }
+      case 'LRANGE': {
+        const l = lists.get(key) || [];
+        const stop = Number(args[2]);
+        return l.slice(Number(args[1]), stop < 0 ? l.length + stop + 1 : stop + 1);
+      }
       case 'ZADD': {
         const z = zsets.get(key) || new Map();
         let n = 0;

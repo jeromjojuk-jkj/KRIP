@@ -355,6 +355,47 @@ function renderCatsPage() {
   $('#catsAll').innerHTML = categorySections(GROUPS.map(g => g.id));
 }
 
+/** What the admin set up: announcement strip, festival offer banner, offer tiles, and the store's contact details. */
+function renderPromos() {
+  const sf = CONFIG.storefront || {};
+  const f = CONFIG.festival;
+  const strip = $('#promoStrip');
+  strip.hidden = !sf.announcement;
+  strip.textContent = sf.announcement || '';
+  const fb = $('#festBlock');
+  fb.hidden = !f;
+  if (f) {
+    const ends = f.endsOn ? new Date(f.endsOn + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
+    fb.innerHTML = `<div class="fest" style="--fc:${esc(f.color || '#e8590c')}">
+      <div class="fest-pct">${f.pct}%<small>OFF</small></div>
+      <div class="fest-text"><p class="fest-name">${esc(f.name)}</p><p>${esc(f.banner || `${f.pct}% off every order`)}</p>
+        <small>Taken off at checkout automatically${f.minOrder ? ` on orders of ${inr(f.minOrder)} or more` : ''}${f.maxDiscount ? `, up to ${inr(f.maxDiscount)}` : ''}${ends ? `. Ends ${ends}` : ''}.</small></div>
+    </div>`;
+  }
+  const tiles = (CONFIG.tiles || []).filter(t => t.tab === 'offers' || t.tab.startsWith('offers:') || byDept[t.tab]?.length);
+  $('#tilesBlock').hidden = !tiles.length;
+  $('#otiles').innerHTML = tiles.map(t => `
+    <button type="button" class="otile" data-tab="${esc(t.tab)}" data-tilt style="--c1:${esc(t.c1)};--c2:${esc(t.c2)}">
+      ${t.badge ? `<span class="otile-badge">${esc(t.badge)}</span>` : ''}<b>${esc(t.title)}</b>${t.sub ? `<span>${esc(t.sub)}</span>` : ''}
+    </button>`).join('');
+  const tel = n => String(n).replace(/[^0-9+]/g, '');
+  const lines = [
+    sf.tagline && `<p class="ftr-tag">${esc(sf.tagline)}</p>`,
+    sf.about && `<p>${esc(sf.about)}</p>`,
+    sf.address && `<p>${esc(sf.address)}</p>`,
+    sf.hours && `<p>Open ${esc(sf.hours)}</p>`,
+    sf.phone && `<p><a href="tel:${esc(tel(sf.phone))}">${esc(sf.phone)}</a></p>`,
+    sf.whatsapp && `<p><a href="https://wa.me/${esc(tel(sf.whatsapp).replace(/^\+?(91)?/, '91'))}" rel="noopener" target="_blank">WhatsApp ${esc(sf.whatsapp)}</a></p>`,
+    sf.email && `<p><a href="mailto:${esc(sf.email)}">${esc(sf.email)}</a></p>`,
+  ].filter(Boolean);
+  const social = [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube']].filter(([k]) => sf[k])
+    .map(([k, n]) => `<a href="${esc(sf[k])}" rel="noopener" target="_blank">${n}</a>`);
+  $('#ftrStore').innerHTML = lines.join('') + (social.length ? `<p class="ftr-social">${social.join(' · ')}</p>` : '');
+  $('#contactMore').innerHTML = [sf.phone && `Call <a href="tel:${esc(tel(sf.phone))}">${esc(sf.phone)}</a>`,
+    sf.whatsapp && `WhatsApp ${esc(sf.whatsapp)}`, sf.email && `Email <a href="mailto:${esc(sf.email)}">${esc(sf.email)}</a>`, sf.hours && `Open ${esc(sf.hours)}`]
+    .filter(Boolean).map(x => `<p>${x}</p>`).join('');
+}
+
 function renderStoreLine() {
   const t = CONFIG.freeDeliveryThreshold;
   const pay = CONFIG.payments.online ? 'Pay online or cash on delivery.' : 'Cash on delivery.';
@@ -657,7 +698,8 @@ function cartItems() {
   return ids.map(id => ({ p: byId[id], qty: cart[id] })).filter(x => x.p && x.qty > 0);
 }
 
-const quoteKeyFor = subtotal => [area?.id, addrPin, addrGeo?.lat, subtotal, payMethod].join('|');
+let couponCode = store.get('krip.coupon', ''); // a coupon the customer typed (checked by the server with each quote)
+const quoteKeyFor = subtotal => [area?.id, addrPin, addrGeo?.lat, subtotal, payMethod, couponCode].join('|');
 
 function totals() {
   const items = cartItems();
@@ -667,7 +709,8 @@ function totals() {
   // One delivery charge, worked out by the server (delivery cost + store fee, or ₹0 with free delivery).
   const q = count && area && quote && quote.key === quoteKeyFor(subtotal) ? quote : null;
   const delivery = q ? q.deliveryCharge : 0;
-  return { items, count, subtotal, mrp, quote: q, delivery, total: round2(subtotal + delivery) };
+  const discount = q?.discount?.total || 0; // festival offer + coupon, worked out by the server
+  return { items, count, subtotal, mrp, quote: q, delivery, discount, total: round2(subtotal - discount + delivery) };
 }
 
 let quoteTimer;
@@ -682,7 +725,7 @@ function refreshQuote() {
         method: 'POST',
         body: {
           areaId: area.id, pin: addrPin, lat: addrGeo?.lat, lon: addrGeo?.lon, payment: payMethod,
-          items: t.items.map(x => ({ id: x.p.id, qty: x.qty })),
+          items: t.items.map(x => ({ id: x.p.id, qty: x.qty })), coupon: couponCode || undefined, phone: user()?.phone || undefined,
         },
       });
       quote = { ...q, key };
@@ -744,6 +787,32 @@ function saveCart() {
 function refreshControls() {
   $$('[data-ctl]').forEach(el => { el.innerHTML = control(byId[el.dataset.ctl]); });
 }
+
+/** The coupon field in the bill: type a code, or see the one applied (and why it does not work, if it does not). */
+function couponBox(q) {
+  if (!CONFIG.coupons && !couponCode) return '';
+  if (couponCode) {
+    const err = q?.couponError;
+    return `<div class="coupon-box ${err ? 'bad' : 'ok'}">${icon('offer', 'ic-sm')}
+      <span><b>${esc(couponCode)}</b> ${err ? `<small>${esc(err)}</small>` : q?.discount?.coupon ? `<small>You save ${inr(q.discount.coupon.amount)}</small>` : '<small>Checking…</small>'}</span>
+      <button type="button" class="text-btn" data-act="coupon-remove">Remove</button></div>`;
+  }
+  return `<form class="coupon-form" id="couponForm"><input id="couponInput" class="input" placeholder="Have a coupon code?" autocapitalize="characters" maxlength="20" aria-label="Coupon code" />
+    <button type="submit" class="btn btn-secondary">Apply</button></form>`;
+}
+function setCoupon(code) {
+  couponCode = String(code || '').trim().toUpperCase();
+  store.set('krip.coupon', couponCode);
+  quote = null;
+  renderCart();
+  refreshQuote();
+}
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'couponForm') return;
+  e.preventDefault();
+  const v = $('#couponInput').value.trim();
+  if (v) setCoupon(v);
+});
 
 function renderCartSummary() {
   const t = totals();
@@ -892,8 +961,11 @@ function renderCart() {
     <section class="sec bill">
       <h3 class="sec-title">Bill details</h3>
       <div class="bill-row"><span>${icon('receipt')}Items total</span><span>${t.mrp > t.subtotal ? `<s>${inr(t.mrp)}</s>` : ''}${inr(t.subtotal)}</span></div>
+      ${q?.discount?.festival ? `<div class="bill-row disc"><span>${icon('offer')}${esc(q.discount.festival.name)} (${q.discount.festival.pct}% off)</span><span>−${inr(q.discount.festival.amount)}</span></div>` : ''}
+      ${q?.discount?.coupon ? `<div class="bill-row disc"><span>${icon('offer')}Coupon ${esc(q.discount.coupon.code)}</span><span>−${inr(q.discount.coupon.amount)}</span></div>` : ''}
       <div class="bill-row"><span>${icon('scooter')}Delivery charge</span>${deliveryCell}</div>
       <div class="bill-row total"><span>Grand total</span><span>${inr(t.total)}</span></div>
+      ${couponBox(q)}
       ${quoteError ? `<p class="bill-note err">${esc(quoteError)}</p>` : q ? '' : '<p class="bill-note">The delivery charge is added once you choose your area.</p>'}
     </section>
     <section class="sec">
@@ -949,6 +1021,7 @@ async function placeOrder() {
         items: t.items.map(x => ({ id: x.p.id, qty: x.qty })),
         payment: CONFIG.payments.online ? payMethod : 'cod',
         expectedTotal: t.total,
+        ...(couponCode ? { coupon: couponCode } : {}),
         dropOff, riderNote,
         ...(payMethod === 'cod' && cashFor ? { cashFor } : {}),
       },
@@ -958,6 +1031,8 @@ async function placeOrder() {
     cart = {};
     cashFor = 0;
     quote = null;
+    couponCode = '';
+    store.set('krip.coupon', '');
     saveCart();
     renderCartSummary();
     refreshControls();
@@ -967,6 +1042,7 @@ async function placeOrder() {
   } catch (e) {
     if (e.data?.outOfStock) e.data.outOfStock.forEach(id => OUT.add(id)); // sold out since the page loaded
     else if (e.status === 409) quote = null; // prices changed: fetch a fresh quote
+    else if (e.data?.couponError) quote = null; // the coupon stopped working: show why
     refreshControls();
     toast(e.message);
     renderCart();
@@ -1080,6 +1156,8 @@ function trackingHtml(o) {
     <section class="sec bill">
       <h3 class="sec-title">Order ${esc(o.id)} · ${fmtTime(o.createdAt)}</h3>
       ${o.items.map(i => `<div class="bill-row"><span>${esc(i.name)} × ${esc(i.qtyText)}</span><span>${inr(i.total)}</span></div>`).join('')}
+      ${o.discount?.festival ? `<div class="bill-row disc"><span>${esc(o.discount.festival.name)}</span><span>−${inr(o.discount.festival.amount)}</span></div>` : ''}
+      ${o.discount?.coupon ? `<div class="bill-row disc"><span>Coupon ${esc(o.discount.coupon.code)}</span><span>−${inr(o.discount.coupon.amount)}</span></div>` : ''}
       <div class="bill-row"><span>Delivery charge</span><span>${o.deliveryFree ? '<span class="free">FREE</span>' : inr(o.deliveryCharge)}</span></div>
       ${o.tip ? `<div class="bill-row"><span>Delivery partner tip</span><span>${inr(o.tip)}</span></div>` : ''}
       <div class="bill-row total"><span>${o.payment.status === 'paid' ? 'Order total' : 'To pay'}</span><span>${o.originalTotal ? `<s>${inr(o.originalTotal)}</s>` : ''}${inr(o.total)}</span></div>
@@ -1716,6 +1794,7 @@ function act(name, el) {
     case 'install': installApp(); break;
     case 'install-later': hideInstallBar(true); break;
     case 'contact': $('#contactDialog').showModal(); break;
+    case 'coupon-remove': setCoupon(''); break;
     case 'geo': detectAddress(); break;
     case 'pay-now': payNow(); break;
     case 'cancel-order': cancelOrder(); break;
@@ -1926,6 +2005,7 @@ setInterval(rotateHint, 2600);
     } catch { /* browsing still works; ordering shows a clear message */ }
     setInterval(() => { if (!document.hidden) refreshStock(); }, 120000);
     renderStoreLine();
+    renderPromos();
     renderDealBar();
     layoutVars();
     refreshQuote();

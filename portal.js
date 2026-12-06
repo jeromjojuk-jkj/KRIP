@@ -33,6 +33,8 @@ function applyCommission(c) {
 }
 // Browser history: each tab is a step and each open dialog is a step, so Back stays inside the portal.
 let currentView = '';
+/** Extra pages (admin.js): view name → loader; '_any' runs on every page change. */
+const VIEW_HOOKS = {};
 let overlayDepth = 0;   // dialog steps added on top of the current tab
 let skipPops = 0;       // our own history.go() calls, which are not a Back press
 let signupPushed = false;
@@ -140,6 +142,8 @@ function show(view, how = 'push') {
   if (view === 'vendors') loadVendors();
   if (view === 'settings') loadSettings();
   if (view === 'report') loadReport();
+  VIEW_HOOKS[view]?.();
+  VIEW_HOOKS._any?.(view);
 }
 
 $('#staffNav').addEventListener('click', e => {
@@ -1154,6 +1158,7 @@ async function loadVendors() {
     $('#shopLink').textContent = links.shop || missing('SHOP_HOST');
     $('#adminLink').textContent = links.admin || missing('ADMIN_HOST');
     renderUsers(users, { commission, review });
+    VIEW_HOOKS._badges?.({ review, sellers: users.filter(u => u.seller && u.status === 'pending').length });
   } catch (e) {
     toast(e.message);
   }
@@ -1343,19 +1348,13 @@ if (PORTAL === 'admin') {
   });
 
   // ---------- listing review ----------
-  document.body.insertAdjacentHTML('beforeend', `
-    <dialog id="reviewDlg" class="modal review-dlg" aria-labelledby="rvTitle">
-      <div class="modal-head"><h2 id="rvTitle">Listing review</h2>
-        <button type="button" class="icon-btn" data-rv="close" aria-label="Close">${icon('x')}</button></div>
-      <div class="modal-body" id="rvBody"></div>
-    </dialog>`);
-  const rvDlg = $('#reviewDlg');
   const detailLine = (k, v) => (v ? `<p><b>${k}:</b> ${esc(v)}</p>` : '');
   async function loadReview() {
     $('#rvBody').innerHTML = '<p class="muted">Loading…</p>';
     try {
       const { products } = await api('/api/staff/listings/review');
       $('#reviewCount').textContent = products.length;
+      VIEW_HOOKS._badges?.({ review: products.length });
       $('#rvBody').innerHTML = products.length ? products.map(p => `
         <article class="rv-item">
           <img src="${esc(p.img)}" alt="" width="96" height="96" loading="lazy" />
@@ -1377,9 +1376,8 @@ if (PORTAL === 'admin') {
       $('#rvBody').innerHTML = `<p class="empty-state">${esc(err.message)}</p>`;
     }
   }
-  $('#reviewBtn').addEventListener('click', () => { rvDlg.showModal(); loadReview(); });
-  rvDlg.addEventListener('click', async e => {
-    if (e.target.closest('[data-rv="close"]')) return rvDlg.close();
+  VIEW_HOOKS.review = loadReview;
+  $('#rvBody').addEventListener('click', async e => {
     const b = e.target.closest('[data-rvid]');
     if (!b) return;
     let note = '';
@@ -1396,9 +1394,7 @@ if (PORTAL === 'admin') {
       toast(err.message);
     }
   });
-  rvDlg.addEventListener('close', () => loadVendors());
-
-  $('#vendorsView').addEventListener('click', async e => {
+  $('#staffView').addEventListener('click', async e => {
     const b = e.target.closest('[data-copy]');
     if (!b) return;
     const text = $('#' + b.dataset.copy).textContent;

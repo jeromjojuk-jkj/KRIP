@@ -145,9 +145,36 @@ Two separate websites with separate sign-ins. Each portal accepts only its own a
 |---|---|---|
 | **Seller portal** (green): sellers | Anyone with a shop: registers and pays the one-time fee | **Home**, **Products** (add with a photo, edit price, size and stock, delete), **Orders** (their own items, **Mark my items ready**), **Earnings** and payouts, **Account** (shop profile, payout details, password). Nothing else: no customers' details, other sellers or settings. |
 | **Seller portal** (green): shop staff | The shop's packers and riders, one account each, added by the owner | **Orders:** new orders refreshed every 15 s, **Mark packed**, **Out for delivery** (with the rider's name and mobile, both optional; the customer sees them), **Mark delivered**, **Cash collected**, cancel. **Stock:** search any product and mark it out of stock or back in stock. |
-| **Admin portal** (dark) | The owner | Everything the shop staff can do, plus:<br>• **Products:** add products and change the price, MRP, size and stock of any product (demo, the shop's own or a seller's)<br>• **Sellers:** every seller (remove one to take their products off the shop), the links to share, and shop staff accounts: add, reset passwords, remove (that signs them out at once)<br>• **Stock:** also **Remove** any product from the shop<br>• **Settings:** free-delivery threshold, store fee, ₹/km delivery cost, minimum delivery cost, pickup address, and your own password<br>• **Report:** sales, delivery charges, delivery costs, delivery margin and cash still to collect<br>Each order shows the delivery economics (store fee, delivery cost, margin); the seller portal never sees them. |
+| **Admin portal** (dark sidebar) | The owner | Everything, grouped in a sidebar (see below). Each order shows the delivery economics (store fee, delivery cost, margin); the seller portal never sees them. |
 
 Online orders can only be sent out once the payment is confirmed.
+
+### The admin sidebar
+
+The admin portal has a dark sidebar with collapsible groups (**« Collapse** shrinks it to icons; on a phone it slides in from the ☰ button). Yellow badges count orders to pack, sellers to approve and listings to review.
+
+| Group | Page | What it does |
+|---|---|---|
+| Overview | **Dashboard** | Orders and sales today, open orders, 7-day sales chart, cash to collect, what needs attention, latest orders, and the sales report (today, 7 or 30 days, with discounts given). |
+| Commerce | **Orders** | Pack, send out with a rider, deliver, collect cash, change short items, cancel. |
+| | **Products** | Add products and change the price, MRP, size and stock of any product. |
+| | **Inventory** | Mark products out of stock or back in stock; remove a product. |
+| | **CSV import** | Download the template, fill it in Excel or Google Sheets, upload the CSV, check the preview and import. A row with the same name (or id) as one of the shop's products updates it; anything else is added. Columns: name, category, price, mrp, size, stock, image (https link), brand, description, kg. |
+| Marketplace | **Sellers** | Approve, reject or suspend sellers, fees, commission. |
+| | **Listing review** | Approve or reject new and changed seller products. |
+| | **Seller payouts** | Each seller's earnings, payouts and balance due, where to pay them, **Record payout**, and the payout history. |
+| Customers | **Customers** | Everyone who ordered (from their orders): orders, amount spent, first and last order; search and **Export CSV**. |
+| Growth & marketing | **Coupons & discounts** | Codes customers type in the cart: % off (with a cap) or ₹ off, minimum order, total uses, once per customer, start and end dates. Codes are never shown in the shop. |
+| | **Festival offers** | An automatic % off every order between two dates, with a banner on the shop's home page. It adds up with a coupon. |
+| | **Offer tiles** | Coloured tiles on the shop's home page that open a category or the offers page. |
+| Storefront | **Store & footer** | An announcement strip at the top of the shop, and the tagline, phone, WhatsApp, email, hours, address and social links in the footer and Contact. |
+| Finance | **Delivery & charges** | Free-delivery threshold, store fee, ₹/km delivery cost, minimum delivery cost, seller fee, pickup address. |
+| System | **Staff & roles** | What each role can do, the links to share, shop staff accounts (add, reset password, remove), and your own password. |
+| | **Audit log** | Every change made in the admin and vendor portals: who, what and when (the last 1,000). |
+| | **System health** | Database, online payments, address lookup, web address and password-reset checks; hosting, version and uptime. |
+| | **Roadmap** | Your own board of plans: planned, in progress, done. |
+
+Discounts come off the shop's share: sellers are paid on the full price of their items (less any commission).
 
 ## Deploy
 
@@ -246,6 +273,7 @@ npm test
 `npm test` needs only Node and covers:
 - **Checkout:** the store fee is never sent to customers, prices are checked on the server, the owner's free-delivery setting works, and bad input is rejected.
 - **Payments:** Razorpay signatures and webhooks, retrying a payment, and cash on delivery.
+- **Admin tools:** coupons (minimum order, usage limit, once per customer, expiry), festival offers adding up with a coupon and recalculated when items change, offer tiles, store details, customers, CSV import, the audit log, the dashboard, system health and the roadmap.
 - **Delivery and tracking:** staff roles, packing, sending an order out with a rider, what the customer sees, delivered, cancellation and the owner's report.
 - **Live connections:** the real Razorpay and OpenStreetMap code, run against local fake services.
 - **Security:**
@@ -260,6 +288,7 @@ npm test
 Browser tests run the whole journey against the server:
 - address detection, a cash-on-delivery order, the shopkeeper sending it out with a rider, and tracking to the door
 - online payment, including a cancelled payment paid later
+- the admin's announcement, festival banner and offer tile in the shop, and a coupon applied at checkout
 - the owner's free-delivery setting reaching the cart
 - the admin portal adding a vendor account, and that vendor marking stock that the shop then follows
 - area search when location is off

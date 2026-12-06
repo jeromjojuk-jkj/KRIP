@@ -1053,3 +1053,36 @@ dialog.modal-product[open] { display: flex; }
 .install-steps .ic { vertical-align: -3px; }
 @keyframes install-in { from { opacity: 0; transform: translate(-50%, 16px); } }
 @media (prefers-reduced-motion: reduce) { .install-bar { animation: none; } }
+
+/* ---------- Admin-set promotions: announcement, festival offer, offer tiles, coupon ---------- */
+.promo-strip { background: #111; color: #fff; text-align: center; font-size: 13px; font-weight: 600; padding: 7px 16px; }
+.fest { display: flex; align-items: center; gap: 18px; padding: 18px 22px; border-radius: var(--radius-xl); color: #fff;
+  background: linear-gradient(120deg, var(--fc), color-mix(in srgb, var(--fc) 60%, #7a1f00)); box-shadow: 0 10px 28px color-mix(in srgb, var(--fc) 30%, transparent); }
+.fest-pct { font-size: 40px; font-weight: 900; line-height: 1; letter-spacing: -.03em; white-space: nowrap; }
+.fest-pct small { font-size: 14px; margin-left: 4px; }
+.fest-name { font-size: 20px; font-weight: 900; }
+.fest-text p { margin: 0; }
+.fest-text small { display: block; margin-top: 4px; opacity: .92; }
+.otiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 14px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.otiles::-webkit-scrollbar { display: none; }
+.otile { position: relative; min-height: 118px; padding: 18px; border-radius: var(--radius-xl); color: #fff; text-align: left; display: grid; align-content: end; gap: 2px;
+  background: linear-gradient(135deg, var(--c1), var(--c2)); }
+.otile b { font-size: 20px; font-weight: 900; letter-spacing: -.01em; }
+.otile span { font-size: 14px; opacity: .95; }
+.otile-badge { position: absolute; top: 12px; left: 14px; background: #fff; color: #111; font-size: 11px !important; font-weight: 800; padding: 2px 8px; border-radius: 999px; opacity: 1 !important; }
+.bill-row.disc { color: var(--brand); font-weight: 700; }
+.coupon-form { display: flex; gap: 8px; margin-top: 12px; }
+.coupon-form .input { flex: 1; height: 42px; text-transform: uppercase; }
+.coupon-box { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: var(--radius); border: 1px dashed var(--brand); background: var(--brand-tint-2); }
+.coupon-box.bad { border-color: var(--danger); background: var(--danger-tint); }
+.coupon-box span { flex: 1; }
+.coupon-box small { display: block; color: var(--muted); }
+.coupon-box.bad small { color: var(--danger); }
+.ftr-tag { font-weight: 700; }
+.ftr-social a, #ftrStore a { color: inherit; }
+@media (max-width: 640px) {
+  .fest { padding: 14px 16px; gap: 12px; }
+  .fest-pct { font-size: 30px; }
+  .fest-name { font-size: 17px; }
+  .otiles { grid-auto-columns: 78%; }
+}
