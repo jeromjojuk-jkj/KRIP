@@ -482,3 +482,45 @@ test("phone Back button goes back inside the shop: category, product page, cart 
   assert.equal((await at()).url, start);
   assert.deepEqual(errors, []);
 });
+
+test('phone Back button in the admin and seller portals: tabs, dialogs, registration', { skip }, async () => {
+  const { page, errors } = await newPage({ geo: false, viewport: { width: 390, height: 844 } });
+  const back = async () => { await page.goBack(); await page.waitForTimeout(250); };
+  const tab = () => page.$eval('#staffNav .tab.on', b => b.dataset.view);
+
+  await page.goto(server.adminBase);
+  await page.waitForSelector('#loginView:not([hidden])');
+  await page.fill('#loginUser', 'owner');
+  await page.fill('#loginPass', 'owner-pass-1');
+  await page.click('#loginForm button[type=submit]');
+  await page.waitForSelector('#ordersView:not([hidden])');
+  const start = page.url();
+  await page.click('.tab[data-view="products"]');
+  await page.click('.tab[data-view="report"]');
+  assert.equal(await tab(), 'report');
+  await back();
+  assert.equal(await tab(), 'products', 'Back returns to the previous tab');
+  assert.equal(await page.isVisible('#productsView'), true);
+
+  await page.click('#addProduct');
+  await page.waitForSelector('#productDlg[open]');
+  await back();
+  assert.equal(await page.$eval('#productDlg', d => d.open), false, 'Back closes the product form');
+  assert.equal(await tab(), 'products', '…and stays on the tab');
+  await page.click('#addProduct');
+  await page.click('#productDlg [data-pd="close"]');
+  await back();
+  assert.equal(await tab(), 'orders', 'closing a form with × leaves no extra step');
+  assert.equal(page.url(), start);
+
+  // seller portal: registration is a step back to sign in
+  await page.goto(server.base + '/seller/portal/');
+  await page.click('#signOut').catch(() => {});
+  await page.waitForSelector('#loginView:not([hidden])');
+  await page.click('#toSignup');
+  await page.waitForSelector('#signupView:not([hidden])');
+  await back();
+  assert.equal(await page.isVisible('#loginView'), true, 'Back from registration returns to sign in');
+  assert.match(page.url(), /\/seller\/portal\/$/);
+  assert.deepEqual(errors, []);
+});

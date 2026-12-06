@@ -23,6 +23,11 @@ const ALL_VIEWS = $$('#staffNav [data-view]').map(b => b.dataset.view);
 let VIEWS = ALL_VIEWS; // the views this account may open (sellers and shop staff see different tabs)
 
 let me = null;
+// Browser history: each tab is a step and each open dialog is a step, so Back stays inside the portal.
+let currentView = '';
+let overlayDepth = 0;   // dialog steps added on top of the current tab
+let skipPops = 0;       // our own history.go() calls, which are not a Back press
+let signupPushed = false;
 let filter = 'active';
 let search = '';
 let orders = [];
@@ -60,6 +65,7 @@ function toast(msg) {
 // ---------- Sign in ----------
 function showLogin() {
   me = null;
+  currentView = '';
   clearTimeout(refreshTimer);
   ALL_VIEWS.forEach(v => { $(`#${v}View`).hidden = true; });
   if ($('#signupView')) $('#signupView').hidden = true;
@@ -86,7 +92,7 @@ function signedIn(user) {
   VIEWS = $$('#staffNav [data-view]').filter(b => !b.hidden).map(b => b.dataset.view);
   if ($('#signupView')) $('#signupView').hidden = true;
   const want = location.hash.slice(1);
-  show(VIEWS.includes(want) ? want : VIEWS[0]);
+  show(VIEWS.includes(want) ? want : VIEWS[0], 'replace');
 }
 
 $('#loginForm').addEventListener('submit', async e => {
@@ -106,11 +112,15 @@ $('#signOut').addEventListener('click', async () => {
 });
 
 // ---------- Views ----------
-function show(view) {
+const viewUrl = view => (view === VIEWS[0] ? location.pathname : `#${view}`);
+/** how: 'push' (the person chose a tab: a Back step), 'replace' (no new step) or 'none' (Back restored it). */
+function show(view, how = 'push') {
+  if (how === 'push' && view !== currentView) history.pushState({ view }, '', viewUrl(view));
+  else if (how !== 'none') history.replaceState({ view }, '', viewUrl(view));
+  currentView = view;
   $$('#staffNav .tab').forEach(b => b.classList.toggle('on', b.dataset.view === view));
   $('#staffNav .tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); // phones: keep the chosen tab in sight
   ALL_VIEWS.forEach(v => { $(`#${v}View`).hidden = v !== view; });
-  history.replaceState(null, '', view === VIEWS[0] ? location.pathname : `#${view}`);
   clearTimeout(refreshTimer);
   if (view === 'orders') loadOrders();
   if (view === 'products') loadMyProducts();
@@ -524,8 +534,8 @@ document.addEventListener('error', e => {
 
 // ---------- Sellers: sign-up (one-time registration fee) ----------
 if ($('#signupView')) {
-  const toSignup = () => { location.hash = 'signup'; $('#loginView').hidden = true; $('#signupView').hidden = false; $('#suShop').focus(); };
-  const toLogin = () => { history.replaceState(null, '', location.pathname); $('#signupView').hidden = true; $('#loginView').hidden = false; $('#loginUser').focus(); };
+  const toSignup = () => { signupPushed = true; location.hash = 'signup'; $('#loginView').hidden = true; $('#signupView').hidden = false; $('#suShop').focus(); };
+  const toLogin = () => { if (signupPushed) { signupPushed = false; history.back(); return; } history.replaceState(null, '', location.pathname); $('#signupView').hidden = true; $('#loginView').hidden = false; $('#loginUser').focus(); };
   $('#toSignup').addEventListener('click', toSignup);
   $('#toLogin').addEventListener('click', toLogin);
   $('#signupForm').addEventListener('submit', async e => {
@@ -1326,6 +1336,25 @@ async function loadReport() {
 }
 
 // ---------- Start ----------
-// Following the registration link while the sign-in page is open: showLogin() shows registration for #signup.
-addEventListener('hashchange', () => { if (location.hash === '#signup' && !$('#loginView').hidden) showLogin(); });
+// ---------- Back button ----------
+const openDialogs = () => $$('dialog[open]');
+// A dialog opening adds a step; closing it (Cancel, ×, saved) removes the step again.
+new MutationObserver(() => {
+  const open = openDialogs().length;
+  while (overlayDepth < open) { overlayDepth++; history.pushState({ ...history.state, overlay: overlayDepth }, ''); }
+  if (open < overlayDepth) { const k = overlayDepth - open; overlayDepth = open; skipPops++; history.go(-k); }
+}).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
+
+addEventListener('popstate', e => {
+  if (skipPops) { skipPops--; return; }
+  const want = e.state?.overlay || 0;
+  const open = openDialogs();
+  for (let i = open.length - 1; i >= want; i--) open[i].close();
+  overlayDepth = Math.min(want, openDialogs().length);
+  if (!me) { showLogin(); return; } // sign in ⇄ registration (showLogin shows registration for #signup)
+  const hash = location.hash.slice(1);
+  const view = VIEWS.includes(hash) ? hash : VIEWS[0];
+  if (view !== currentView) show(view, 'none');
+});
+
 api('/api/staff/session').then(s => (s.signedIn ? signedIn(s) : showLogin())).catch(() => showLogin());
