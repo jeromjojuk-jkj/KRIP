@@ -38,7 +38,7 @@ There are no npm dependencies and no build step. The storefront is green and whi
   - leaves the customer to add only their house / flat number
 
   Customers can also search areas by name, including alternate names such as "T Nagar".
-- **Cart:** one combined **Delivery charge** line (see below), worked out by the server, plus a savings banner, an optional delivery-partner tip and a bill summary
+- **Cart:** one combined **Delivery charge** line (see below), worked out by the server, plus a savings banner and a bill summary
 - **Payment:** online (UPI, cards, net banking through Razorpay) or **cash on delivery**. A failed or cancelled online payment can be retried from the order.
 - **Login:** phone number → 4-digit OTP → name (first time only), then an account menu with My Orders, Saved Address and Log Out
 - **Order tracking:** order placed → packed → on the way to you → delivered, with the rider's name and a Call button once the staff send the order out
@@ -223,7 +223,7 @@ Without the `*_HOST` settings, the websites are on `PORT`, `ADMIN_PORT` and `VEN
   - `PAYMENT_PROVIDER=razorpay`
   - `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`
   - `RAZORPAY_WEBHOOK_SECRET`
-- **Cash on delivery:** the rider collects the full total (items + delivery charge + tip); the shopkeeper marks **Cash collected**. With `PAYMENT_PROVIDER=none` the shop takes cash on delivery only.
+- **Cash on delivery:** the rider collects the full total (items + delivery charge); the shopkeeper marks **Cash collected**. With `PAYMENT_PROVIDER=none` the shop takes cash on delivery only.
 - **Refunds:** paid orders that are cancelled are marked **Refund due**. Issue the refund from the Razorpay dashboard.
 
 ## Going live checklist

@@ -95,7 +95,6 @@ function orderBody(over = {}) {
     customer: { phone: '9876543210', name: 'Asha Kumar' },
     address: { areaId: MUGALIVAKKAM, line: '12, 2nd Cross Street', pin: '600125' },
     items: [{ id: PICKLE.id, qty: 2 }],
-    tip: 0,
     payment: 'cod',
     ...over,
   };

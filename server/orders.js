@@ -4,7 +4,6 @@ const crypto = require('node:crypto');
 const P = require('../pricing.js');
 const { HttpError } = require('./errors');
 
-const TIPS = [0, 10, 20, 30, 50];
 // The shop delivers with its own riders: placed → packed → out for delivery → delivered.
 // (dispatched, rider_assigned and issue only appear on orders from before, when a courier company delivered.)
 const STAGE_RANK = { awaiting_payment: 0, placed: 1, packed: 2, dispatched: 3, rider_assigned: 4, picked_up: 5, delivered: 6 };
@@ -198,6 +197,6 @@ function orderIdFor(n) {
 }
 
 module.exports = {
-  TIPS, LABELS, STAGE_RANK, OUT_FOR_DELIVERY, CASH_NOTES, DROP_LABELS, defaultSettings, validCustomer, validAddress, validPrefs, pricedItems, setItemQty, customerView, staffView,
+  LABELS, STAGE_RANK, OUT_FOR_DELIVERY, CASH_NOTES, DROP_LABELS, defaultSettings, validCustomer, validAddress, validPrefs, pricedItems, setItemQty, customerView, staffView,
   setStatus, validRider, riderOf, newToken, orderIdFor, fmtKg,
 };

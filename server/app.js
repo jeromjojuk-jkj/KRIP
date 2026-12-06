@@ -219,8 +219,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         throw new HttpError(409, `Sorry, only ${i.kg ? `${left} kg` : left} of ${i.name} left. Please change the quantity.`, { stockLeft: { [i.id]: left } });
       }
     }
-    const tip = body.tip === undefined ? 0 : body.tip;
-    if (!O.TIPS.includes(tip)) throw new HttpError(400, 'Choose a valid tip');
+    const tip = 0; // no rider tips (orders from before may still carry one)
     const method = body.payment;
     if (method !== 'cod' && method !== 'online') throw new HttpError(400, 'Choose how you want to pay');
     if (method === 'online' && !payments) throw new HttpError(400, 'Online payment is not available. Please choose cash on delivery.');
@@ -765,8 +764,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { order: O.staffView(o, staff.role) };
   }, { staff: 'any' });
 
-  // Change an item's quantity on a new order (− / +): e.g. only one of two packs in stock. The delivery charge and
-  // tip stay as quoted; the total, the weight and any change for a cash note are worked out again. A paid online
+  // Change an item's quantity on a new order (− / +): e.g. only one of two packs in stock. The delivery charge
+  // stays as quoted; the total, the weight and any change for a cash note are worked out again. A paid online
   // order can only go down, and the difference is recorded as a refund the shop owes.
   route('POST', '/api/staff/orders/:id/items', async ({ params, body, staff }) => {
     const o = await findOrder(params.id);
@@ -788,7 +787,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     o.merchandise = merchandiseOf(o.items);
     o.weightKg = weightOf(o.items.filter(i => i.qty > 0));
     if (o.originalTotal === undefined) o.originalTotal = o.total;
-    o.total = P.round2(o.merchandise + o.delivery.charge + o.tip);
+    o.total = P.round2(o.merchandise + o.delivery.charge + (o.tip || 0));
     if (paidOnline) o.payment.refundDue = P.round2(Math.max(0, o.originalTotal - o.total));
     if (o.prefs?.cashFor) {
       if (o.prefs.cashFor >= o.total) o.prefs.change = P.round2(o.prefs.cashFor - o.total);
@@ -1001,7 +1000,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const sum = f => P.round2(list.reduce((s, o) => s + f(o), 0));
     return {
       days, orders: list.length,
-      sales: sum(o => o.merchandise), deliveryCharges: sum(o => o.delivery.charge), tips: sum(o => o.tip),
+      sales: sum(o => o.merchandise), deliveryCharges: sum(o => o.delivery.charge),
       deliveryCosts: sum(o => o.delivery.courierCost),
       deliveryContribution: sum(o => o.delivery.charge - o.delivery.courierCost),
       freeDeliveries: list.filter(o => o.delivery.free).length,

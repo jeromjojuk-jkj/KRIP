@@ -1328,7 +1328,6 @@ async function loadReport() {
       stat('Delivery charges', inr(r.deliveryCharges), `${r.freeDeliveries} free deliveries`),
       stat('Delivery costs', inr(r.deliveryCosts), 'From your per-km delivery cost setting'),
       stat('Delivery margin', inr(r.deliveryContribution), 'Delivery charges minus delivery costs'),
-      stat('Rider tips', inr(r.tips)),
       stat('Cash still to collect', inr(r.cashToCollect)),
     ].join('');
   } catch (e) {

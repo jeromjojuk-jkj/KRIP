@@ -115,7 +115,6 @@ let histDepth = 0;      // overlay steps we added on top of the current screen
 let histSkipPop = 0;    // our own history.go() calls, whose popstate is not a Back press
 let histRestoring = false;
 let sortBy = 'rel';
-let tip = 0;
 let drawerMode = 'cart';                      // cart | orders | track
 let pendingCheckout = false;
 let dealClosed = session$.get('krip.dealClosed') === '1';
@@ -668,8 +667,7 @@ function totals() {
   // One delivery charge, worked out by the server (delivery cost + store fee, or ₹0 with free delivery).
   const q = count && area && quote && quote.key === quoteKeyFor(subtotal) ? quote : null;
   const delivery = q ? q.deliveryCharge : 0;
-  const tipAmt = count ? tip : 0;
-  return { items, count, subtotal, mrp, quote: q, delivery, tip: tipAmt, total: round2(subtotal + delivery + tipAmt) };
+  return { items, count, subtotal, mrp, quote: q, delivery, total: round2(subtotal + delivery) };
 }
 
 let quoteTimer;
@@ -895,14 +893,8 @@ function renderCart() {
       <h3 class="sec-title">Bill details</h3>
       <div class="bill-row"><span>${icon('receipt')}Items total</span><span>${t.mrp > t.subtotal ? `<s>${inr(t.mrp)}</s>` : ''}${inr(t.subtotal)}</span></div>
       <div class="bill-row"><span>${icon('scooter')}Delivery charge</span>${deliveryCell}</div>
-      ${t.tip ? `<div class="bill-row"><span>${icon('user')}Delivery partner tip</span><span>${inr(t.tip)}</span></div>` : ''}
       <div class="bill-row total"><span>Grand total</span><span>${inr(t.total)}</span></div>
       ${quoteError ? `<p class="bill-note err">${esc(quoteError)}</p>` : q ? '' : '<p class="bill-note">The delivery charge is added once you choose your area.</p>'}
-    </section>
-    <section class="sec">
-      <h3 class="sec-title">Tip your delivery partner</h3>
-      <div class="chips">${[0, 10, 20, 30, 50].map(v =>
-        `<button type="button" class="chip ${tip === v ? 'on' : ''}" data-tip="${v}" aria-pressed="${tip === v}">${v ? '₹' + v : 'No tip'}</button>`).join('')}</div>
     </section>
     <section class="sec">
       <h3 class="sec-title">Payment</h3>
@@ -955,7 +947,6 @@ async function placeOrder() {
         customer: { phone: u.phone, name: u.name, email: u.email || '' },
         address: { areaId: area.id, line: addrLine, pin: addrPin, lat: addrGeo?.lat, lon: addrGeo?.lon },
         items: t.items.map(x => ({ id: x.p.id, qty: x.qty })),
-        tip: t.tip,
         payment: CONFIG.payments.online ? payMethod : 'cod',
         expectedTotal: t.total,
         dropOff, riderNote,
@@ -965,7 +956,6 @@ async function placeOrder() {
     myOrders = [{ id: res.order.id, token: res.token }, ...myOrders.filter(o => o.id !== res.order.id)].slice(0, 30);
     store.set('krip.myOrders', myOrders);
     cart = {};
-    tip = 0;
     cashFor = 0;
     quote = null;
     saveCart();
@@ -1606,8 +1596,7 @@ function showFreeRules() {
   if (!t) return;
   $('#rulesBody').innerHTML = `
     <p>Delivery is <b>free</b> when the items in your cart add up to <b>${inr(t)}</b> or more.</p>
-    <p>Below that, one delivery charge is added at checkout. It depends on how far you are from the shop in Manapakkam, and you see the exact amount in your cart before you pay.</p>
-    <p>Tips for the delivery partner are optional and don't count towards free delivery.</p>`;
+    <p>Below that, one delivery charge is added at checkout. It depends on how far you are from the shop in Manapakkam, and you see the exact amount in your cart before you pay.</p>`;
   $('#rulesDialog').showModal();
 }
 
@@ -1792,7 +1781,6 @@ document.addEventListener('click', e => {
     syncSearchHint();
     setTab(d.tab);
   }
-  else if (d.tip !== undefined) { tip = +d.tip; renderAll(); }
   else if (d.drop !== undefined) { dropOff = d.drop; store.set('krip.dropOff', dropOff); renderCart(); }
   else if (d.cash !== undefined) { cashFor = +d.cash; renderCart(); }
   else if (d.reorder) reorder(d.reorder);

@@ -93,7 +93,6 @@ test('checkout validation', async () => {
   await bad({ items: [] }, /cart is empty/);
   await bad({ items: [{ id: 'no-such-product', qty: 1 }] }, /no longer available/);
   await bad({ items: [{ id: PICKLE.id, qty: 11 }] }, /valid quantity/);
-  await bad({ tip: 7 }, /valid tip/);
   await bad({ payment: 'cheque' }, /how you want to pay/);
 });
 
