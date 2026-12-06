@@ -31,6 +31,7 @@ const PORTALS = { admin: { roles: [ROLES.owner], cookie: 'krip_admin' }, vendor:
 const SHOP_SELLER = 'eageto'; // products the shop itself lists (the demo products and anything the admin adds)
 const SHOP_NAME = /^[\p{L}\p{N} &'.,()-]{2,60}$/u;
 const USERNAME = /^[a-z0-9][a-z0-9._-]{2,29}$/;
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i;
 
 function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   const catalog = loadCatalog(config.root);
@@ -323,7 +324,13 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const entity = body.payload?.payment?.entity || {};
     const rpOrderId = body.payload?.order?.entity?.id || entity.order_id;
     const o = rpOrderId ? await store.findOrder('razorpay', String(rpOrderId)) : null;
-    if (!o) return { ok: true, matched: false };
+    if (!o) { // a seller's registration fee?
+      const user = rpOrderId ? await store.getFlag(`fee:${rpOrderId}`) : null;
+      const r = user ? await store.getStaff(user) : null;
+      if (!r) return { ok: true, matched: false };
+      if (['payment.captured', 'order.paid'].includes(body.event) && markFeePaid(r, entity.id, 'webhook')) await store.putStaff(user, r);
+      return { ok: true, matched: true, seller: user };
+    }
     if (['payment.captured', 'order.paid'].includes(body.event)) markPaid(o, entity.id, 'webhook');
     if (body.event === 'payment.failed' && o.payment.status === 'pending') o.payment.lastError = entity.error_description || 'Payment failed';
     await store.putOrder(o);
@@ -348,7 +355,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     route('POST', '/api/mock/pay', ({ body }) => {
       if (payments?.name !== 'mock') throw new HttpError(404, 'Not found');
       return payments.simulate(String(body.orderId || ''));
-    });
+    }, { sites: ['shop', 'vendor'] });
     route('POST', '/api/mock/courier/advance', async ({ body }) => {
       if (courier.name !== 'mock') throw new HttpError(404, 'Not found');
       const awb = String(body.awb || '');
@@ -383,12 +390,19 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
 
   route('GET', '/api/staff/me', async ({ staff, site }) => {
     const r = staff.role === ROLES.seller ? await store.getStaff(staff.user) : null;
-    return { user: staff.user, role: staff.role, portal: site, ...(r ? { shopName: r.shopName } : {}) };
+    return { user: staff.user, role: staff.role, portal: site, ...(r ? { shopName: r.shopName, fee: feeView(r, feeOfSettings(await settings())) } : {}) };
   }, { staff: 'all' });
 
-  // ---------- sellers: free sign-up, own products, own part of each order ----------
+  // ---------- sellers: sign-up with a one-time registration fee, own products, own part of each order ----------
+  const feeOfSettings = s => (Number.isInteger(s.sellerFee) ? s.sellerFee : 1000);
+  const feeSettled = r => ['paid', 'waived'].includes(r?.fee?.status);
+  const rupees = n => '₹' + Number(n).toLocaleString('en-IN');
+
+  // What the seller page in the shop shows: the fee, and that there is no commission.
+  route('GET', '/api/seller/info', async () => ({ fee: feeOfSettings(await settings()), commission: 0, onlinePayment: Boolean(payments) }),
+    { sites: ['shop', 'vendor'] });
+
   route('POST', '/api/seller/signup', async ({ body, ip, res, site }) => {
-    if (!await limits.hit('signup', ip)) throw new HttpError(429, 'Too many sign-ups from this connection, please wait a minute');
     const shopName = String(body.shopName || '').trim().replace(/\s+/g, ' ');
     const name = String(body.name || '').trim().replace(/\s+/g, ' ');
     const phone = String(body.phone || '').replace(/[\s-]/g, '').replace(/^(\+91|0)/, '');
@@ -399,14 +413,214 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (!/^[6-9]\d{9}$/.test(phone)) throw new HttpError(400, 'Enter a 10-digit mobile number');
     if (!USERNAME.test(user)) throw new HttpError(400, 'Use 3 to 30 letters, numbers, dots, dashes or underscores for the username');
     if (password.length < 8) throw new HttpError(400, 'Use at least 8 characters for the password');
+    const email = String(body.email || '').trim().toLowerCase();
+    if (email && !EMAIL.test(email)) throw new HttpError(400, 'Check the email address');
+    if (body.agree !== true) throw new HttpError(400, 'Please accept the seller terms');
+    // Counted once the form is filled in correctly, so typing mistakes never lock anyone out.
+    if (!await limits.hit('signup', ip)) throw new HttpError(429, 'Too many sign-ups from this connection, please wait a few minutes');
+    const amount = feeOfSettings(await settings());
+    const now = new Date().toISOString();
     const made = await store.addStaff(user, {
-      role: ROLES.seller, shopName, name, phone, ...hashPassword(password), createdAt: new Date().toISOString(),
+      role: ROLES.seller, shopName, name, phone, email, ...hashPassword(password), createdAt: now,
+      fee: amount > 0 ? { status: 'due', amount } : { status: 'waived', amount: 0, at: now, note: 'Free registration' },
+      payouts: [],
     });
     if (!made) throw new HttpError(409, 'That username is already taken');
     const token = await sessions.start(user, ROLES.seller, site);
     res.setHeader('Set-Cookie', cookie(PORTALS[site].cookie, token, { maxAge: sessions.maxAgeSeconds, secure: config.cookieSecure }));
-    return [201, { user, role: ROLES.seller, portal: site, shopName }];
+    return [201, { user, role: ROLES.seller, portal: site, shopName, fee: (await store.getStaff(user)).fee }];
   }, { sites: ['vendor'] });
+
+  async function sellerRecord(user) {
+    const r = await store.getStaff(user);
+    if (!r || r.role !== ROLES.seller) throw new HttpError(404, 'No such seller');
+    return r;
+  }
+  const feeView = (r, amount) => ({ ...(r.fee || { status: 'due' }), amount: feeSettled(r) ? r.fee.amount : amount });
+
+  // Registration fee: paid online (Razorpay), confirmed by the checkout signature or the webhook.
+  route('POST', '/api/seller/fee/pay', async ({ staff }) => {
+    const r = await sellerRecord(staff.user);
+    if (feeSettled(r)) throw new HttpError(409, 'Your registration fee is already paid');
+    if (!payments) throw new HttpError(409, 'Online payment is not switched on yet. Please pay the shop directly; the admin will then activate your account.');
+    const amount = feeOfSettings(await settings());
+    const rp = await payments.createOrder({ amountPaise: amount * 100, receipt: `fee-${staff.user}`.slice(0, 40), notes: { seller: staff.user, type: 'seller registration' } });
+    r.fee = { ...(r.fee || {}), status: 'due', amount, razorpayOrderId: rp.id };
+    await store.putStaff(staff.user, r);
+    await store.setFlag(`fee:${rp.id}`, staff.user);
+    return { payment: { provider: payments.name, keyId: payments.keyId, orderId: rp.id, amountPaise: rp.amountPaise, currency: rp.currency,
+      name: r.name, phone: r.phone, email: r.email || '' } };
+  }, { staff: 'seller' });
+
+  function markFeePaid(r, paymentId, via) {
+    if (feeSettled(r)) return false;
+    r.fee = { ...r.fee, status: 'paid', paymentId, paidAt: new Date().toISOString(), via };
+    return true;
+  }
+
+  route('POST', '/api/seller/fee/verify', async ({ body, staff }) => {
+    const r = await sellerRecord(staff.user);
+    if (!feeSettled(r)) {
+      const ok = r.fee?.razorpayOrderId && body.razorpay_order_id === r.fee.razorpayOrderId &&
+        payments?.verifyPayment({ orderId: body.razorpay_order_id, paymentId: body.razorpay_payment_id, signature: body.razorpay_signature });
+      if (!ok) throw new HttpError(400, 'We could not confirm this payment. If money was taken, it will be refunded automatically.');
+      markFeePaid(r, String(body.razorpay_payment_id), 'checkout');
+      await store.putStaff(staff.user, r);
+    }
+    return { fee: r.fee };
+  }, { staff: 'seller' });
+
+  // The admin can record a fee paid another way (cash, UPI to the shop), waive it, or set it back to due.
+  route('POST', '/api/staff/sellers/:user/fee', async ({ params, body, staff }) => {
+    const r = await sellerRecord(params.user);
+    const status = String(body.status || '');
+    if (!['paid', 'waived', 'due'].includes(status)) throw new HttpError(400, 'Choose paid, waived or due');
+    const amount = feeOfSettings(await settings());
+    const note = String(body.note || '').trim().slice(0, 120);
+    r.fee = status === 'due' ? { status, amount }
+      : { ...(r.fee || {}), status, amount: status === 'waived' ? 0 : (r.fee?.amount || amount), at: new Date().toISOString(), by: staff.user,
+        via: status === 'paid' ? 'admin' : undefined, paidAt: status === 'paid' ? new Date().toISOString() : undefined, note };
+    await store.putStaff(params.user, r);
+    return { users: await accounts() };
+  }, { staff: 'owner' });
+
+  route('POST', '/api/staff/sellers/:user/payouts', async ({ params, body, staff }) => {
+    const r = await sellerRecord(params.user);
+    const amount = Number(body.amount);
+    if (!(amount > 0 && amount <= 10000000)) throw new HttpError(400, 'Enter the amount paid to the seller');
+    const ref = String(body.ref || '').trim().slice(0, 60);
+    (r.payouts ||= []).unshift({ id: crypto.randomBytes(4).toString('hex'), amount: P.round2(amount), ref, at: new Date().toISOString(), by: staff.user });
+    await store.putStaff(params.user, r);
+    return { users: await accounts() };
+  }, { staff: 'owner' });
+
+  /** Each seller's money: delivered sales (earned), sales still on the way (pending), order count. No commission. */
+  async function sellerSales() {
+    const all = await store.ordersSince('2000-01-01T00:00:00.000Z');
+    const by = {};
+    for (const o of all) {
+      if (o.status === 'awaiting_payment' || o.status === 'cancelled') continue;
+      const sums = {};
+      for (const i of o.items) if (i.seller && i.qty > 0) sums[i.seller] = (sums[i.seller] || 0) + i.total;
+      for (const [user, total] of Object.entries(sums)) {
+        const m = (by[user] ||= { earned: 0, pending: 0, orders: 0 });
+        m.orders += 1;
+        if (o.status === 'delivered') m.earned += total; else m.pending += total;
+      }
+    }
+    return by;
+  }
+  function moneyOf(r, sales) {
+    const m = sales || { earned: 0, pending: 0, orders: 0 };
+    const paidOut = P.round2((r.payouts || []).reduce((s, p) => s + p.amount, 0));
+    return { earned: P.round2(m.earned), pending: P.round2(m.pending), orders: m.orders, paidOut, balance: P.round2(m.earned - paidOut), commission: 0 };
+  }
+
+  const accountView = r => ({
+    shopName: r.shopName, name: r.name, phone: r.phone, email: r.email || '', address: r.address || '', pin: r.pin || '',
+    gstin: r.gstin || '', fssai: r.fssai || '', payout: { upi: '', holder: '', bank: '', account: '', ifsc: '', ...(r.payout || {}) },
+    createdAt: r.createdAt,
+  });
+
+  route('GET', '/api/seller/dashboard', async ({ staff }) => {
+    const r = await sellerRecord(staff.user);
+    const out = await store.outOfStock();
+    const mine = (await store.listProducts()).filter(p => p.seller === staff.user).map(p => productView(p, out));
+    const orders = (await store.recentOrders(400)).filter(o => o.status !== 'awaiting_payment' && o.items.some(i => i.seller === staff.user && i.qty > 0));
+    const today = new Date().toISOString().slice(0, 10);
+    const month = today.slice(0, 7);
+    const mySum = o => o.items.filter(i => i.seller === staff.user).reduce((s, i) => s + i.total, 0);
+    const fee = feeOfSettings(await settings());
+    return {
+      account: accountView(r), fee: feeView(r, fee), onlinePayment: Boolean(payments),
+      money: moneyOf(r, (await sellerSales())[staff.user]),
+      stats: {
+        products: mine.length, live: mine.filter(p => p.inStock).length, outOfStock: mine.filter(p => !p.inStock).length,
+        ordersToday: orders.filter(o => o.createdAt.slice(0, 10) === today && o.status !== 'cancelled').length,
+        toPrepare: orders.filter(o => ['placed', 'packed'].includes(o.status) && !o.ready?.[staff.user]).length,
+        salesMonth: P.round2(orders.filter(o => o.createdAt.slice(0, 7) === month && o.status !== 'cancelled').reduce((s, o) => s + mySum(o), 0)),
+      },
+      lowStock: mine.filter(p => p.stock !== null && p.stock !== undefined && p.stock <= 5)
+        .map(p => ({ id: p.id, name: p.name, stock: p.stock, kg: p.kg })).slice(0, 10),
+      recent: orders.slice(0, 5).map(o => sellerOrderView(o, staff.user)),
+    };
+  }, { staff: 'seller' });
+
+  route('GET', '/api/seller/earnings', async ({ staff }) => {
+    const r = await sellerRecord(staff.user);
+    const all = (await store.ordersSince('2000-01-01T00:00:00.000Z'))
+      .filter(o => o.status !== 'awaiting_payment' && o.items.some(i => i.seller === staff.user && i.qty > 0))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 300);
+    return {
+      money: moneyOf(r, (await sellerSales())[staff.user]),
+      payouts: r.payouts || [],
+      payout: accountView(r).payout,
+      orders: all.map(o => sellerOrderView(o, staff.user)),
+    };
+  }, { staff: 'seller' });
+
+  const PROFILE_RULES = {
+    email: [EMAIL, 'Check the email address'], pin: [/^\d{6}$/, 'PIN code must be 6 digits'],
+    gstin: [/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/, 'Check the GSTIN (15 characters)'], fssai: [/^\d{14}$/, 'FSSAI licence number must be 14 digits'],
+  };
+  const PAYOUT_RULES = {
+    upi: [/^[\w.-]{2,}@[a-zA-Z][\w]{1,}$/, 'Check the UPI ID (like name@bank)'], holder: [/^.{2,60}$/, 'Enter the account holder name'],
+    bank: [/^.{2,60}$/, 'Enter the bank name'], account: [/^\d{9,18}$/, 'Bank account number must be 9 to 18 digits'],
+    ifsc: [/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Check the IFSC code (like SBIN0001234)'],
+  };
+
+  route('PUT', '/api/seller/profile', async ({ body, staff }) => {
+    const r = await sellerRecord(staff.user);
+    const next = { ...r };
+    if (body.shopName !== undefined) {
+      const v = String(body.shopName).trim().replace(/\s+/g, ' ');
+      if (!SHOP_NAME.test(v)) throw new HttpError(400, 'Enter your shop name (2 to 60 letters)');
+      next.shopName = v;
+    }
+    if (body.name !== undefined) {
+      const v = String(body.name).trim().replace(/\s+/g, ' ');
+      if (v.length < 2 || v.length > 60) throw new HttpError(400, 'Enter your name');
+      next.name = v;
+    }
+    if (body.phone !== undefined) {
+      const v = String(body.phone).replace(/[\s-]/g, '').replace(/^(\+91|0)/, '');
+      if (!/^[6-9]\d{9}$/.test(v)) throw new HttpError(400, 'Enter a 10-digit mobile number');
+      next.phone = v;
+    }
+    if (body.address !== undefined) next.address = String(body.address).trim().replace(/\s+/g, ' ').slice(0, 200);
+    for (const [k, [rx, msg]] of Object.entries(PROFILE_RULES)) {
+      if (body[k] === undefined) continue;
+      const v = String(body[k]).trim();
+      const val = k === 'email' ? v.toLowerCase() : k === 'gstin' ? v.toUpperCase() : v;
+      if (val && !rx.test(val)) throw new HttpError(400, msg);
+      next[k] = val;
+    }
+    if (body.payout && typeof body.payout === 'object') {
+      const pay = { upi: '', holder: '', bank: '', account: '', ifsc: '', ...(r.payout || {}) };
+      for (const [k, [rx, msg]] of Object.entries(PAYOUT_RULES)) {
+        if (body.payout[k] === undefined) continue;
+        let v = String(body.payout[k]).trim().replace(/\s+/g, k === 'account' ? '' : ' ');
+        if (k === 'ifsc') v = v.toUpperCase();
+        if (v && !rx.test(v)) throw new HttpError(400, msg);
+        pay[k] = v;
+      }
+      next.payout = pay;
+    }
+    await store.putStaff(staff.user, next);
+    if (next.shopName !== r.shopName) { // the shop shows the new name on every product
+      for (const p of await store.listProducts()) if (p.seller === staff.user) await store.putProduct({ ...p, sellerName: next.shopName });
+      await freshProducts(true);
+    }
+    return { account: accountView(next) };
+  }, { staff: 'seller' });
+
+  route('POST', '/api/seller/password', async ({ body, staff }) => {
+    const r = await sellerRecord(staff.user);
+    if (!checkPassword(String(body.current || ''), r)) throw new HttpError(400, 'Your current password is not right');
+    if (String(body.password || '').length < 8) throw new HttpError(400, 'Use at least 8 characters for the new password');
+    await store.putStaff(staff.user, { ...r, ...hashPassword(String(body.password)) });
+    return { ok: true };
+  }, { staff: 'seller' });
 
   const PHOTO_CHECK = { 'image/webp': b => b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP',
     'image/jpeg': b => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff };
@@ -451,6 +665,10 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   async function addProduct(body, staff) {
     const owner = staff.role === ROLES.owner;
     const seller = owner ? SHOP_SELLER : staff.user;
+    if (!owner) {
+      const rec = await store.getStaff(staff.user);
+      if (!feeSettled(rec)) throw new HttpError(402, `Pay the one-time ${rupees(feeOfSettings(await settings()))} registration fee to start listing products`);
+    }
     const mine = (await store.listProducts()).filter(p => p.seller === seller).length;
     if (!owner && mine >= 2000) throw new HttpError(409, 'You can list up to 2,000 products');
     const fields = productFields(body);
@@ -705,7 +923,12 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         pickup[k] = v;
       }
     }
-    const next = { ...s, pricing, pickup, liveQuotes: body.liveQuotes === undefined ? s.liveQuotes : Boolean(body.liveQuotes) };
+    let sellerFee = feeOfSettings(s);
+    if (body.sellerFee !== undefined && body.sellerFee !== '') {
+      sellerFee = Number(body.sellerFee);
+      if (!(Number.isInteger(sellerFee) && sellerFee >= 0 && sellerFee <= 100000)) throw new HttpError(400, 'The seller registration fee must be whole rupees, 0 to 1,00,000');
+    }
+    const next = { ...s, pricing, pickup, sellerFee, liveQuotes: body.liveQuotes === undefined ? s.liveQuotes : Boolean(body.liveQuotes) };
     await saveSettings(next);
     return { settings: next };
   }, { staff: 'owner' });
@@ -723,10 +946,14 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   async function accounts() {
     const counts = {};
     for (const p of await store.listProducts()) counts[p.seller] = (counts[p.seller] || 0) + 1;
-    return Object.entries(await store.listStaff())
+    const staffList = await store.listStaff();
+    const sales = Object.values(staffList).some(r => r.role === ROLES.seller) ? await sellerSales() : {};
+    const fee = feeOfSettings(await settings());
+    return Object.entries(staffList)
       .map(([user, r]) => ({
         user, portal: r.role === ROLES.owner ? 'admin' : 'vendor', seller: r.role === ROLES.seller, createdAt: r.createdAt || null,
-        ...(r.role === ROLES.seller ? { shopName: r.shopName, name: r.name, phone: r.phone, products: counts[user] || 0 } : {}),
+        ...(r.role === ROLES.seller ? { ...accountView(r), products: counts[user] || 0, fee: feeView(r, fee),
+          money: moneyOf(r, sales[user]), payouts: (r.payouts || []).slice(0, 10) } : {}),
       }))
       .sort((a, b) => a.portal.localeCompare(b.portal) || a.seller - b.seller || a.user.localeCompare(b.user));
   }
@@ -760,6 +987,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
 
   route('GET', '/api/staff/links', ({ req }) => ({
     shop: siteUrl('shop', req), admin: siteUrl('admin', req), vendor: siteUrl('vendor', req),
+    sellerPage: siteUrl('shop', req) ? siteUrl('shop', req) + '/seller' : null,
   }), { staff: 'owner' });
 
   route('GET', '/api/staff/report', async ({ query }) => {
@@ -780,19 +1008,23 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   // ---------- request handling ----------
   /** Handles one request. `port` names the site whose port the request arrived on (shop, admin or vendor). */
   async function handle(req, res, port = 'shop') {
-    const site = siteFor(req, port);
+    let site = siteFor(req, port);
     const url = new URL(req.url, 'http://localhost');
+    let pathname = url.pathname;
     const forwarded = config.trustProxy ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '';
     const ip = forwarded || req.socket?.remoteAddress || '';
     try {
-      // The shop footer's "Sell on Eageto" links go to the seller portal, wherever it is hosted.
-      if (site === 'shop' && url.pathname === '/seller' && (req.method === 'GET' || req.method === 'HEAD')) {
-        const to = siteUrl('vendor', req);
-        if (!to) return send(res, 404, { error: 'The seller portal address is not set up yet (VENDOR_HOST)' });
-        res.writeHead(302, { Location: to + '/', 'Cache-Control': 'no-store' });
+      // The shop has a page for sellers (/seller) and carries the seller portal itself at /seller/portal/, so the
+      // footer links work on any hosting, with or without a separate VENDOR_HOST.
+      if (site === 'shop' && (pathname === '/seller' || pathname === '/seller/')) pathname = '/seller.html';
+      else if (site === 'shop' && pathname === '/seller/portal') {
+        res.writeHead(301, { Location: '/seller/portal/' + url.search, 'Cache-Control': 'no-store' });
         return res.end();
+      } else if (site === 'shop' && pathname.startsWith('/seller/portal/')) {
+        site = 'vendor';
+        pathname = pathname.slice('/seller/portal'.length);
       }
-      if (url.pathname === '/data/products.js' && (req.method === 'GET' || req.method === 'HEAD')) {
+      if (pathname === '/data/products.js' && (req.method === 'GET' || req.method === 'HEAD')) {
         await ready;
         await freshProducts();
         const body = Buffer.from(catalog.script());
@@ -800,16 +1032,16 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
           'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
         return res.end(req.method === 'HEAD' ? undefined : body);
       }
-      if (!url.pathname.startsWith('/api/')) {
-        if ((req.method === 'GET' || req.method === 'HEAD') && serveStatic(config.root, url.pathname, res, req.method, site)) return;
+      if (!pathname.startsWith('/api/')) {
+        if ((req.method === 'GET' || req.method === 'HEAD') && serveStatic(config.root, pathname, res, req.method, site)) return;
         return send(res, 404, { error: 'Not found' });
       }
-      const match = routes.find(r => r.method === req.method && r.sites.includes(site) && r.pattern.test(url.pathname));
+      const match = routes.find(r => r.method === req.method && r.sites.includes(site) && r.pattern.test(pathname));
       if (!match) return send(res, 404, { error: 'Not found' });
       await ready;
       await freshProducts();
-      const params = url.pathname.match(match.pattern).groups || {};
-      if (url.pathname.startsWith('/api/staff/') && req.method !== 'GET' && !sameOrigin(req)) {
+      const params = pathname.match(match.pattern).groups || {};
+      if ((pathname.startsWith('/api/staff/') || pathname.startsWith('/api/seller/')) && req.method !== 'GET' && !sameOrigin(req)) {
         throw new HttpError(403, 'This request came from another website');
       }
       let staff = null;
@@ -832,7 +1064,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         log(`[krip] provider error: ${e.message}`);
         return send(res, e.status === 409 ? 409 : 502, { error: e.message });
       }
-      log(`[krip] ${req.method} ${url.pathname} failed: ${e.stack || e}`);
+      log(`[krip] ${req.method} ${pathname} failed: ${e.stack || e}`);
       send(res, 500, { error: 'Something went wrong. Please try again.' });
     }
   }

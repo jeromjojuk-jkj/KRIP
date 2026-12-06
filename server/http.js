@@ -70,7 +70,7 @@ function cookie(name, value, { maxAge, secure }) {
 // delivery data with the store fee, private/) stays private even though it sits next to the sites.
 const ASSETS = [/^assets\/categories\/[a-z]+\.webp$/, /^assets\/products\/[0-9A-Za-z_-]+\.webp$/, /^assets\/fonts\/[a-z0-9-]+\.woff2$/, /^assets\/fonts\/OFL\.txt$/];
 const SITES = {
-  shop: { home: 'index.html', files: ['index.html', 'styles.css', 'app.js', 'icons.js', 'motion.js', 'data/products.js', 'data/chennai-areas.js'] },
+  shop: { home: 'index.html', files: ['index.html', 'seller.html', 'styles.css', 'app.js', 'icons.js', 'motion.js', 'data/products.js', 'data/chennai-areas.js'] },
   admin: { home: 'admin.html', files: ['admin.html', 'styles.css', 'portal.css', 'portal.js', 'icons.js', 'data/products.js'] },
   vendor: { home: 'vendor.html', files: ['vendor.html', 'styles.css', 'portal.css', 'portal.js', 'icons.js', 'data/products.js'] },
 };

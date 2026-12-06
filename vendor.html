@@ -14,13 +14,16 @@
   <script src="icons.js"></script>
   <header class="topbar">
     <div class="container topbar-row staff-row">
-      <a href="/" class="brand" aria-label="Seller portal home">
+      <a href="./" class="brand" aria-label="Seller portal home">
         <span class="brand-name">eageto</span>
         <span class="brand-sub">Seller portal</span>
       </a>
       <nav class="staff-nav" id="staffNav" aria-label="Seller portal sections" hidden>
-        <button type="button" class="tab" data-view="products" data-role="seller">My products</button>
-        <button type="button" class="tab" data-view="sorders" data-role="seller">My orders</button>
+        <button type="button" class="tab" data-view="shome" data-role="seller">Home</button>
+        <button type="button" class="tab" data-view="products" data-role="seller">Products</button>
+        <button type="button" class="tab" data-view="sorders" data-role="seller">Orders</button>
+        <button type="button" class="tab" data-view="earn" data-role="seller">Earnings</button>
+        <button type="button" class="tab" data-view="account" data-role="seller">Account</button>
         <button type="button" class="tab on" data-view="orders" data-role="shopkeeper">Orders</button>
         <button type="button" class="tab" data-view="stock" data-role="shopkeeper">Stock</button>
       </nav>
@@ -48,20 +51,22 @@
         <button type="submit" class="btn btn-primary btn-block">Sign in</button>
       </form>
       <div class="signup-cta">
-        <p><b>New seller?</b> Open your seller account in a minute.</p>
-        <span class="free-badge">₹0 registration fee</span>
-        <button type="button" class="btn btn-tint btn-block" id="toSignup">Create a free seller account</button>
+        <p><b>New seller?</b> Register in a minute and start selling.</p>
+        <span class="free-badge"><span data-fee>₹1,000</span> one-time · 0% commission</span>
+        <button type="button" class="btn btn-tint btn-block" id="toSignup">Register as a seller</button>
       </div>
+      <p class="muted small login-help"><a href="/seller">About selling on Eageto</a></p>
     </section>
 
-    <!-- Free seller sign-up -->
+    <!-- Seller registration (one-time fee, paid online in the next step) -->
     <section id="signupView" class="panel login-panel signup-panel" hidden>
-      <span class="login-badge">Seller portal</span>
-      <h1>Create your seller account</h1>
+      <span class="login-badge">Seller registration</span>
+      <h1>Register as a seller</h1>
+      <ol class="su-steps" aria-label="Steps"><li class="on">Your details</li><li>Pay <span data-fee>₹1,000</span></li><li>Add products</li></ol>
       <ul class="free-points">
-        <li><b>₹0 registration fee.</b> No monthly charges to list.</li>
-        <li>Add products with a photo from your phone. They appear in the shop straight away.</li>
-        <li>See your orders here. The shop picks up and delivers to the customer.</li>
+        <li><b><span data-fee>₹1,000</span> one-time registration fee.</b> No monthly charges.</li>
+        <li><b>0% commission:</b> you keep the full price of every sale.</li>
+        <li>Add products with a photo from your phone. We pack and deliver your orders.</li>
       </ul>
       <form id="signupForm" class="form" novalidate>
         <label class="field"><span class="field-label">Shop name</span>
@@ -73,16 +78,36 @@
         <label class="field"><span class="field-label">Mobile number</span>
           <input id="suPhone" class="input" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="14" placeholder="10-digit mobile" />
         </label>
+        <label class="field"><span class="field-label">Email (optional, for your payment receipt)</span>
+          <input id="suEmail" class="input" type="email" autocomplete="email" maxlength="120" />
+        </label>
         <label class="field"><span class="field-label">Username</span>
           <input id="suUser" class="input" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30" placeholder="e.g. ravistores" />
         </label>
         <label class="field"><span class="field-label">Password (8 or more characters)</span>
           <input id="suPass" class="input" type="password" autocomplete="new-password" />
         </label>
+        <label class="check su-agree"><input type="checkbox" id="suAgree">
+          <span>I agree to pay the one-time registration fee of <b data-fee>₹1,000</b> and to list only genuine products with correct prices.</span></label>
         <p class="field-err" id="suErr" role="alert"></p>
-        <button type="submit" class="btn btn-primary btn-block">Create free account</button>
+        <button type="submit" class="btn btn-primary btn-block">Continue to payment</button>
       </form>
       <p class="muted small login-help">Already selling? <button type="button" class="link-btn" id="toLogin">Sign in</button></p>
+    </section>
+
+    <!-- Seller: home -->
+    <section id="shomeView" hidden>
+      <div class="toolbar"><h1 class="view-title" id="shHello">Welcome</h1></div>
+      <div id="shFee"></div>
+      <div class="sh-stats" id="shStats"></div>
+      <div class="sh-grid">
+        <section class="panel sh-panel"><div class="panel-head"><h2>Getting started</h2></div><ul class="sh-check" id="shCheck"></ul></section>
+        <section class="panel sh-panel"><div class="panel-head"><h2>Recent orders</h2><button type="button" class="link-btn" data-goto="sorders">All orders</button></div><div id="shRecent"></div></section>
+        <section class="panel sh-panel"><div class="panel-head"><h2>Low stock</h2><button type="button" class="link-btn" data-goto="products">Products</button></div><div id="shLow"></div></section>
+        <section class="panel sh-panel sh-help"><div class="panel-head"><h2>Need help?</h2></div>
+          <p class="muted small">Questions about orders, payouts or your account: call or visit the shop, Manapakkam Main Road, Chennai 600125.</p>
+          <a class="link-btn" href="/seller">Selling on Eageto: how it works</a></section>
+      </div>
     </section>
 
     <!-- Seller: my products -->
@@ -101,6 +126,65 @@
         <p class="muted small">Orders that include your products. Pack your items and mark them ready; the shop delivers.</p>
       </div>
       <div class="seller-orders" id="sellerOrders"></div>
+    </section>
+
+    <!-- Seller: earnings -->
+    <section id="earnView" hidden>
+      <div class="toolbar"><h1 class="view-title">Earnings</h1><span class="zero-pill">0% commission</span></div>
+      <div class="sh-stats" id="earnStats"></div>
+      <div class="sh-grid">
+        <section class="panel sh-panel"><div class="panel-head"><h2>Payouts to you</h2></div><div id="earnPayouts"></div></section>
+        <section class="panel sh-panel"><div class="panel-head"><h2>Paid to</h2><button type="button" class="link-btn" data-goto="account">Change</button></div><div id="earnTo"></div></section>
+      </div>
+      <section class="panel"><div class="panel-head"><h2>Sales by order</h2></div>
+        <p class="muted small">You earn the full price of your items once an order is delivered. Cancelled orders are not counted.</p>
+        <div class="earn-table" id="earnOrders"></div></section>
+    </section>
+
+    <!-- Seller: account -->
+    <section id="accountView" hidden>
+      <div class="toolbar"><h1 class="view-title">Account</h1></div>
+      <div class="acct-grid">
+        <form class="panel" id="acctShop" novalidate>
+          <div class="panel-head"><h2>Shop details</h2></div>
+          <div class="set-fields two">
+            <label class="field"><span class="field-label">Shop name</span><input id="acShop" class="input" maxlength="60" /></label>
+            <label class="field"><span class="field-label">Your name</span><input id="acName" class="input" maxlength="60" /></label>
+            <label class="field"><span class="field-label">Mobile number</span><input id="acPhone" class="input" type="tel" inputmode="numeric" maxlength="14" /></label>
+            <label class="field"><span class="field-label">Email</span><input id="acEmail" class="input" type="email" maxlength="120" /></label>
+            <label class="field span-2"><span class="field-label">Shop address</span><input id="acAddress" class="input" maxlength="200" placeholder="Door no., street, area" /></label>
+            <label class="field"><span class="field-label">PIN code</span><input id="acPin" class="input" inputmode="numeric" maxlength="6" /></label>
+            <label class="field"><span class="field-label">GSTIN (optional)</span><input id="acGstin" class="input" maxlength="15" autocapitalize="characters" /></label>
+            <label class="field"><span class="field-label">FSSAI licence no. (food sellers)</span><input id="acFssai" class="input" inputmode="numeric" maxlength="14" /></label>
+          </div>
+          <p class="field-err" id="acShopErr" role="alert"></p>
+          <button type="submit" class="btn btn-primary">Save shop details</button>
+        </form>
+        <form class="panel" id="acctPayout" novalidate>
+          <div class="panel-head"><h2>Payout details</h2></div>
+          <p class="muted small">Where your earnings are paid. Fill in a UPI ID, a bank account, or both.</p>
+          <div class="set-fields two">
+            <label class="field span-2"><span class="field-label">UPI ID</span><input id="acUpi" class="input" maxlength="60" placeholder="name@bank" autocapitalize="none" /></label>
+            <label class="field"><span class="field-label">Account holder name</span><input id="acHolder" class="input" maxlength="60" /></label>
+            <label class="field"><span class="field-label">Bank name</span><input id="acBank" class="input" maxlength="60" /></label>
+            <label class="field"><span class="field-label">Account number</span><input id="acAccount" class="input" inputmode="numeric" maxlength="18" /></label>
+            <label class="field"><span class="field-label">IFSC code</span><input id="acIfsc" class="input" maxlength="11" autocapitalize="characters" /></label>
+          </div>
+          <p class="field-err" id="acPayErr" role="alert"></p>
+          <button type="submit" class="btn btn-primary">Save payout details</button>
+        </form>
+        <section class="panel">
+          <div class="panel-head"><h2>Registration</h2></div>
+          <div id="acFee"></div>
+        </section>
+        <form class="panel" id="acctPass" novalidate>
+          <div class="panel-head"><h2>Change password</h2></div>
+          <label class="field"><span class="field-label">Current password</span><input id="acCur" class="input" type="password" autocomplete="current-password" /></label>
+          <label class="field"><span class="field-label">New password (8 or more characters)</span><input id="acNew" class="input" type="password" autocomplete="new-password" /></label>
+          <p class="field-err" id="acPassErr" role="alert"></p>
+          <button type="submit" class="btn btn-secondary">Change password</button>
+        </form>
+      </div>
     </section>
 
     <!-- Orders -->
@@ -142,6 +226,17 @@
       </div>
     </section>
   </main>
+
+  <!-- Test payment page (development only; the live site uses Razorpay's own payment page) -->
+  <dialog id="payDialog" class="modal modal-sm" aria-labelledby="payTitle">
+    <div class="modal-head"><h2 id="payTitle">Test payment</h2></div>
+    <div class="modal-body">
+      <p>Seller registration fee: <b id="payAmount"></b></p>
+      <p class="muted small">This is the test payment gateway. No real money is taken.</p>
+      <div class="ph-actions"><button type="button" class="btn btn-secondary" id="payCancel">Cancel</button>
+        <button type="button" class="btn btn-primary" id="payConfirm">Pay now</button></div>
+    </div>
+  </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="portal.js"></script>

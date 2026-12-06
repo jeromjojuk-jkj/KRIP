@@ -19,6 +19,7 @@ function defaultSettings(catalog) {
   return {
     pricing: { ...catalog.pricingDefaults },
     liveQuotes: false,
+    sellerFee: 1000, // one-time seller registration fee in rupees (0 = free); no commission on sales
     pickup: {
       name: s.name, address: s.address, pin: s.pin, lat: s.lat, lon: s.lon, phone: '', email: '',
       shiprocketLocation: 'Primary', parcel: { length: 30, breadth: 25, height: 20 },

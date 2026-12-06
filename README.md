@@ -6,7 +6,7 @@ A quick-commerce shop for Eageto in Chennai. It is three websites, each on its o
 | --- | --- | --- |
 | **Shop** | customers | browse, cart, checkout, online payment or cash on delivery, live tracking |
 | **Admin portal** | the owner | everything: orders, stock, vendor accounts and the links to share, prices and delivery settings, delivery report |
-| **Seller portal** | sellers (free sign-up) and the shop staff | sellers: their products and their part of each order; staff: orders (pack, dispatch with Shiprocket Quick, track, cash collected) and stock |
+| **Seller portal** | sellers (one-time registration fee) and the shop staff | sellers: their products and their part of each order; staff: orders (pack, dispatch with Shiprocket Quick, track, cash collected) and stock |
 
 The server handles delivery charges, orders, online payment (Razorpay), Shiprocket Quick dispatch and tracking. See [Deploy](#deploy) for putting the three links online.
 
@@ -25,7 +25,7 @@ There are no npm dependencies and no build step. The storefront is green and whi
   - a "Top deals" row and one product row per category
 - **Category pages:** a side rail with the pictures of the other categories in the same section, and a grid you can sort by price or discount. Search covers the whole shop.
 - **Products:** the shop opens with **161 demo products** across the **29 categories** (each category has its own picture). The admin and sellers change them from their own portals. Loose items are sold by weight, 250 g at a time.
-- **Sellers:** anyone can open a **free seller account (₹0 registration fee)**. The seller links appear **only in the footer**, in the **Get to Know Us** column (About Eageto, Contact, Sell on Eageto, Seller sign in). The rest of the shop is a normal shop and never names the seller.
+- **Sellers:** anyone can register as a seller for a **one-time fee of ₹1,000**, paid online, with **0% commission** on sales. Each seller gets their own account: dashboard, products, orders, earnings and payouts, shop profile. The seller links appear **only in the footer**, in the **Get to Know Us** column (About Eageto, Contact, Sell on Eageto, Seller sign in). The rest of the shop is a normal shop and never names the seller.
 - **Price, size and stock:** sellers edit their own products; the admin edits every product. Each product can have a **stock quantity**: it goes down with each order, comes back if the order is cancelled, and at 0 the product shows as out of stock. Customers cannot order more than is left.
 - **Product cards:** an ADD button on the photo that flips into a − qty + counter, pack size and category chips, the delivery time, and price with MRP and discount. Category and search pages show 48 products at a time, with a "Show more" button.
 - **Free-delivery bar:** when the owner sets a free-delivery amount, a bar above the bottom navigation counts down ("Add ₹40 more for FREE delivery"). Tapping it explains the rule.
@@ -52,17 +52,26 @@ Products live in the database. `data/products.js` only names the 29 categories a
 
 **Demo products.** On the first start the server adds the 161 products in `data/demo-products.json` (up to 6 per category), sold by Eageto, with pictures linked from public grocery image hosts. They are added once: edit or delete them in the admin portal, and replace the pictures with your own photos before going live. Set `KRIP_DEMO_PRODUCTS=0` to start with an empty shop instead.
 
-**How a seller joins (free).** In the shop footer, under **Get to Know Us**: **Sell on Eageto** (sign-up) or **Seller sign in**. The link is `/seller` on the shop, which sends people to the seller portal wherever it is hosted. Sign-up asks for the shop name, the seller's name, a mobile number, a username and a password. There is **no registration fee** and nothing to approve: the account works at once.
+**How a seller joins.** In the shop footer, under **Get to Know Us**: **Sell on Eageto** opens the seller page (`/seller`): what selling on Eageto offers, the fee, how it works and common questions. **Register as a seller** and **Seller sign in** open the seller portal, which the shop itself carries at `/seller/portal/`, so these links work on any hosting, with or without a separate `VENDOR_HOST`.
+
+1. **Register:** shop name, the seller's name, mobile number, email (optional), username and password, and a tick to agree to the fee.
+2. **Pay the one-time registration fee (₹1,000)** online through Razorpay: UPI, card or net banking. The account is active as soon as the payment is confirmed (by the payment page, or by Razorpay's webhook if the seller closes the page early). Until then the seller can sign in but cannot list products.
+3. **Add products** and start selling. There is **no commission**: sellers earn the full price of their items.
+
+The owner sets the fee in **Settings → Sellers** (0 makes registration free). A seller who pays at the shop instead can be marked **Fee paid** (or **Waive fee**) in the admin portal.
 
 **What a seller can do** (seller portal):
-- **My products:** add a product with a **photo** (required), name, category, selling price, MRP, pack size and an optional **stock quantity**, or mark it as sold loose by the kg. Change any of these later, delete, or mark out of stock / back in stock. Up to 2,000 products per seller.
-- **My orders:** orders that include their products, showing **only their own items**, the area and the order status, never the customer's phone or address. They pack their items and tap **Mark my items ready**.
+- **Home:** orders to prepare, orders today, sales this month, the balance due to them, products live and out of stock, a getting-started checklist, recent orders and low stock.
+- **Products:** add a product with a **photo** (required), name, category, selling price, MRP, pack size and an optional **stock quantity**, or mark it as sold loose by the kg. Change any of these later, delete, or mark out of stock / back in stock. Up to 2,000 products per seller.
+- **Orders:** orders that include their products, showing **only their own items**, the area and the order status, never the customer's phone or address. They pack their items and tap **Mark my items ready**.
+- **Earnings:** earned (delivered orders, full price, 0% commission), on the way (not delivered yet), paid to them and balance due; every payout with its reference; sales by order.
+- **Account:** shop name, contact, shop address and PIN, GSTIN and FSSAI numbers, payout details (UPI ID and/or bank account with IFSC), registration fee receipt, and changing their password.
 
 **Photos.** The seller's photo is cleaned up in the browser before upload: a plain background becomes pure white and the product is centred on a white square with the same margin as every other product, so the shop looks like one tidy catalogue. If the background is busy, the seller is told how to take a better one. Tips are shown in the form: a full, sealed pack on a white sheet, daylight, label facing the camera, product filling most of the frame. Photos are stored in the database (up to 300 KB each, JPEG or WebP) and served by the shop.
 
 **What the owner controls** (admin portal):
 - **Products:** every product in the shop (demo, the shop's own and the sellers'), with search. **Add** products sold by Eageto, and **Edit** any product's photo, name, category, price, MRP, size and stock quantity, whoever listed it. Delete, or mark out of stock.
-- **Sellers:** every seller with their shop name, name, phone and number of products. **Remove** signs them out and takes all their products off the shop.
+- **Sellers:** every seller with their contact and shop details, registration fee status, products, orders, earned, paid out and balance due, and where to pay them (UPI or bank). **Record payout** after paying a seller (it shows in their Earnings). **Mark fee paid** or **Waive fee** for a seller who paid another way. **Remove** signs them out and takes all their products off the shop.
 - **Stock:** search any product (by name or seller) to mark it out of stock or **Remove** it from the shop.
 - **Orders:** each line shows which seller it comes from and whether they marked it ready. The shop's own staff pack, dispatch and deliver the whole order as before.
 
@@ -117,7 +126,7 @@ It prints the three links:
 | --- | --- |
 | Shop | http://localhost:8080 |
 | Admin portal | http://localhost:8081 (sign in as `owner`) |
-| Seller portal | http://localhost:8082 (sign in as `shop` for staff, or create a free seller account) |
+| Seller portal | http://localhost:8082 (sign in as `shop` for staff). Sellers: http://localhost:8080/seller (the test payment page stands in for Razorpay) |
 
 On the first start the server prints the `owner` and `shop` passwords, unless you set `KRIP_OWNER_PASSWORD` and `KRIP_SHOP_PASSWORD`. Change them in the admin portal.
 
@@ -131,7 +140,7 @@ Two separate websites with separate sign-ins. Each portal accepts only its own a
 
 | Portal | Who | Can |
 |---|---|---|
-| **Seller portal** (green): sellers | Anyone with a shop: free sign-up | **My products:** add products with a photo, edit, delete, mark out of stock. **My orders:** their own items in each order, **Mark my items ready**. Nothing else: no customers' details, other sellers or settings. |
+| **Seller portal** (green): sellers | Anyone with a shop: registers and pays the one-time fee | **Home**, **Products** (add with a photo, edit price, size and stock, delete), **Orders** (their own items, **Mark my items ready**), **Earnings** and payouts, **Account** (shop profile, payout details, password). Nothing else: no customers' details, other sellers or settings. |
 | **Seller portal** (green): shop staff | The shop's packers and riders, one account each, added by the owner | **Orders:** new orders refreshed every 15 s, **Mark packed**, **Dispatch with Shiprocket Quick** (choose from live rider quotes, cheapest first), refresh tracking, **Mark delivered**, **Cash collected**, cancel (which also cancels the rider booking). **Stock:** search any product and mark it out of stock or back in stock. |
 | **Admin portal** (dark) | The owner | Everything the shop staff can do, plus:<br>• **Products:** add products and change the price, MRP, size and stock of any product (demo, the shop's own or a seller's)<br>• **Sellers:** every seller (remove one to take their products off the shop), the links to share, and shop staff accounts: add, reset passwords, remove (that signs them out at once)<br>• **Stock:** also **Remove** any product from the shop<br>• **Settings:** free-delivery threshold, store fee, ₹/km, courier minimum, live Shiprocket quotes at checkout, pickup address and Shiprocket pickup-location name, and your own password<br>• **Report:** sales, delivery charges, courier costs, delivery margin and cash still to collect<br>Each order shows the delivery economics (store fee, courier cost, margin); the seller portal never sees them. |
 

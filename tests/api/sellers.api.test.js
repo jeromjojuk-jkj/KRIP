@@ -1,11 +1,26 @@
-// Sellers: free sign-up, their own products (with a photo), stock, and only their part of each order.
+// Sellers: registration with a one-time fee, their own products (with a photo), stock, earnings and payouts,
+// and only their part of each order.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const { startServer, orderBody, PICKLE, SEED } = require('./helpers');
 
 const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 '), Buffer.alloc(40, 7)]).toString('base64');
-const signup = over => ({ shopName: 'Ravi Stores', name: 'Ravi Kumar', phone: '98765 43210', username: 'ravi', password: 'ravi-pass-1', ...over });
+const signup = over => ({ shopName: 'Ravi Stores', name: 'Ravi Kumar', phone: '98765 43210', username: 'ravi', password: 'ravi-pass-1', agree: true, ...over });
+/** Pays the seller registration fee through the test gateway, the way the seller portal does. */
+async function payFee(s, as = 'ravi') {
+  const { payment } = (await s.post('/api/seller/fee/pay', {}, { as })).data;
+  const signed = (await s.post('/api/mock/pay', { orderId: payment.orderId }, { site: 'vendor' })).data;
+  const r = await s.post('/api/seller/fee/verify', signed, { as });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  return r.data.fee;
+}
+/** A seller who registered and paid. */
+async function register(s, over = {}, as = over.username || 'ravi') {
+  const r = await s.call('POST', '/api/seller/signup', signup(over), { as });
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  await payFee(s, as);
+}
 const oil = over => ({ name: 'Groundnut Oil 1L', dept: 'staples', price: 180, mrp: 200, size: '1 L', image: WEBP, type: 'image/webp', ...over });
 const shopCatalog = async s => {
   const sandbox = { window: {} };
@@ -13,7 +28,7 @@ const shopCatalog = async s => {
   return JSON.parse(JSON.stringify(sandbox.window.KRIP_CATALOG.products));
 };
 
-test('a seller signs up free, lists a product with a photo and it appears in the shop', async t => {
+test('a seller registers, pays the ₹1,000 fee, lists a product with a photo and it appears in the shop', async t => {
   const s = await startServer();
   t.after(() => s.close());
 
@@ -25,14 +40,33 @@ test('a seller signs up free, lists a product with a photo and it appears in the
   await bad({ shopName: 'x' }, 400, /shop name/);
   await bad({ phone: '12345' }, 400, /mobile/);
   await bad({ password: 'short' }, 400, /8 characters/);
+  await bad({ agree: false }, 400, /terms/);
+  await bad({ email: 'not-an-email' }, 400, /email/);
   await bad({ username: 'shop' }, 409, /taken/);
   assert.equal((await s.call('POST', '/api/seller/signup', signup(), { site: 'shop' })).status, 404, 'sign-up is on the seller portal');
 
   const r = await s.call('POST', '/api/seller/signup', signup(), { as: 'ravi' });
   assert.equal(r.status, 201, JSON.stringify(r.data));
   assert.equal(r.data.shopName, 'Ravi Stores');
-  assert.equal((await s.get('/api/staff/me', { as: 'ravi' })).data.role, 'seller', 'signed in straight away');
+  assert.deepEqual(r.data.fee, { status: 'due', amount: 1000 });
+  const me = (await s.get('/api/staff/me', { as: 'ravi' })).data;
+  assert.equal(me.role, 'seller', 'signed in straight away');
+  assert.equal(me.fee.status, 'due');
   assert.equal((await s.call('POST', '/api/staff/login', { username: 'ravi', password: 'ravi-pass-1' }, { site: 'admin' })).status, 401);
+
+  // Nothing can be listed until the fee is paid.
+  const early = await s.post('/api/seller/products', oil(), { as: 'ravi' });
+  assert.equal(early.status, 402);
+  assert.match(early.data.error, /₹1,000 registration fee/);
+  const { payment } = (await s.post('/api/seller/fee/pay', {}, { as: 'ravi' })).data;
+  assert.equal(payment.amountPaise, 100000);
+  const forged = await s.post('/api/seller/fee/verify', { razorpay_order_id: payment.orderId, razorpay_payment_id: 'pay_x', razorpay_signature: 'bad' }, { as: 'ravi' });
+  assert.equal(forged.status, 400, 'a made-up payment is refused');
+  const signed = (await s.post('/api/mock/pay', { orderId: payment.orderId }, { site: 'vendor' })).data;
+  const paid = await s.post('/api/seller/fee/verify', signed, { as: 'ravi' });
+  assert.equal(paid.status, 200);
+  assert.deepEqual([paid.data.fee.status, paid.data.fee.amount, paid.data.fee.via], ['paid', 1000, 'checkout']);
+  assert.equal((await s.post('/api/seller/fee/pay', {}, { as: 'ravi' })).status, 409, 'not twice');
 
   // A photo is required.
   const noPhoto = await s.post('/api/seller/products', oil({ image: undefined }), { as: 'ravi' });
@@ -65,7 +99,7 @@ test('a seller signs up free, lists a product with a photo and it appears in the
 test('a seller sees only their own lines of an order, never the customer; the shop sees who sold what', async t => {
   const s = await startServer();
   t.after(() => s.close());
-  await s.call('POST', '/api/seller/signup', signup(), { as: 'ravi' });
+  await register(s);
   const { id } = (await s.post('/api/seller/products', oil(), { as: 'ravi' })).data.product;
   const order = await s.post('/api/orders', orderBody({ items: [{ id, qty: 1 }, { id: PICKLE.id, qty: 2 }] }));
   assert.equal(order.status, 201, JSON.stringify(order.data));
@@ -91,8 +125,10 @@ test('a seller sees only their own lines of an order, never the customer; the sh
 
   // The admin sees every seller, and removing one takes their products off the shop.
   const users = (await s.get('/api/staff/users', { as: 'owner' })).data.users;
-  assert.deepEqual(users.find(u => u.user === 'ravi'), { user: 'ravi', portal: 'vendor', seller: true, createdAt: users.find(u => u.user === 'ravi').createdAt,
-    shopName: 'Ravi Stores', name: 'Ravi Kumar', phone: '9876543210', products: 1 });
+  const ravi = users.find(u => u.user === 'ravi');
+  assert.deepEqual([ravi.seller, ravi.shopName, ravi.name, ravi.phone, ravi.products, ravi.fee.status, ravi.money.pending, ravi.money.earned],
+    [true, 'Ravi Stores', 'Ravi Kumar', '9876543210', 1, 'paid', 180, 0]);
+  assert.equal(JSON.stringify(ravi).includes('hash'), false, 'no password data');
   assert.equal((await s.del('/api/staff/users/ravi', { as: 'owner' })).status, 200);
   assert.equal((await shopCatalog(s)).some(p => p[0] === id), false);
   assert.equal((await s.get('/api/seller/orders', { as: 'ravi' })).status, 401, 'signed out');
@@ -101,7 +137,7 @@ test('a seller sees only their own lines of an order, never the customer; the sh
 test('stock quantity: orders take it off, cancelling puts it back, and nobody can buy more than is left', async t => {
   const s = await startServer();
   t.after(() => s.close());
-  await s.call('POST', '/api/seller/signup', signup(), { as: 'ravi' });
+  await register(s);
   const { id } = (await s.post('/api/seller/products', oil({ stock: 3 }), { as: 'ravi' })).data.product;
   assert.equal((await shopCatalog(s)).find(p => p[0] === id)[9], 3, 'the shop knows how many are left');
 
@@ -123,7 +159,7 @@ test('stock quantity: orders take it off, cancelling puts it back, and nobody ca
 test("the admin adds shop products and can change any seller's price, size and stock", async t => {
   const s = await startServer();
   t.after(() => s.close());
-  await s.call('POST', '/api/seller/signup', signup(), { as: 'ravi' });
+  await register(s);
   const { id } = (await s.post('/api/seller/products', oil(), { as: 'ravi' })).data.product;
   await s.login('owner');
   const r = await s.put(`/api/staff/products/${id}`, { price: 175, mrp: 199, size: '1 litre', stock: 12 }, { as: 'owner' });
@@ -150,4 +186,126 @@ test('a new shop starts with the demo products, once', async t => {
   await s.login('owner');
   assert.equal((await s.del(`/api/staff/products/${demo[0].id}`, { as: 'owner' })).status, 200);
   assert.equal((await shopCatalog(s)).some(p => p[0] === demo[0].id), false, 'the admin can remove a demo product');
+});
+
+test('the shop carries the seller page and the seller portal, so the footer links work without a separate address', async t => {
+  const s = await startServer();
+  t.after(() => s.close());
+  const page = await s.call('GET', '/seller', undefined, { site: 'shop' });
+  assert.equal(page.status, 200);
+  assert.match(page.text, /Sell your products on Eageto/);
+  assert.match(page.text, /href="\/seller\/portal\/#signup"/);
+  assert.deepEqual((await s.call('GET', '/api/seller/info', undefined, { site: 'shop' })).data, { fee: 1000, commission: 0, onlinePayment: true });
+
+  const redirect = await fetch(s.base + '/seller/portal', { redirect: 'manual' });
+  assert.equal(redirect.status, 301);
+  assert.equal(redirect.headers.get('location'), '/seller/portal/');
+  const portal = await fetch(s.base + '/seller/portal/');
+  assert.match(await portal.text(), /Seller portal/);
+  assert.equal(portal.headers.get('x-robots-tag'), 'noindex, nofollow');
+  assert.equal((await fetch(s.base + '/seller/portal/portal.js')).status, 200);
+  assert.equal((await fetch(s.base + '/seller/portal/admin.html')).status, 404, 'only the seller portal is carried');
+  assert.equal((await fetch(s.base + '/seller/portal/api/staff/settings')).status, 404, 'no admin routes');
+
+  // Register, pay and sign in through the shop's address.
+  const post = async (path, body, cookie) => {
+    const res = await fetch(s.base + '/seller/portal' + path, { method: 'POST', headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) });
+    return { status: res.status, data: await res.json(), cookie: res.headers.get('set-cookie')?.split(';')[0] || cookie };
+  };
+  const made = await post('/api/seller/signup', signup());
+  assert.equal(made.status, 201, JSON.stringify(made.data));
+  const pay = await post('/api/seller/fee/pay', {}, made.cookie);
+  const signed = await post('/api/mock/pay', { orderId: pay.data.payment.orderId });
+  assert.equal((await post('/api/seller/fee/verify', signed.data, made.cookie)).data.fee.status, 'paid');
+  const login = await post('/api/staff/login', { username: 'ravi', password: 'ravi-pass-1' });
+  assert.equal(login.status, 200);
+  const me = await (await fetch(s.base + '/seller/portal/api/staff/me', { headers: { cookie: login.cookie } })).json();
+  assert.equal(me.fee.status, 'paid');
+  const foreign = await fetch(s.base + '/seller/portal/api/seller/products', { method: 'POST', headers: { 'content-type': 'application/json', cookie: login.cookie, origin: 'https://evil.example' }, body: '{}' });
+  assert.equal(foreign.status, 403, 'changes only from the portal itself');
+});
+
+test('seller account: dashboard, profile and payout details, earnings with no commission, payouts, password', async t => {
+  const s = await startServer();
+  t.after(() => s.close());
+  await register(s);
+  const { id } = (await s.post('/api/seller/products', oil({ stock: 4 }), { as: 'ravi' })).data.product;
+  const o1 = (await s.post('/api/orders', orderBody({ items: [{ id, qty: 2 }, { id: PICKLE.id, qty: 1 }] }))).data.order;
+  await s.post('/api/orders', orderBody({ items: [{ id, qty: 1 }] }));
+
+  let d = (await s.get('/api/seller/dashboard', { as: 'ravi' })).data;
+  assert.deepEqual(d.stats, { products: 1, live: 1, outOfStock: 0, ordersToday: 2, toPrepare: 2, salesMonth: 540 });
+  assert.deepEqual(d.lowStock, [{ id, name: 'Groundnut Oil 1L', stock: 1, kg: false }]);
+  assert.equal(d.recent.length, 2);
+  assert.deepEqual([d.money.earned, d.money.pending, d.money.commission], [0, 540, 0]);
+
+  // Profile and payout details, checked.
+  const bad = async (body, msg) => {
+    const r = await s.put('/api/seller/profile', body, { as: 'ravi' });
+    assert.equal(r.status, 400, JSON.stringify(body));
+    assert.match(r.data.error, msg);
+  };
+  await bad({ pin: '12' }, /PIN/);
+  await bad({ gstin: 'ABC' }, /GSTIN/);
+  await bad({ payout: { ifsc: 'XYZ' } }, /IFSC/);
+  await bad({ payout: { upi: 'nope' } }, /UPI/);
+  const saved = await s.put('/api/seller/profile', { shopName: 'Ravi Fresh Stores', address: '4, Bazaar Road, Manapakkam', pin: '600125',
+    gstin: '33abcde1234f1z5', payout: { upi: 'ravi@okaxis', holder: 'Ravi Kumar', bank: 'SBI', account: '1234 5678 9012', ifsc: 'sbin0001234' } }, { as: 'ravi' });
+  assert.equal(saved.status, 200, JSON.stringify(saved.data));
+  assert.equal(saved.data.account.gstin, '33ABCDE1234F1Z5');
+  assert.deepEqual(saved.data.account.payout, { upi: 'ravi@okaxis', holder: 'Ravi Kumar', bank: 'SBI', account: '123456789012', ifsc: 'SBIN0001234' });
+  assert.equal((await shopCatalog(s)).find(p => p[0] === id)[8], 'Ravi Fresh Stores', 'the new shop name shows on the products');
+
+  // Delivered: the full item price is earned (no commission). The admin records a payout.
+  await s.login('owner');
+  const delivered = await s.app.store.getOrder(o1.id); // (dispatch and tracking are covered in dispatch-tracking tests)
+  delivered.status = 'delivered';
+  await s.app.store.putOrder(delivered);
+  let e = (await s.get('/api/seller/earnings', { as: 'ravi' })).data;
+  assert.deepEqual(e.money, { earned: 360, pending: 180, orders: 2, paidOut: 0, balance: 360, commission: 0 });
+  assert.equal((await s.post('/api/staff/sellers/ravi/payouts', { amount: 0 }, { as: 'owner' })).status, 400);
+  assert.equal((await s.post('/api/staff/sellers/ravi/payouts', { amount: 300, ref: 'UPI 4411' }, { as: 'owner' })).status, 200);
+  assert.equal((await s.post('/api/staff/sellers/ravi/payouts', { amount: 300 }, { as: 'ravi' })).status, 404, 'admin only');
+  e = (await s.get('/api/seller/earnings', { as: 'ravi' })).data;
+  assert.deepEqual([e.money.paidOut, e.money.balance, e.payouts[0].amount, e.payouts[0].ref], [300, 60, 300, 'UPI 4411']);
+  assert.equal(e.orders.length, 2);
+  assert.equal(JSON.stringify(e).includes('9876543210'), false, 'no customer phone');
+
+  // Password change needs the current password.
+  assert.equal((await s.post('/api/seller/password', { current: 'wrong', password: 'new-pass-123' }, { as: 'ravi' })).status, 400);
+  assert.equal((await s.post('/api/seller/password', { current: 'ravi-pass-1', password: 'new-pass-123' }, { as: 'ravi' })).status, 200);
+  assert.equal((await s.call('POST', '/api/staff/login', { username: 'ravi', password: 'new-pass-123' }, { as: 'ravi2' })).status, 200);
+});
+
+test('registration fee: the admin can mark it paid or waive it, the webhook confirms it, and the admin sets the amount', async t => {
+  const s = await startServer();
+  t.after(() => s.close());
+  await s.login('owner');
+  for (const u of ['meena', 'kumar', 'devi']) {
+    assert.equal((await s.call('POST', '/api/seller/signup', signup({ username: u }), { as: u })).status, 201);
+  }
+  // Paid at the shop, recorded by the admin.
+  const r1 = await s.post('/api/staff/sellers/meena/fee', { status: 'paid', note: 'Cash' }, { as: 'owner' });
+  assert.equal(r1.status, 200);
+  assert.equal(r1.data.users.find(u => u.user === 'meena').fee.via, 'admin');
+  assert.equal((await s.post('/api/seller/products', oil(), { as: 'meena' })).status, 201);
+  // Waived.
+  await s.post('/api/staff/sellers/kumar/fee', { status: 'waived' }, { as: 'owner' });
+  assert.equal((await s.post('/api/seller/products', oil(), { as: 'kumar' })).status, 201);
+  assert.equal((await s.post('/api/staff/sellers/kumar/fee', { status: 'free' }, { as: 'owner' })).status, 400);
+  // Paid online, confirmed by Razorpay's webhook only (the seller closed the page).
+  const { payment } = (await s.post('/api/seller/fee/pay', {}, { as: 'devi' })).data;
+  const hook = JSON.stringify({ event: 'payment.captured', payload: { payment: { entity: { id: 'pay_hook1', order_id: payment.orderId } } } });
+  const sig = s.app.payments.sign(hook);
+  const res = await s.call('POST', '/api/webhooks/razorpay', hook, { site: 'shop', headers: { 'content-type': 'application/json', 'x-razorpay-signature': sig } });
+  assert.deepEqual(res.data, { ok: true, matched: true, seller: 'devi' });
+  assert.equal((await s.get('/api/staff/me', { as: 'devi' })).data.fee.status, 'paid');
+
+  // The admin changes the fee; 0 makes registration free.
+  assert.equal((await s.put('/api/staff/settings', { sellerFee: -5 }, { as: 'owner' })).status, 400);
+  assert.equal((await s.put('/api/staff/settings', { sellerFee: 0 }, { as: 'owner' })).status, 200);
+  assert.equal((await s.call('GET', '/api/seller/info', undefined, { site: 'shop' })).data.fee, 0);
+  const free = await s.call('POST', '/api/seller/signup', signup({ username: 'anbu' }), { as: 'anbu' });
+  assert.equal(free.data.fee.status, 'waived');
+  assert.equal((await s.post('/api/seller/products', oil(), { as: 'anbu' })).status, 201);
 });

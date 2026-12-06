@@ -359,7 +359,7 @@ test('admin portal adds a vendor account; the vendor portal marks stock; the sho
   assert.deepEqual([...errors, ...admin.errors, ...vendor.errors], []);
 });
 
-test('a seller signs up free from the shop footer, adds a product with a photo, and it appears in the shop', { skip }, async () => {
+test('a seller registers from the shop footer, pays the fee, adds a product with a photo, and it appears in the shop', { skip }, async () => {
   const { page, errors } = await newPage({ geo: false });
   await page.goto(server.base + '/');
   await page.waitForSelector('#locDialog[open]');
@@ -367,11 +367,15 @@ test('a seller signs up free from the shop footer, adds a product with a photo, 
   // Seller links appear only in the footer's "Get to Know Us" column.
   assert.match(await page.innerText('.footer-know'), /Get to Know Us\s+About Eageto\s+Contact\s+Sell on Eageto\s+Seller sign in/);
   assert.equal(await page.locator('main a[href^="/seller"]').count(), 0, 'no seller links above the footer');
-  assert.equal(await page.getAttribute('.footer-know a[href="/seller#signup"]', 'href'), '/seller#signup');
   await page.click('.footer-know [data-act="about"]');
   await page.waitForSelector('#aboutDialog[open]');
   await page.keyboard.press('Escape');
-  await page.goto(server.vendorBase + '/#signup');
+
+  // The seller page, then registration inside the shop's own address (/seller/portal/).
+  await page.click('.footer-know a[href="/seller"]');
+  await page.waitForSelector('.sp-hero');
+  assert.match(await page.innerText('.sp-hero'), /Sell your products on Eageto[\s\S]*₹1,000[\s\S]*100% of every sale/);
+  await page.click('.sp-hero a[href="/seller/portal/#signup"]');
   await page.waitForSelector('#signupView:not([hidden])');
   await page.fill('#suShop', 'Meena Traders');
   await page.fill('#suName', 'Meena');
@@ -379,8 +383,16 @@ test('a seller signs up free from the shop footer, adds a product with a photo, 
   await page.fill('#suUser', 'meena');
   await page.fill('#suPass', 'meena-pass-1');
   await page.click('#signupForm [type=submit]');
-  await page.waitForSelector('#productsView .mp-empty');
-  assert.equal(await page.locator('#staffNav [data-view]:visible').count(), 2, 'sellers see My products and My orders');
+  await page.waitForFunction(() => /terms/.test(document.querySelector('#suErr').textContent)); // the fee has to be agreed to
+  await page.check('#suAgree');
+  await page.click('#signupForm [type=submit]');
+  // Straight to payment (the test gateway here; Razorpay on the live site).
+  await page.waitForSelector('#payDialog[open]');
+  assert.equal(await page.textContent('#payAmount'), '₹1,000');
+  await page.click('#payConfirm');
+  await page.waitForSelector('#productsView:not([hidden]) .mp-empty');
+  assert.equal(await page.locator('#staffNav [data-view]:visible').count(), 5, 'Home, Products, Orders, Earnings, Account');
+  assert.equal(await page.locator('.fee-card:visible').count(), 0, 'paid: no payment banner');
 
   await page.click('#addProduct');
   await page.setInputFiles('#pdFile', require('node:path').join(__dirname, '..', '..', 'assets', 'categories', 'dairy.webp'));

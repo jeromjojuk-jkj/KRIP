@@ -32,10 +32,13 @@ const busy = new Set();
 let refreshTimer;
 let reportDays = 7;
 
+// The seller portal is also served by the shop at /seller/portal/; its API calls go to the same place.
+const BASE = location.pathname.startsWith('/seller/portal') ? '/seller/portal' : '';
+
 async function api(path, { method = 'GET', body } = {}) {
   let res;
   try {
-    res = await fetch(path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    res = await fetch(BASE + path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   } catch {
     throw new Error('No connection to the KRIP server');
   }
@@ -111,6 +114,9 @@ function show(view) {
   if (view === 'orders') loadOrders();
   if (view === 'products') loadMyProducts();
   if (view === 'sorders') loadSellerOrders();
+  if (view === 'shome') loadSellerHome();
+  if (view === 'earn') loadEarnings();
+  if (view === 'account') loadAccount();
   if (view === 'stock') loadStock();
   if (view === 'vendors') loadVendors();
   if (view === 'settings') loadSettings();
@@ -527,12 +533,14 @@ if ($('#signupView')) {
     const btn = e.target.querySelector('[type=submit]');
     btn.disabled = true;
     try {
-      const body = { shopName: val('suShop'), name: val('suName'), phone: val('suPhone'), username: val('suUser'), password: $('#suPass').value };
+      const body = { shopName: val('suShop'), name: val('suName'), phone: val('suPhone'), email: val('suEmail'),
+        username: val('suUser'), password: $('#suPass').value, agree: $('#suAgree').checked };
       const r = await api('/api/seller/signup', { method: 'POST', body });
       $('#suPass').value = '';
       history.replaceState(null, '', location.pathname);
       signedIn(r);
-      toast(`Welcome, ${r.shopName}! Add your first product.`);
+      if (r.fee && !feeOk(r.fee)) payFee();
+      else toast(`Welcome, ${r.shopName}! Add your first product.`);
     } catch (err) {
       $('#suErr').textContent = err.message;
     } finally {
@@ -578,7 +586,8 @@ function renderMyProducts() {
   $('#myCount').textContent = list.length;
   if ($('#mpMore')) $('#mpMore').hidden = list.length <= mpShown;
   const admin = PORTAL === 'admin';
-  $('#myProducts').innerHTML = list.length ? list.slice(0, admin ? mpShown : list.length).map(p => `
+  const due = !admin && me?.fee && !feeOk(me.fee);
+  $('#myProducts').innerHTML = (due ? feeBanner() : '') + (list.length ? list.slice(0, admin ? mpShown : list.length).map(p => `
     <article class="mp-card${p.inStock ? '' : ' is-out'}">
       <span class="mp-photo">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` : icon('box')}</span>
       <div class="mp-info">
@@ -598,7 +607,7 @@ function renderMyProducts() {
       <h2>Add your first product</h2>
       <p class="muted">Take a photo with your phone, set the price, and it appears in the shop straight away. Listing is free.</p>
       <button type="button" class="btn btn-primary" data-mp="add">+ Add product</button>
-    </div>`;
+    </div>`);
 }
 
 function productDialog() {
@@ -732,14 +741,14 @@ async function saveProduct(e) {
 }
 
 if ($('#productsView')) {
-  $('#addProduct').addEventListener('click', () => openProduct());
+  $('#addProduct').addEventListener('click', () => (PORTAL === 'vendor' && me?.fee && !feeOk(me.fee) ? payFee() : openProduct()));
   $('#mpSearch')?.addEventListener('input', () => { mpShown = MP_PAGE; renderMyProducts(); });
   $('#mpMore')?.addEventListener('click', () => { mpShown += MP_PAGE; renderMyProducts(); });
   $('#productsView').addEventListener('click', async e => {
     const b = e.target.closest('[data-mp]');
     if (!b || b.disabled) return;
     const p = myProducts.find(x => x.id === b.dataset.id);
-    if (b.dataset.mp === 'add') return openProduct();
+    if (b.dataset.mp === 'add') return PORTAL === 'vendor' && me?.fee && !feeOk(me.fee) ? payFee() : openProduct();
     if (b.dataset.mp === 'edit') return openProduct(p);
     if (b.dataset.mp === 'delete' && !window.confirm(`Delete "${p.name}" from the shop?`)) return;
     b.disabled = true;
@@ -757,6 +766,206 @@ if ($('#productsView')) {
       b.disabled = false;
     }
   });
+}
+
+// ---------- Sellers: registration fee, home, earnings, account ----------
+const feeOk = fee => ['paid', 'waived'].includes(fee?.status);
+const feeText = fee => inr(fee?.amount ?? 1000);
+function feeBanner() {
+  return `<div class="fee-card">
+      <div><h2>Complete your registration</h2>
+        <p>Pay the one-time registration fee of <b>${feeText(me.fee)}</b> to start listing products. No monthly charges, 0% commission.</p></div>
+      <button type="button" class="btn btn-primary" data-pay-fee>Pay ${feeText(me.fee)} now</button>
+    </div>`;
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-pay-fee]')) payFee();
+  const go = e.target.closest('[data-goto]');
+  if (go && VIEWS.includes(go.dataset.goto)) show(go.dataset.goto);
+});
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    if (document.querySelector(`script[src="${src}"]`)) return resolve();
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error('Could not open the payment page. Please check your connection.'));
+    document.head.appendChild(s);
+  });
+}
+async function razorpayFee(payment) {
+  await loadScript('https://checkout.razorpay.com/v1/checkout.js');
+  return new Promise((resolve, reject) => {
+    const rzp = new window.Razorpay({
+      key: payment.keyId, order_id: payment.orderId, amount: payment.amountPaise, currency: payment.currency || 'INR',
+      name: 'Eageto', description: 'Seller registration fee (one-time)',
+      prefill: { name: payment.name, contact: payment.phone, email: payment.email || undefined },
+      theme: { color: '#0a7f3f' }, handler: resolve,
+      modal: { ondismiss: () => reject(new Error('dismissed')) },
+    });
+    rzp.on('payment.failed', r => reject(new Error(r.error?.description || 'Payment failed')));
+    rzp.open();
+  });
+}
+function testFee(payment) { // development only: the server signs the payment the way Razorpay does
+  return new Promise((resolve, reject) => {
+    const dlg = $('#payDialog');
+    let settled = false;
+    $('#payAmount').textContent = inr(payment.amountPaise / 100);
+    const finish = async ok => {
+      if (settled) return;
+      settled = true;
+      if (dlg.open) dlg.close();
+      if (!ok) return reject(new Error('dismissed'));
+      try { resolve(await api('/api/mock/pay', { method: 'POST', body: { orderId: payment.orderId } })); } catch (err) { reject(err); }
+    };
+    $('#payConfirm').onclick = () => finish(true);
+    $('#payCancel').onclick = () => finish(false);
+    dlg.onclose = () => finish(false);
+    dlg.showModal();
+  });
+}
+let paying = false;
+async function payFee() {
+  if (paying) return;
+  paying = true;
+  try {
+    const { payment } = await api('/api/seller/fee/pay', { method: 'POST', body: {} });
+    const result = payment.provider === 'razorpay' ? await razorpayFee(payment) : await testFee(payment);
+    const { fee } = await api('/api/seller/fee/verify', { method: 'POST', body: result });
+    me.fee = fee;
+    toast('Payment received. Your seller account is active: add your first product!');
+    show(VIEWS.includes('products') ? 'products' : VIEWS[0]);
+  } catch (err) {
+    toast(err.message === 'dismissed' ? 'Payment not completed. You can pay any time from Home.' : err.message);
+    if (!$('#shomeView').hidden) loadSellerHome();
+  } finally {
+    paying = false;
+  }
+}
+
+const stat = (label, value, sub = '', tone = '') => `<div class="sh-stat ${tone}"><span>${esc(label)}</span><b>${value}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+const STATUS_TONE = { delivered: 'ok', cancelled: 'bad' };
+const orderLine = o => `<div class="sh-order"><div><b>${esc(o.id)}</b><span class="cell-sub">${fmtTime(o.createdAt)} · ${o.items.length} item${o.items.length === 1 ? '' : 's'}</span></div>
+    <span class="so-status ${STATUS_TONE[o.status] || ''}">${esc(o.statusLabel)}</span><b>${inr(o.total)}</b></div>`;
+
+async function loadSellerHome() {
+  try {
+    const d = await api('/api/seller/dashboard');
+    me.fee = d.fee;
+    const s = d.stats;
+    const first = (d.account.name || '').split(' ')[0];
+    $('#shHello').textContent = `Hello${first ? ', ' + first : ''}`;
+    $('#shFee').innerHTML = feeOk(d.fee) ? '' : feeBanner() + (d.onlinePayment ? '' : '<p class="muted small">Online payment is not switched on yet: pay at the shop and the admin will activate your account.</p>');
+    $('#shStats').innerHTML = [
+      stat('To prepare', s.toPrepare, 'orders waiting for you', s.toPrepare ? 'hot' : ''),
+      stat('Orders today', s.ordersToday),
+      stat('Sales this month', inr(s.salesMonth)),
+      stat('Due to you', inr(d.money.balance), `${inr(d.money.pending)} on the way`),
+      stat('Products live', s.live, `${s.products} listed`),
+      stat('Out of stock', s.outOfStock, '', s.outOfStock ? 'warn' : ''),
+    ].join('');
+    const pay = d.account.payout;
+    const steps = [
+      [feeOk(d.fee), `Pay the registration fee (${feeText(d.fee)})`, 'shome', true],
+      [s.products > 0, 'Add your first product', 'products'],
+      [Boolean(d.account.address && d.account.pin), 'Add your shop address', 'account'],
+      [Boolean(pay.upi || (pay.account && pay.ifsc)), 'Add UPI or bank details for payouts', 'account'],
+    ];
+    $('#shCheck').innerHTML = steps.map(([done, text, view, fee]) => `<li class="${done ? 'done' : ''}">
+        <span class="sh-tick">${done ? icon('check', 'ic-xs') : ''}</span><span>${esc(text)}</span>
+        ${done ? '' : fee ? '<button type="button" class="link-btn" data-pay-fee>Pay now</button>' : `<button type="button" class="link-btn" data-goto="${view}">Do it</button>`}</li>`).join('');
+    $('#shRecent').innerHTML = d.recent.length ? d.recent.map(orderLine).join('') : '<p class="muted small">No orders yet. They show here as soon as a customer buys your products.</p>';
+    $('#shLow').innerHTML = d.lowStock.length ? d.lowStock.map(p => `<div class="sh-order"><b>${esc(p.name)}</b>
+        <span class="mp-left ${p.stock <= 0 ? 'out' : 'low'}">${p.stock <= 0 ? 'Out of stock' : `${p.stock}${p.kg ? ' kg' : ''} left`}</span></div>`).join('')
+      : '<p class="muted small">Nothing running low. Set a stock quantity on a product to track it.</p>';
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+async function loadEarnings() {
+  try {
+    const d = await api('/api/seller/earnings');
+    const m = d.money;
+    $('#earnStats').innerHTML = [
+      stat('Earned', inr(m.earned), 'delivered orders'),
+      stat('On the way', inr(m.pending), 'not delivered yet'),
+      stat('Paid to you', inr(m.paidOut)),
+      stat('Balance due', inr(m.balance), 'to be paid to you', m.balance > 0 ? 'hot' : ''),
+    ].join('');
+    $('#earnPayouts').innerHTML = d.payouts.length ? d.payouts.map(p => `<div class="sh-order"><div><b>${inr(p.amount)}</b>
+        <span class="cell-sub">${fmtTime(p.at)}${p.ref ? ' · Ref ' + esc(p.ref) : ''}</span></div></div>`).join('')
+      : '<p class="muted small">No payouts yet. Your earnings for delivered orders are paid to the account below.</p>';
+    const p = d.payout;
+    $('#earnTo').innerHTML = p.upi || p.account ? `${p.upi ? `<p><b>UPI:</b> ${esc(p.upi)}</p>` : ''}${p.account ? `<p><b>Bank:</b> ${esc(p.bank)} · ••••${esc(p.account.slice(-4))} · ${esc(p.ifsc)}<br><span class="muted small">${esc(p.holder)}</span></p>` : ''}`
+      : '<p class="muted small">Add your UPI ID or bank account so we can pay you.</p><button type="button" class="btn btn-sm btn-primary" data-goto="account">Add payout details</button>';
+    $('#earnOrders').innerHTML = d.orders.length ? `<div class="earn-row earn-head"><span>Order</span><span>Date</span><span>Status</span><span>Your items</span></div>` +
+      d.orders.map(o => `<div class="earn-row${o.status === 'cancelled' ? ' is-cancelled' : ''}"><b>${esc(o.id)}</b><span>${fmtTime(o.createdAt)}</span>
+        <span class="so-status ${STATUS_TONE[o.status] || ''}">${esc(o.statusLabel)}</span><b>${inr(o.total)}</b></div>`).join('')
+      : '<p class="empty-state">No sales yet.</p>';
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+async function loadAccount() {
+  try {
+    const d = await api('/api/seller/dashboard');
+    me.fee = d.fee;
+    const a = d.account;
+    const set = (id, v) => { $('#' + id).value = v || ''; };
+    set('acShop', a.shopName); set('acName', a.name); set('acPhone', a.phone); set('acEmail', a.email); set('acAddress', a.address);
+    set('acPin', a.pin); set('acGstin', a.gstin); set('acFssai', a.fssai);
+    set('acUpi', a.payout.upi); set('acHolder', a.payout.holder); set('acBank', a.payout.bank); set('acAccount', a.payout.account); set('acIfsc', a.payout.ifsc);
+    const f = d.fee;
+    $('#acFee').innerHTML = f.status === 'paid' ? `<p class="pay-ok">${icon('check', 'ic-xs')} Registration fee paid: <b>${inr(f.amount)}</b></p>
+        <p class="muted small">${f.paidAt ? `Paid on ${fmtTime(f.paidAt)}` : ''}${f.paymentId && f.via !== 'admin' ? ` · Payment ID ${esc(f.paymentId)}` : ''}${f.via === 'admin' ? ' · Recorded by the shop' : ''}</p>
+        <p class="muted small">Seller since ${fmtTime(a.createdAt)} · 0% commission</p>`
+      : f.status === 'waived' ? `<p class="pay-ok">${icon('check', 'ic-xs')} Registration fee waived</p><p class="muted small">Seller since ${fmtTime(a.createdAt)}</p>`
+      : `<p class="pay-bad">Registration fee not paid yet: <b>${inr(f.amount)}</b></p><button type="button" class="btn btn-primary" data-pay-fee>Pay ${inr(f.amount)} now</button>`;
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+if ($('#accountView')) {
+  const saveForm = (form, errId, body, done) => form.addEventListener('submit', async e => {
+    e.preventDefault();
+    $('#' + errId).textContent = '';
+    const btn = form.querySelector('[type=submit]');
+    btn.disabled = true;
+    try {
+      const r = await api(body().url || '/api/seller/profile', { method: body().method || 'PUT', body: body().data });
+      done(r);
+    } catch (err) {
+      $('#' + errId).textContent = err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  saveForm($('#acctShop'), 'acShopErr', () => ({ data: { shopName: val('acShop'), name: val('acName'), phone: val('acPhone'), email: val('acEmail'),
+    address: val('acAddress'), pin: val('acPin'), gstin: val('acGstin'), fssai: val('acFssai') } }), r => {
+    me.shopName = r.account.shopName;
+    $('#staffUser').textContent = me.shopName;
+    toast('Shop details saved');
+  });
+  saveForm($('#acctPayout'), 'acPayErr', () => ({ data: { payout: { upi: val('acUpi'), holder: val('acHolder'), bank: val('acBank'),
+    account: val('acAccount'), ifsc: val('acIfsc') } } }), () => toast('Payout details saved'));
+  saveForm($('#acctPass'), 'acPassErr', () => ({ url: '/api/seller/password', method: 'POST', data: { current: $('#acCur').value, password: $('#acNew').value } }), () => {
+    $('#acCur').value = '';
+    $('#acNew').value = '';
+    toast('Password changed');
+  });
+}
+
+// Fee shown on the sign-in and registration panels (the admin can change it).
+if ($('#signupView')) {
+  fetch('/api/seller/info').then(r => (r.ok ? r.json() : null)).then(info => {
+    if (!info || !Number.isFinite(info.fee)) return;
+    $$('[data-fee]').forEach(el => { el.textContent = inr(info.fee); });
+  }).catch(() => {});
 }
 
 // ---------- Sellers: orders with my products ----------
@@ -838,16 +1047,35 @@ async function loadVendors() {
 function renderUsers(users) {
   const sellers = users.filter(u => u.seller);
   $('#sellerCount').textContent = sellers.length;
-  $('#sellerList').innerHTML = sellers.length ? sellers.map(u => `
-      <div class="user-row seller-row">
-        <div class="stock-name"><b>${esc(u.shopName)}</b><span class="cell-sub">${esc(u.name)} · ${esc(u.phone)} · @${esc(u.user)}</span></div>
-        <span class="muted small">${u.products} product${u.products === 1 ? '' : 's'}</span>
-        <span class="muted small">Joined ${fmtTime(u.createdAt)}</span>
-        <span class="user-actions">
+  const feeTag = f => (f.status === 'paid' ? `<span class="tag ok">Fee paid ${inr(f.amount)}</span>`
+    : f.status === 'waived' ? '<span class="tag ok">Fee waived</span>' : `<span class="tag bad">Fee due ${inr(f.amount)}</span>`);
+  $('#sellerList').innerHTML = sellers.length ? sellers.map(u => {
+    const p = u.payout || {};
+    const payTo = [p.upi && `UPI ${esc(p.upi)}`, p.account && `${esc(p.bank)} ••••${esc(p.account.slice(-4))} · ${esc(p.ifsc)} · ${esc(p.holder)}`].filter(Boolean).join('<br>');
+    return `
+      <div class="seller-card">
+        <div class="sc-top">
+          <div class="stock-name"><b>${esc(u.shopName)}</b><span class="cell-sub">${esc(u.name)} · ${esc(u.phone)} · @${esc(u.user)}${u.email ? ' · ' + esc(u.email) : ''}</span>
+            <span class="cell-sub">${esc([u.address, u.pin].filter(Boolean).join(', ') || 'No address yet')}${u.gstin ? ' · GSTIN ' + esc(u.gstin) : ''}${u.fssai ? ' · FSSAI ' + esc(u.fssai) : ''}</span></div>
+          ${feeTag(u.fee)}
+        </div>
+        <div class="sc-money">
+          <span><small>Products</small><b>${u.products}</b></span>
+          <span><small>Orders</small><b>${u.money.orders}</b></span>
+          <span><small>Earned</small><b>${inr(u.money.earned)}</b></span>
+          <span><small>Paid out</small><b>${inr(u.money.paidOut)}</b></span>
+          <span><small>Balance due</small><b class="${u.money.balance > 0 ? 'due' : ''}">${inr(u.money.balance)}</b></span>
+        </div>
+        <p class="muted small sc-pay">${payTo ? `Pay to: ${payTo}` : 'No payout details yet'} · Joined ${fmtTime(u.createdAt)}</p>
+        <div class="user-actions">
           <a class="btn btn-sm btn-secondary" href="tel:${esc(u.phone)}">Call</a>
+          <button type="button" class="btn btn-sm btn-primary" data-user="${esc(u.user)}" data-uact="payout" data-balance="${u.money.balance}">Record payout</button>
+          ${u.fee.status === 'due' ? `<button type="button" class="btn btn-sm btn-tint" data-user="${esc(u.user)}" data-uact="feepaid">Mark fee paid</button>
+            <button type="button" class="btn btn-sm btn-secondary" data-user="${esc(u.user)}" data-uact="waive">Waive fee</button>` : ''}
           <button type="button" class="btn btn-sm btn-danger" data-user="${esc(u.user)}" data-uact="remove">Remove</button>
-        </span>
-      </div>`).join('') : '<p class="empty-state">No sellers yet. Sellers sign up free from the link in the shop footer.</p>';
+        </div>
+      </div>`;
+  }).join('') : '<p class="empty-state">No sellers yet. Sellers register from the "Sell on Eageto" link in the shop footer.</p>';
   users = users.filter(u => !u.seller);
   $('#userList').innerHTML = `
     <div class="user-row user-head" aria-hidden="true"><span>Username</span><span>Portal</span><span>Added</span><span></span></div>
@@ -883,6 +1111,22 @@ if (PORTAL === 'admin') {
     if (!b) return;
     const user = b.dataset.user;
     try {
+      if (b.dataset.uact === 'payout') {
+        const bal = Number(b.dataset.balance) || 0;
+        const amount = window.prompt(`Amount paid to "${user}" (₹)${bal > 0 ? `. Balance due: ₹${bal}` : ''}`, bal > 0 ? String(bal) : '');
+        if (!amount) return;
+        const ref = window.prompt('Payment reference (UPI or bank transaction ID), optional') || '';
+        const { users } = await api(`/api/staff/sellers/${encodeURIComponent(user)}/payouts`, { method: 'POST', body: { amount: Number(amount), ref } });
+        renderUsers(users);
+        return toast('Payout recorded. The seller sees it in Earnings.');
+      }
+      if (b.dataset.uact === 'feepaid' || b.dataset.uact === 'waive') {
+        const paid = b.dataset.uact === 'feepaid';
+        if (!window.confirm(paid ? `Record that "${user}" paid the registration fee (cash or UPI to the shop)?` : `Waive the registration fee for "${user}"?`)) return;
+        const { users } = await api(`/api/staff/sellers/${encodeURIComponent(user)}/fee`, { method: 'POST', body: { status: paid ? 'paid' : 'waived' } });
+        renderUsers(users);
+        return toast(paid ? 'Fee marked as paid. The seller can list products now.' : 'Fee waived');
+      }
       if (b.dataset.uact === 'reset') {
         const password = window.prompt(`New password for "${user}" (8 or more characters). They will be signed out.`);
         if (!password) return;
@@ -924,6 +1168,7 @@ if (PORTAL === 'admin') {
         body: {
           pricing: { freeDeliveryThreshold: val('setFree'), storeFee: val('setStoreFee'), ratePerKm: val('setRate'), courierMinimum: val('setMin') },
           liveQuotes: $('#setLive').checked,
+          sellerFee: val('setSellerFee'),
           pickup: {
             name: val('pkName'), phone: val('pkPhone'), address: val('pkAddress'), pin: val('pkPin'), email: val('pkEmail'),
             lat: val('pkLat'), lon: val('pkLon'), shiprocketLocation: val('pkSrLoc'),
@@ -967,6 +1212,7 @@ async function loadSettings() {
     $('#setRate').value = s.pricing.ratePerKm ?? '';
     $('#setMin').value = s.pricing.courierMinimum ?? '';
     $('#setLive').checked = Boolean(s.liveQuotes);
+    $('#setSellerFee').value = Number.isInteger(s.sellerFee) ? s.sellerFee : 1000;
     $('#pkName').value = s.pickup.name || '';
     $('#pkPhone').value = s.pickup.phone || '';
     $('#pkAddress').value = s.pickup.address || '';

@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Sell on Eageto · Seller registration</title>
+  <meta name="description" content="Sell your products on Eageto. One-time registration fee, no commission on sales, your own seller account for products, orders and earnings." />
+  <meta name="theme-color" content="#0a7f3f" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a7f3f'/%3E%3Ctext x='16' y='22.5' font-family='Arial,sans-serif' font-size='19' font-weight='800' text-anchor='middle' fill='%23fff'%3Ee%3C/text%3E%3C/svg%3E" />
+  <link rel="preload" href="assets/fonts/poppins-latin-400.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="assets/fonts/poppins-latin-700.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    body.seller-page { background: #f2f4f3; color: var(--ink); border-top: 6px solid var(--brand); }
+    .sp-wrap { max-width: 1180px; margin: 0 auto; padding: 18px 16px 64px; }
+    .sp-back { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: var(--ink); text-decoration: none; padding: 6px 2px; }
+    .sp-back:hover { color: var(--brand); }
+    .sp-back svg { width: 20px; height: 20px; }
+
+    .sp-hero { margin-top: 14px; background: #161a18; color: #e7ece9; border-radius: 28px; padding: 44px 48px; position: relative; overflow: hidden; }
+    .sp-hero::after { content: ''; position: absolute; right: -80px; top: -80px; width: 360px; height: 360px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(25, 179, 93, .28), rgba(25, 179, 93, 0) 70%); pointer-events: none; }
+    .sp-hero > * { position: relative; z-index: 1; }
+    .sp-kicker { color: #5fe39a; font-weight: 800; letter-spacing: .18em; font-size: 13px; text-transform: uppercase; margin: 0 0 10px; }
+    .sp-hero h1 { color: #fff; font-size: clamp(30px, 4.4vw, 46px); line-height: 1.1; font-weight: 800; letter-spacing: -.02em; margin: 0 0 16px; }
+    .sp-hero p.lead { max-width: 690px; font-size: 18px; line-height: 1.6; margin: 0 0 26px; }
+    .sp-hero .hl { color: #5fe39a; font-weight: 800; }
+    .sp-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    .sp-btn { display: inline-flex; align-items: center; justify-content: center; gap: .3em; height: 58px; padding: 0 28px; border-radius: 12px;
+      font-weight: 800; font-size: 17px; text-decoration: none; border: 1.5px solid transparent; }
+    .sp-btn.primary { background: #19b35d; color: #06210f; }
+    .sp-btn.primary:hover { background: #2fc56f; }
+    .sp-btn.ghost { border-color: #4a504d; color: #fff; }
+    .sp-btn.ghost:hover { border-color: #8a918d; }
+    .sp-hero-facts { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 26px; color: #b9c2bd; font-size: 14px; }
+    .sp-hero-facts span::before { content: '✓'; color: #5fe39a; font-weight: 800; margin-right: 7px; }
+
+    .sp-h2 { font-size: 24px; font-weight: 800; margin: 44px 0 4px; letter-spacing: -.01em; }
+    .sp-sub { color: var(--muted); margin: 0 0 18px; font-size: 15.5px; }
+
+    .sp-plans { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+    .sp-plan { background: #fff; border: 1.5px solid var(--line); border-radius: 20px; padding: 26px; position: relative; }
+    .sp-plan.main { border: 2px solid #19b35d; box-shadow: 0 14px 34px rgba(6, 60, 30, .08); }
+    .sp-badge { display: inline-block; background: #19b35d; color: #06210f; font-weight: 800; font-size: 13px; padding: 4px 12px; border-radius: 999px; margin-bottom: 12px; }
+    .sp-plan h3 { font-size: 21px; font-weight: 800; margin: 0 0 6px; }
+    .sp-price { font-size: 38px; font-weight: 800; letter-spacing: -.02em; margin: 0 0 16px; }
+    .sp-price small { font-size: 17px; font-weight: 500; color: var(--muted); letter-spacing: 0; margin-left: 4px; }
+    .sp-list { list-style: none; padding: 0; margin: 0 0 22px; display: grid; gap: 10px; }
+    .sp-list li { padding-left: 26px; position: relative; line-height: 1.45; }
+    .sp-list li::before { content: '✓'; position: absolute; left: 2px; color: var(--brand); font-weight: 800; }
+    .sp-plan .sp-btn { width: 100%; }
+    .sp-plan .sp-btn.primary { background: var(--brand); color: #fff; }
+    .sp-plan .sp-btn.primary:hover { background: var(--brand-hover); }
+    .sp-zero { display: grid; gap: 14px; align-content: start; }
+    .sp-zero .big { font-size: 52px; font-weight: 800; color: var(--brand); line-height: 1; margin: 0; }
+    .sp-zero p { margin: 0; color: var(--ink-2); line-height: 1.55; }
+
+    .sp-steps { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); counter-reset: step; padding: 0; margin: 0; list-style: none; }
+    .sp-steps li { background: #fff; border: 1.5px solid var(--line); border-radius: 18px; padding: 20px 20px 20px 70px; position: relative; counter-increment: step; }
+    .sp-steps li::before { content: counter(step); position: absolute; left: 20px; top: 20px; width: 34px; height: 34px; border-radius: 50%;
+      background: var(--brand-tint); color: var(--brand); font-weight: 800; display: grid; place-items: center; }
+    .sp-steps b { display: block; margin-bottom: 4px; font-size: 16px; }
+    .sp-steps span { color: var(--ink-2); font-size: 14.5px; line-height: 1.5; }
+
+    .sp-features { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+    .sp-feature { background: #fff; border: 1.5px solid var(--line); border-radius: 18px; padding: 20px; }
+    .sp-feature .ic-wrap { width: 42px; height: 42px; border-radius: 12px; background: var(--brand-tint); color: var(--brand); display: grid; place-items: center; margin-bottom: 12px; }
+    .sp-feature .ic-wrap svg { width: 22px; height: 22px; }
+    .sp-feature b { display: block; font-size: 16px; margin-bottom: 4px; }
+    .sp-feature span { color: var(--ink-2); font-size: 14.5px; line-height: 1.5; }
+
+    .sp-faq { background: #fff; border: 1.5px solid var(--line); border-radius: 18px; padding: 6px 20px; }
+    .sp-faq details { border-bottom: 1px solid var(--line); padding: 14px 0; }
+    .sp-faq details:last-child { border-bottom: 0; }
+    .sp-faq summary { font-weight: 700; cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+    .sp-faq summary::after { content: '+'; color: var(--brand); font-weight: 800; font-size: 20px; line-height: 1; }
+    .sp-faq details[open] summary::after { content: '−'; }
+    .sp-faq p { margin: 10px 0 0; color: var(--ink-2); line-height: 1.6; }
+
+    .sp-end { margin-top: 40px; background: var(--brand); color: #fff; border-radius: 22px; padding: 28px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+    .sp-end h2 { color: #fff; margin: 0 0 4px; font-size: 22px; font-weight: 800; }
+    .sp-end p { margin: 0; opacity: .92; }
+    .sp-end .sp-btn { background: #fff; color: var(--brand-deep); }
+
+    @media (min-width: 760px) {
+      .sp-plans { grid-template-columns: 1.25fr 1fr; }
+      .sp-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .sp-steps li { padding: 70px 20px 20px; }
+      .sp-features { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 600px) {
+      .sp-hero { padding: 30px 22px; border-radius: 22px; }
+      .sp-hero p.lead { font-size: 16px; }
+      .sp-btn { height: 52px; padding: 0 20px; font-size: 16px; flex: 1 1 auto; }
+    }
+  </style>
+</head>
+<body class="seller-page">
+  <script src="icons.js"></script>
+  <div class="sp-wrap">
+    <a class="sp-back" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>Back</a>
+
+    <section class="sp-hero" aria-labelledby="spTitle">
+      <p class="sp-kicker">Eageto marketplace</p>
+      <h1 id="spTitle">Sell your products on Eageto</h1>
+      <p class="lead">Pay a one-time registration fee of <b class="hl" data-fee>₹1,000</b>, list your products, and we pack and deliver your orders to customers near you. You keep <span class="hl">100% of every sale</span>: no commission.</p>
+      <div class="sp-actions">
+        <a class="sp-btn primary" href="/seller/portal/#signup">Register as a seller</a>
+        <a class="sp-btn ghost" href="/seller/portal/">Seller sign in</a>
+      </div>
+      <div class="sp-hero-facts"><span>One-time fee, no monthly charges</span><span>0% commission</span><span>Pay online with UPI or card</span><span>Start listing right after payment</span></div>
+    </section>
+
+    <h2 class="sp-h2">Seller registration</h2>
+    <p class="sp-sub">One-time fee: no monthly charges and no commission on sales.</p>
+    <div class="sp-plans">
+      <article class="sp-plan main">
+        <span class="sp-badge">Everything included</span>
+        <h3>Eageto Seller</h3>
+        <p class="sp-price"><span data-fee>₹1,000</span><small>one-time</small></p>
+        <ul class="sp-list">
+          <li>Your own seller account with a simple dashboard</li>
+          <li>List up to 2,000 products, each with a photo from your phone</li>
+          <li>Photos cleaned up to a white background automatically</li>
+          <li>Set and change your own price, MRP, pack size and stock</li>
+          <li>Stock goes down by itself with every order</li>
+          <li>Orders on your phone: pack and tap “ready”; we deliver</li>
+          <li>Earnings page: what you sold, what is paid to you, what is due</li>
+          <li>Payouts to your UPI ID or bank account</li>
+          <li><b>0% commission:</b> you keep the full selling price</li>
+        </ul>
+        <a class="sp-btn primary" href="/seller/portal/#signup">Register and pay <span data-fee>₹1,000</span></a>
+      </article>
+      <article class="sp-plan sp-zero">
+        <p class="big">0%</p>
+        <h3>commission on sales</h3>
+        <p>Sell a product for ₹100 and the full ₹100 is yours. There is no cut taken from your sales and no monthly fee to keep your products listed.</p>
+        <p>The registration fee is paid once, online, when you open your account. You can start adding products straight after.</p>
+      </article>
+    </div>
+
+    <h2 class="sp-h2">How it works</h2>
+    <p class="sp-sub">From sign-up to your first order in a few minutes.</p>
+    <ol class="sp-steps">
+      <li><b>Register</b><span>Shop name, your name, mobile number, a username and a password.</span></li>
+      <li><b>Pay <span data-fee>₹1,000</span> once</b><span>UPI, card or net banking. Your account is active as soon as it is paid.</span></li>
+      <li><b>Add your products</b><span>Take a photo, set the price and stock. They appear in the shop right away.</span></li>
+      <li><b>Get orders and get paid</b><span>Pack your items and mark them ready. We deliver; your earnings are paid to you.</span></li>
+    </ol>
+
+    <h2 class="sp-h2">Your seller account</h2>
+    <p class="sp-sub">Everything you need, in one place, built for a phone.</p>
+    <div class="sp-features">
+      <div class="sp-feature"><span class="ic-wrap"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg></span><b>Dashboard</b><span>Orders to prepare, today’s orders, this month’s sales, low stock and what is due to you.</span></div>
+      <div class="sp-feature"><span class="ic-wrap"><svg class="ic" aria-hidden="true"><use href="#i-box"/></svg></span><b>Products</b><span>Add, edit and remove products. Price, MRP, size, category, stock and photo, any time.</span></div>
+      <div class="sp-feature"><span class="ic-wrap"><svg class="ic" aria-hidden="true"><use href="#i-bag"/></svg></span><b>Orders</b><span>See only your items in each order and mark them ready. Customers’ details stay private.</span></div>
+      <div class="sp-feature"><span class="ic-wrap"><svg class="ic" aria-hidden="true"><use href="#i-cash"/></svg></span><b>Earnings and payouts</b><span>Sales delivered, sales on the way, paid to you and balance due, with every payout listed.</span></div>
+      <div class="sp-feature"><span class="ic-wrap"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg></span><b>Shop profile</b><span>Shop address, GSTIN and FSSAI numbers, and your UPI or bank details for payouts.</span></div>
+      <div class="sp-feature"><span class="ic-wrap"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span><b>Safe and simple</b><span>Your own sign-in and password. Change your password whenever you like.</span></div>
+    </div>
+
+    <h2 class="sp-h2">Questions</h2>
+    <div class="sp-faq">
+      <details><summary>Is the registration fee paid every month?</summary><p>No. It is paid once, when you open your seller account. There are no monthly charges.</p></details>
+      <details><summary>Does Eageto take a commission on my sales?</summary><p>No. There is no commission: you keep the full selling price of every product you sell.</p></details>
+      <details><summary>How do I pay the fee?</summary><p>Online, right after you register: UPI, debit or credit card, or net banking. If you would rather pay at the shop, contact us and the admin will activate your account.</p></details>
+      <details><summary>Who delivers the orders?</summary><p>Eageto does. You pack your items and tap “Mark my items ready” in your account; our team picks up and delivers the order to the customer.</p></details>
+      <details><summary>How do I receive my money?</summary><p>Add your UPI ID or bank account in your account. Your earnings for delivered orders are paid to you, and every payout is listed on your Earnings page.</p></details>
+      <details><summary>What can I sell?</summary><p>Groceries, fruit and vegetables, snacks and drinks, personal care and household items, in any of the shop’s 29 categories. Food sellers should add their FSSAI licence number.</p></details>
+    </div>
+
+    <section class="sp-end">
+      <div><h2>Ready to start selling?</h2><p>Register now: <span data-fee>₹1,000</span> one-time, 0% commission.</p></div>
+      <a class="sp-btn" href="/seller/portal/#signup">Register as a seller</a>
+    </section>
+  </div>
+  <script>
+    // The admin can change the fee; show the current amount.
+    fetch('/api/seller/info').then(r => (r.ok ? r.json() : null)).then(info => {
+      if (!info || !Number.isFinite(info.fee)) return;
+      const text = info.fee > 0 ? '₹' + info.fee.toLocaleString('en-IN') : '₹0';
+      document.querySelectorAll('[data-fee]').forEach(el => { el.textContent = text; });
+    }).catch(() => {});
+  </script>
+</body>
+</html>
