@@ -799,22 +799,22 @@ body.lock .toast.show { transform: translate(-50%, 0); }
   perspective: 1000px;
 }
 .intro.out { animation: introOut .55s var(--ease-out) forwards; pointer-events: none; }
-.intro.out { animation-duration: .42s; }
+.intro.out { animation-duration: .3s; }
 @keyframes introOut { to { opacity: 0; transform: rotateX(18deg) translateY(-6%) scale(1.08); } }
 .intro-stage { display: grid; justify-items: center; gap: 18px; transform-style: preserve-3d; }
 /* Logo: rings ripple out, the logo flips in with a bounce, a shine sweeps across it, then it breathes once */
 .intro-logo-wrap { position: relative; width: 150px; height: 150px; display: grid; place-items: center; transform-style: preserve-3d; }
 .intro-ring {
   position: absolute; inset: 10px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, .55); opacity: 0;
-  animation: ringOut 1s cubic-bezier(.2, .7, .3, 1) forwards;
+  animation: ringOut .6s cubic-bezier(.2, .7, .3, 1) forwards;
 }
-.intro-ring.r1 { animation-delay: .35s; }
-.intro-ring.r2 { animation-delay: .48s; border-color: rgba(140, 240, 170, .5); }
-.intro-ring.r3 { animation-delay: .61s; border-width: 2px; }
+.intro-ring.r1 { animation-delay: .2s; }
+.intro-ring.r2 { animation-delay: .27s; border-color: rgba(140, 240, 170, .5); }
+.intro-ring.r3 { animation-delay: .34s; border-width: 2px; }
 @keyframes ringOut { 0% { transform: scale(.5); opacity: .9; } 100% { transform: scale(2.6); opacity: 0; } }
 .intro-logo-spin {
   position: relative; width: 150px; height: 150px; transform-style: preserve-3d;
-  animation: logoIn .8s cubic-bezier(.3, 1.4, .5, 1) both, logoBreathe .45s .95s ease-in-out both;
+  animation: logoIn .5s cubic-bezier(.3, 1.4, .5, 1) both, logoBreathe .2s .5s ease-in-out both;
 }
 .intro-logo { width: 100%; height: 100%; display: block; filter: drop-shadow(0 18px 30px rgba(0, 30, 12, .4)); }
 @keyframes logoIn {
@@ -830,18 +830,18 @@ body.lock .toast.show { transform: translate(-50%, 0); }
   -webkit-mask: url(assets/brand/mark-white-512.png) center / contain no-repeat; mask: url(assets/brand/mark-white-512.png) center / contain no-repeat;
   background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, .95) 50%, transparent 65%) no-repeat;
   background-size: 250% 100%; background-position: 150% 0; mix-blend-mode: screen;
-  animation: shine .6s .65s ease-in-out forwards;
+  animation: shine .3s .38s ease-in-out forwards;
 }
 @keyframes shine { to { background-position: -50% 0; } }
 .intro-word { display: flex; font-size: 46px; font-weight: 800; letter-spacing: -.01em; line-height: 1; perspective: 500px; }
-.intro-word span { display: inline-block; transform-origin: 50% 100%; animation: letterIn .4s var(--spring) both; }
-.intro-word span:nth-child(1) { animation-delay: .45s; } .intro-word span:nth-child(2) { animation-delay: .49s; }
-.intro-word span:nth-child(3) { animation-delay: .53s; } .intro-word span:nth-child(4) { animation-delay: .57s; }
-.intro-word span:nth-child(5) { animation-delay: .61s; } .intro-word span:nth-child(6) { animation-delay: .65s; }
-.intro-word span:nth-child(7) { animation-delay: .69s; } .intro-word span:nth-child(8) { animation-delay: .73s; }
-.intro-word span:nth-child(9) { animation-delay: .77s; }
+.intro-word span { display: inline-block; transform-origin: 50% 100%; animation: letterIn .25s var(--spring) both; }
+.intro-word span:nth-child(1) { animation-delay: .22s; } .intro-word span:nth-child(2) { animation-delay: .245s; }
+.intro-word span:nth-child(3) { animation-delay: .27s; } .intro-word span:nth-child(4) { animation-delay: .295s; }
+.intro-word span:nth-child(5) { animation-delay: .32s; } .intro-word span:nth-child(6) { animation-delay: .345s; }
+.intro-word span:nth-child(7) { animation-delay: .37s; } .intro-word span:nth-child(8) { animation-delay: .395s; }
+.intro-word span:nth-child(9) { animation-delay: .42s; }
 @keyframes letterIn { from { transform: rotateX(-95deg) translateY(10px); opacity: 0; } }
-.intro-sub { font-size: 12px; font-weight: 700; letter-spacing: .24em; text-transform: uppercase; opacity: 0; animation: fadeUp .4s .85s var(--ease-out) forwards; }
+.intro-sub { font-size: 12px; font-weight: 700; letter-spacing: .24em; text-transform: uppercase; opacity: 0; animation: fadeUp .25s .42s var(--ease-out) forwards; }
 @keyframes fadeUp { from { transform: translateY(8px); } to { opacity: .9; transform: none; } }
 
 .motion [data-reveal] { opacity: 0; transform: perspective(1000px) rotateX(10deg) translateY(26px); transform-origin: 50% 0; transition: opacity .6s var(--ease-out), transform .7s var(--ease-out); }
