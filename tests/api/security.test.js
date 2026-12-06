@@ -35,7 +35,7 @@ test('each site serves only its own pages — never code, spreadsheets, delivery
     for (const path of paths) assert.equal((await page(site, path)).status, 200, `${site} ${path}`);
   }
   assert.match((await page('admin', '/')).text, /Admin portal/);
-  assert.match((await page('vendor', '/')).text, /Vendor portal/);
+  assert.match((await page('vendor', '/')).text, /Seller portal/);
 
   const notHere = {
     shop: ['/admin', '/admin.html', '/vendor.html', '/portal.js'],
@@ -147,7 +147,7 @@ test('with their own web addresses, all three sites can share one port', async (
   try {
     const on = host => getWithHost(one.base, host);
     assert.match((await on('admin.example.in')).text, /Admin portal/);
-    assert.match((await on('vendor.example.in')).text, /Vendor portal/);
+    assert.match((await on('vendor.example.in')).text, /Seller portal/);
     assert.match((await on('shop.example.in')).text, /Eageto/);
     assert.match((await on('203.0.113.9:8080')).text, /Eageto/, 'unknown addresses get the shop');
   } finally {

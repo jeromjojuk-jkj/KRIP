@@ -219,3 +219,58 @@ dialog.photo-dlg { width: min(520px, calc(100% - 24px)); }
 .ph-more { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 12px; }
 .link-btn { font-size: 13px; font-weight: 600; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
 .link-btn:hover { color: var(--brand); }
+
+/* ---------- Seller portal ---------- */
+.staff-nav .tab[hidden] { display: none; }
+.signup-cta { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); display: grid; gap: 10px; justify-items: start; }
+.signup-cta p { font-size: 14px; }
+.free-badge { display: inline-flex; padding: 4px 10px; border-radius: 999px; background: var(--brand-tint); color: var(--brand); font-size: 12.5px; font-weight: 700; }
+.signup-panel { max-width: 480px; }
+.free-points { margin: 4px 0 18px; display: grid; gap: 8px; list-style: none; padding: 0; }
+.free-points li { position: relative; padding-left: 24px; font-size: 14px; color: var(--ink-2); }
+.free-points li::before { content: ''; position: absolute; left: 4px; top: 6px; width: 9px; height: 5px; border: 2px solid var(--brand); border-top: 0; border-right: 0; transform: rotate(-45deg); }
+.login-help .link-btn { font-size: inherit; }
+.view-title { font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 8px; margin-right: auto; }
+.my-products { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+.mp-card { display: grid; gap: 10px; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+.mp-card.is-out { opacity: .7; }
+.mp-photo { aspect-ratio: 1; display: grid; place-items: center; background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.mp-photo img { width: 100%; height: 100%; object-fit: contain; padding: 6%; }
+.mp-photo .ic { width: 36%; height: 36%; color: var(--line-2); }
+.mp-info { display: grid; gap: 2px; min-width: 0; }
+.mp-info b { font-size: 14px; font-weight: 700; line-height: 1.3; }
+.mp-price { font-weight: 800; font-size: 15px; margin-top: 4px; }
+.mp-price s { color: var(--muted); font-weight: 500; font-size: 12.5px; }
+.mp-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.mp-actions .btn:first-child { flex-basis: 100%; }
+.mp-actions .btn { flex: 1; }
+.mp-empty { grid-column: 1 / -1; display: grid; justify-items: center; gap: 10px; padding: 56px 20px; text-align: center; background: var(--surface); border: 1.5px dashed var(--line-2); border-radius: 18px; }
+.mp-empty-ic { width: 64px; height: 64px; display: grid; place-items: center; border-radius: 50%; background: var(--brand-tint); color: var(--brand); }
+.mp-empty-ic .ic { width: 30px; height: 30px; }
+.mp-empty h2 { font-size: 18px; font-weight: 800; }
+.mp-empty p { max-width: 380px; }
+.pd-form { display: grid; gap: 12px; }
+.pd-photo-row { display: grid; grid-template-columns: 150px 1fr; gap: 14px; align-items: start; }
+.pd-photo { cursor: pointer; }
+.pd-photo .ph-empty .ic { width: 26px; height: 26px; color: var(--brand); }
+.pd-photo-help { display: grid; gap: 4px; }
+.pd-photo-help .ph-tips { margin-top: 4px; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.check input { width: 18px; height: 18px; accent-color: var(--brand); }
+.seller-orders { display: grid; gap: 12px; }
+.so-card { padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; display: grid; gap: 10px; }
+.so-card header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.so-status { margin-left: auto; font-size: 13px; font-weight: 700; color: var(--brand); }
+.so-card ul { list-style: none; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+.so-card li { display: flex; justify-content: space-between; gap: 12px; }
+.so-card footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; }
+.so-card footer .pay-ok { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-size: 13px; }
+.row-btns { display: flex; gap: 6px; }
+.seller-row { grid-template-columns: minmax(0, 1.4fr) auto auto auto; }
+.seller-by { display: block; font-size: 11.5px; color: var(--brand); font-weight: 600; }
+@media (max-width: 560px) {
+  .pd-photo-row { grid-template-columns: 110px 1fr; }
+  .my-products { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .mp-actions .btn { flex-basis: 100%; }
+  .seller-row { grid-template-columns: 1fr; }
+}

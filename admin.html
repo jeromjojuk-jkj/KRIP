@@ -21,7 +21,7 @@
       <nav class="staff-nav" id="staffNav" aria-label="Admin sections" hidden>
         <button type="button" class="tab on" data-view="orders">Orders</button>
         <button type="button" class="tab" data-view="stock">Stock</button>
-        <button type="button" class="tab" data-view="vendors">Vendors</button>
+        <button type="button" class="tab" data-view="vendors">Sellers</button>
         <button type="button" class="tab" data-view="settings">Settings</button>
         <button type="button" class="tab" data-view="report">Report</button>
       </nav>
@@ -75,7 +75,7 @@
       <div class="toolbar">
         <label class="search staff-search stock-search">
           <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
-          <input id="stockSearch" type="search" placeholder="Find a product: stock or photo" aria-label="Find a product" />
+          <input id="stockSearch" type="search" placeholder="Find a product to mark out of stock or remove" aria-label="Find a product" />
         </label>
       </div>
       <div class="panel stock-panel" id="stockResultsWrap" hidden>
@@ -87,22 +87,17 @@
         <p class="muted small">Customers see these as “Out of stock” and cannot order them.</p>
         <div class="stock-list" id="outList"></div>
       </div>
-      <div class="panel stock-panel">
-        <h2>Need a photo <span class="count-pill" id="noPhotoCount">0</span></h2>
-        <p class="muted small">Tap a product’s picture to take or upload a photo. It is cleaned up automatically: plain white background, product centred. Tap any picture above to replace a poor one.</p>
-        <div class="stock-list" id="noPhotoList"></div>
-      </div>
     </section>
 
     <!-- Vendors -->
     <section id="vendorsView" hidden>
       <div class="panel share-panel">
         <div class="set-intro">
-          <h2>Share the vendor portal</h2>
-          <p class="muted">Give your shop staff this link and a vendor account. They can handle orders, dispatch and stock. They cannot see settings, delivery margins or reports.</p>
+          <h2>Sellers and staff</h2>
+          <p class="muted">Sellers sign up free on the seller portal (linked in the shop footer) and list their own products. Shop staff use the same portal with an account you add below: they pack, dispatch and deliver every order. Neither can see settings, delivery margins or reports.</p>
         </div>
         <div class="links">
-          <div class="link-box"><span>Vendor portal</span><code id="vendorLink"></code>
+          <div class="link-box"><span>Seller portal</span><code id="vendorLink"></code>
             <button type="button" class="btn btn-sm btn-tint" data-copy="vendorLink">Copy</button></div>
           <div class="link-box"><span>Shop (customers)</span><code id="shopLink"></code>
             <button type="button" class="btn btn-sm btn-secondary" data-copy="shopLink">Copy</button></div>
@@ -114,8 +109,8 @@
       <form id="newVendorForm" class="panel settings" novalidate>
         <div class="set-section">
           <div class="set-intro">
-            <h2>Add a vendor account</h2>
-            <p class="muted">One account per person: everyone has their own password, and you can remove one person's access without affecting the others.</p>
+            <h2>Add a shop staff account</h2>
+            <p class="muted">For the people who pack and deliver orders. One account per person: everyone has their own password, and you can remove one person's access without affecting the others.</p>
           </div>
           <div class="set-fields two">
             <label class="field"><span class="field-label">Username</span>
@@ -133,7 +128,13 @@
       </form>
 
       <div class="panel">
-        <div class="panel-head"><h2>Accounts</h2></div>
+        <div class="panel-head"><h2>Sellers <span class="count-pill" id="sellerCount">0</span></h2></div>
+        <p class="muted small">Removing a seller also removes their products from the shop.</p>
+        <div id="sellerList"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>Admin and shop staff</h2></div>
         <div id="userList"></div>
       </div>
     </section>

@@ -6,7 +6,7 @@ A quick-commerce shop for Eageto in Chennai. It is three websites, each on its o
 | --- | --- | --- |
 | **Shop** | customers | browse, cart, checkout, online payment or cash on delivery, live tracking |
 | **Admin portal** | the owner | everything: orders, stock, vendor accounts and the links to share, prices and delivery settings, delivery report |
-| **Vendor portal** | the shop staff | orders (pack, dispatch with Shiprocket Quick, track, cash collected) and stock |
+| **Seller portal** | sellers (free sign-up) and the shop staff | sellers: their products and their part of each order; staff: orders (pack, dispatch with Shiprocket Quick, track, cash collected) and stock |
 
 The server handles delivery charges, orders, online payment (Razorpay), Shiprocket Quick dispatch and tracking. See [Deploy](#deploy) for putting the three links online.
 
@@ -24,7 +24,8 @@ There are no npm dependencies and no build step. The storefront is green and whi
   - a picture grid for every category
   - a "Top deals" row and one product row per category
 - **Category pages:** a side rail with the pictures of the other categories in the same section, and a grid you can sort by price or discount. Search covers the whole shop.
-- **Catalogue:** about 6,100 products from the store's own product list, sorted into **29 categories, each with its own picture**. Loose fruit and vegetables are sold by weight, 250 g at a time.
+- **Products from sellers:** the shop starts empty. Sellers open a **free seller account (₹0 registration fee)** from the link in the shop footer and add their own products, each with a photo; a product appears in the shop as soon as it is saved. Products sit in **29 categories, each with its own picture**; a category shows only once it has products. Loose items can be sold by weight, 250 g at a time. Each product card says which seller it is from.
+- **Empty shop:** until sellers add products, the home page says the shop is opening soon and invites sellers to join.
 - **Product cards:** an ADD button on the photo that flips into a − qty + counter, pack size and category chips, the delivery time, and price with MRP and discount. Category and search pages show 48 products at a time, with a "Show more" button.
 - **Free-delivery bar:** when the owner sets a free-delivery amount, a bar above the bottom navigation counts down ("Add ₹40 more for FREE delivery"). Tapping it explains the rule.
 - **Bottom navigation (phones):** Home, Order again, Categories and Offers.
@@ -41,30 +42,27 @@ There are no npm dependencies and no build step. The storefront is green and whi
 - **My Orders:** orders placed on this device, with **Track** and one-click **Reorder**
 - **Out of stock:** items the shop marks out of stock show "Out of stock" instead of ADD, and orders with them are refused with a clear message
 - **Delivery instructions and change for cash:** at checkout the customer can choose "Call when you arrive", "Leave at the door", "Leave with security" or "Don't ring the bell", add a short note for the rider, and (cash on delivery) say which note they will pay with. The portals show it on the order, including how much change the rider should carry.
-- **Admin portal and vendor portal:** separate links with separate sign-ins; see [Admin portal and vendor portal](#admin-portal-and-vendor-portal)
+- **Admin portal and seller portal:** separate links with separate sign-ins; see [Admin portal and seller portal](#admin-portal-and-seller-portal)
 - **Phones:** a floating "View cart" button at the bottom of the screen
 
-## Product catalogue
+## Products and sellers
 
-The products come from the store's spreadsheets (`Product code`, `Product name`, `Category`, `Unit`, `MRP`, `Selling price`, `Image URL`, …). `tools/build_products.py` turns them into `data/products.js`, which holds **only** what customers may see: code, name, department, selling price, MRP, pack size, image link and whether the item is sold by kg. **Cost price, GST, barcodes, PLU and reorder levels are never copied**, and a test checks this.
+There is no fixed catalogue: **every product is listed by a seller.** `data/products.js` only names the 29 categories and four home-page sections; the server adds the sellers' products when it serves that file, so the shop and the portals always show what is listed right now.
 
-- **Keep the spreadsheets in `private/`.** Git ignores that folder. Never commit them or put them on a website: they contain cost prices.
-- **Updating the catalogue:** export the spreadsheets again, put them in `private/`, then run the builder (needs `pip install openpyxl`). When a product appears in several files, later files win for any value they fill in, e.g. image links.
+**How a seller joins (free).** In the shop footer, **Sell on Eageto → Create free seller account** (or **Seller sign in**). The link is `/seller` on the shop, which sends people to the seller portal wherever it is hosted. Sign-up asks for the shop name, the seller's name, a mobile number, a username and a password. There is **no registration fee** and nothing to approve: the account works at once.
 
-```bash
-python3 tools/build_products.py private/Madhuram_Product_with_image_1.xlsx private/Product_with_image_2.xlsx --report catalogue-report.csv
-```
+**What a seller can do** (seller portal):
+- **My products:** add a product with a **photo** (required), name, category, selling price, MRP and pack size, or mark it as sold loose by the kg. Edit, delete, or mark out of stock / back in stock. Up to 2,000 products per seller.
+- **My orders:** orders that include their products, showing **only their own items**, the area and the order status, never the customer's phone or address. They pack their items and tap **Mark my items ready**.
 
-The builder skips products with no selling price, and billing-counter lines such as "Carry Bag" and "Parcel Rs 5". The report lists those, plus:
-- products priced above MRP
-- products with no image
-- products that no rule matched (they go to "Packaged Food")
-- MRPs more than 2.5 times the selling price (treated as typos and not shown)
-- a second file showing which category each product was put in
+**Photos.** The seller's photo is cleaned up in the browser before upload: a plain background becomes pure white and the product is centred on a white square with the same margin as every other product, so the shop looks like one tidy catalogue. If the background is busy, the seller is told how to take a better one. Tips are shown in the form: a full, sealed pack on a white sheet, daylight, label facing the camera, product filling most of the frame. Photos are stored in the database (up to 300 KB each, JPEG or WebP) and served by the shop.
+
+**What the owner controls** (admin portal):
+- **Sellers:** every seller with their shop name, name, phone and number of products. **Remove** signs them out and takes all their products off the shop.
+- **Stock:** search any product (by name or seller) to mark it out of stock or **Remove** it from the shop.
+- **Orders:** each line shows which seller it comes from and whether they marked it ready. The shop's own staff pack, dispatch and deliver the whole order as before.
 
 ### Categories
-
-The store's own categories are too mixed to show customers ("Flour Items" contains pencils and water jugs), so products are sorted by keyword and brand rules on the product name. When no rule matches, the store category decides; anything still unsorted goes to **Packaged Food** and is listed in the report.
 
 There are 29 categories in four home-page sections. Each has a picture in `assets/categories/<id>.webp`:
 
@@ -75,32 +73,7 @@ There are 29 categories in four home-page sections. Each has a picture in `asset
 | Beauty & Personal Care | `bath`, `hair`, `skin`, `oral`, `fragrance`, `grooming`, `baby`, `health` |
 | Household Essentials | `cleaning`, `laundry`, `fresheners`, `pooja`, `kitchen`, `kids` |
 
-Fresh produce (the store's "Vegetables" category) is split into vegetables, fruits and exotics. Juices, shakes, burgers and sandwiches with no size or brand in their name are the shop's own counter items, so they go to **Fresh Juice & Snacks**.
-
-To move a product, add a line to `data/category-overrides.csv` and re-run the builder.
-
-```csv
-code,department
-10002,hair
-```
-
-### Product images
-
-The spreadsheet's image links come from many websites, so they arrive in every size, background and quality. Two things make them look like one professional set:
-
-**1. Clean up the catalogue photos (GitHub Actions).** On GitHub open **Actions → Product photos → Run workflow**. It runs `tools/build_images.py`, which downloads every photo and:
-
-- trims borders, turns a plain background (white, grey or any single colour) into pure white, and centres the product on a 400 × 400 white square with the same margin as every other product;
-- evens out dull colours and sharpens small photos;
-- **leaves out** photos that can't look professional: too small, blurry, too dark, a busy background (a table, a room, a hand) or a product that is tiny in the frame. The shop shows a plain tile for those instead.
-
-The photos are saved in `assets/products/` and served by the shop itself (no more links to other websites). The workflow commits them, so Vercel redeploys. `data/photo-report.csv` lists every product with the reason a photo was left out. After you run `build_products.py` again, run the workflow again: only new or changed photos are downloaded. (It also runs on any computer with Python: `pip install pillow numpy && python3 tools/build_images.py`.)
-
-**2. Replace poor photos from the portals.** An empty bottle or an old pack can't be detected automatically. In the admin or vendor portal, open **Stock**: every product shows its photo. Tap a photo to **take or choose a new one** (on a phone this opens the camera). It is cleaned up in the browser the same way: plain background to white, product centred. You can also **hide** a poor photo or go back to the catalogue photo. The **Need a photo** list shows every product without one.
-
-For the best results: a full, sealed pack on a white sheet, daylight, label facing the camera, product filling most of the frame. Photos taken by the shop are also safe to use, unlike pictures copied from other shops' websites.
-
-While browsing a category, products with a photo are shown first. A photo that fails to load, or a tiny one, shows a neutral placeholder.
+The names, short names and sections are in `data/products.js` (`groups` and `departments`). `tools/build_products.py` built the earlier spreadsheet catalogue and is no longer needed: products listed in that file are ignored by the server. Keep any store spreadsheets in `private/` (git ignores it); they contain cost prices.
 
 ## Delivery pricing
 
@@ -140,7 +113,7 @@ It prints the three links:
 | --- | --- |
 | Shop | http://localhost:8080 |
 | Admin portal | http://localhost:8081 (sign in as `owner`) |
-| Vendor portal | http://localhost:8082 (sign in as `shop`) |
+| Seller portal | http://localhost:8082 (sign in as `shop` for staff, or create a free seller account) |
 
 On the first start the server prints the `owner` and `shop` passwords, unless you set `KRIP_OWNER_PASSWORD` and `KRIP_SHOP_PASSWORD`. Change them in the admin portal.
 
@@ -148,14 +121,15 @@ All settings are environment variables; see [.env.example](.env.example). Orders
 
 Each website serves only its own pages and API: the shop has no staff API, and the portals have no customer checkout. Server code, tests, spreadsheets, the full delivery data (with the store fee), `private/`, `var/` and `.env` are never served.
 
-## Admin portal and vendor portal
+## Admin portal and seller portal
 
-Two separate websites with separate sign-ins. Each portal accepts only its own accounts: the owner's password does not open the vendor portal, and a vendor account does not open the admin portal. Each portal has its own sign-in cookie, so you can be signed in to both in one browser.
+Two separate websites with separate sign-ins. Each portal accepts only its own accounts: the owner's password does not open the seller portal, and a seller or staff account does not open the admin portal. Each portal has its own sign-in cookie, so you can be signed in to both in one browser. (In the code and settings the seller portal is still called `vendor`: `VENDOR_HOST`, `VENDOR_PORT`, `vendor.html`.)
 
 | Portal | Who | Can |
 |---|---|---|
-| **Vendor portal** (green) | Shop staff, one vendor account each | **Orders:** new orders refreshed every 15 s, **Mark packed**, **Dispatch with Shiprocket Quick** (choose from live rider quotes, cheapest first), refresh tracking, **Mark delivered**, **Cash collected**, cancel (which also cancels the rider booking). **Stock:** search any product and mark it out of stock or back in stock, or take a new photo for it. |
-| **Admin portal** (dark) | The owner | Everything in the vendor portal, plus:<br>• **Vendors:** the links to share, add vendor accounts, reset their passwords, remove them (that signs them out at once)<br>• **Settings:** free-delivery threshold, store fee, ₹/km, courier minimum, live Shiprocket quotes at checkout, pickup address and Shiprocket pickup-location name, and your own password<br>• **Report:** sales, delivery charges, courier costs, delivery margin and cash still to collect<br>Each order shows the delivery economics (store fee, courier cost, margin); the vendor portal never sees them. |
+| **Seller portal** (green): sellers | Anyone with a shop: free sign-up | **My products:** add products with a photo, edit, delete, mark out of stock. **My orders:** their own items in each order, **Mark my items ready**. Nothing else: no customers' details, other sellers or settings. |
+| **Seller portal** (green): shop staff | The shop's packers and riders, one account each, added by the owner | **Orders:** new orders refreshed every 15 s, **Mark packed**, **Dispatch with Shiprocket Quick** (choose from live rider quotes, cheapest first), refresh tracking, **Mark delivered**, **Cash collected**, cancel (which also cancels the rider booking). **Stock:** search any product and mark it out of stock or back in stock. |
+| **Admin portal** (dark) | The owner | Everything the shop staff can do, plus:<br>• **Sellers:** every seller (remove one to take their products off the shop), the links to share, and shop staff accounts: add, reset passwords, remove (that signs them out at once)<br>• **Stock:** also **Remove** any product from the shop<br>• **Settings:** free-delivery threshold, store fee, ₹/km, courier minimum, live Shiprocket quotes at checkout, pickup address and Shiprocket pickup-location name, and your own password<br>• **Report:** sales, delivery charges, courier costs, delivery margin and cash still to collect<br>Each order shows the delivery economics (store fee, courier cost, margin); the seller portal never sees them. |
 
 Online orders can only be dispatched once the payment is confirmed.
 
@@ -184,7 +158,7 @@ On Vercel the server runs as one Vercel Function ([api/index.js](api/index.js), 
    | `NOMINATIM_EMAIL` | the shop's email, for address lookup |
 
 5. **Redeploy** (Deployments → ⋯ → Redeploy) so the new settings take effect.
-6. Open the admin address and sign in as `owner`. Under **Vendors**, copy the vendor portal link and give it to your staff with their own account.
+6. Open the admin address and sign in as `owner`. Under **Sellers**, copy the seller portal link: sellers sign up there themselves (also linked from the shop footer); add an account for each of your own staff.
 
 **If the site shows "Almost there: finish setting up the shop"**, it is running but a setting is missing. The page lists each step as done, needed or recommended, and says where to click. The usual causes:
 
@@ -269,7 +243,7 @@ The customer's delivery charge uses the spreadsheet estimate unless the owner sw
 ## Going live checklist
 
 1. Set `NODE_ENV=production`. The server then refuses test payments and test couriers, turns off test controls and uses secure cookies.
-2. Serve all three websites over **HTTPS** (see [Deploy](#deploy)). Behind a proxy, set `TRUST_PROXY=1` so rate limits apply per customer. Share only the vendor portal link with your staff, and keep the admin portal link to yourself.
+2. Serve all three websites over **HTTPS** (see [Deploy](#deploy)). Behind a proxy, set `TRUST_PROXY=1` so rate limits apply per customer. Share the seller portal link with sellers and staff, and keep the admin portal link to yourself.
 3. Set the Razorpay keys and webhook, check Shiprocket with `npm run check:shiprocket`, and set the Shiprocket settings above.
 4. Set the admin and vendor passwords, the shop phone and email, and the pickup-location name in the admin portal, and add one vendor account per staff member. Decide on the **courier minimum**: the spreadsheet's ₹10/km estimate makes very short trips cost less than a real rider.
 5. Set `NOMINATIM_EMAIL`. OpenStreetMap's free address lookup allows about one request per second; for heavy traffic, switch to a paid geocoder.

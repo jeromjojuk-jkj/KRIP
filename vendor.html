@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Vendor portal · Eageto</title>
+  <title>Seller portal · Eageto</title>
   <meta name="robots" content="noindex, nofollow" />
   <meta name="theme-color" content="#0a7f3f" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a7f3f'/%3E%3Ctext x='16' y='22' font-family='Arial,sans-serif' font-size='17' font-weight='800' text-anchor='middle' fill='%23fff'%3EV%3C/text%3E%3C/svg%3E" />
@@ -14,13 +14,15 @@
   <script src="icons.js"></script>
   <header class="topbar">
     <div class="container topbar-row staff-row">
-      <a href="/" class="brand" aria-label="Vendor portal home">
+      <a href="/" class="brand" aria-label="Seller portal home">
         <span class="brand-name">eageto</span>
-        <span class="brand-sub">Vendor portal</span>
+        <span class="brand-sub">Seller portal</span>
       </a>
-      <nav class="staff-nav" id="staffNav" aria-label="Vendor sections" hidden>
-        <button type="button" class="tab on" data-view="orders">Orders</button>
-        <button type="button" class="tab" data-view="stock">Stock</button>
+      <nav class="staff-nav" id="staffNav" aria-label="Seller portal sections" hidden>
+        <button type="button" class="tab" data-view="products" data-role="seller">My products</button>
+        <button type="button" class="tab" data-view="sorders" data-role="seller">My orders</button>
+        <button type="button" class="tab on" data-view="orders" data-role="shopkeeper">Orders</button>
+        <button type="button" class="tab" data-view="stock" data-role="shopkeeper">Stock</button>
       </nav>
       <div class="staff-user">
         <span id="staffUser" class="muted small"></span>
@@ -32,9 +34,9 @@
   <main class="container staff-main">
     <!-- Sign in -->
     <section id="loginView" class="panel login-panel" hidden>
-      <span class="login-badge">Vendor portal</span>
-      <h1>Sign in</h1>
-      <p class="muted">Eageto · orders, dispatch and stock</p>
+      <span class="login-badge">Seller portal</span>
+      <h1>Seller sign in</h1>
+      <p class="muted">Sell on Eageto · list your products, get orders</p>
       <form id="loginForm" class="form" novalidate>
         <label class="field"><span class="field-label">Username</span>
           <input id="loginUser" class="input" autocomplete="username" autocapitalize="none" spellcheck="false" />
@@ -45,7 +47,60 @@
         <p class="field-err" id="loginErr" role="alert"></p>
         <button type="submit" class="btn btn-primary btn-block">Sign in</button>
       </form>
-      <p class="muted small login-help">No account yet? Ask the shop owner to add you in the admin portal.</p>
+      <div class="signup-cta">
+        <p><b>New seller?</b> Open your seller account in a minute.</p>
+        <span class="free-badge">₹0 registration fee</span>
+        <button type="button" class="btn btn-tint btn-block" id="toSignup">Create a free seller account</button>
+      </div>
+    </section>
+
+    <!-- Free seller sign-up -->
+    <section id="signupView" class="panel login-panel signup-panel" hidden>
+      <span class="login-badge">Seller portal</span>
+      <h1>Create your seller account</h1>
+      <ul class="free-points">
+        <li><b>₹0 registration fee.</b> No monthly charges to list.</li>
+        <li>Add products with a photo from your phone. They appear in the shop straight away.</li>
+        <li>See your orders here. The shop picks up and delivers to the customer.</li>
+      </ul>
+      <form id="signupForm" class="form" novalidate>
+        <label class="field"><span class="field-label">Shop name</span>
+          <input id="suShop" class="input" autocomplete="organization" maxlength="60" placeholder="e.g. Ravi Stores" />
+        </label>
+        <label class="field"><span class="field-label">Your name</span>
+          <input id="suName" class="input" autocomplete="name" maxlength="60" />
+        </label>
+        <label class="field"><span class="field-label">Mobile number</span>
+          <input id="suPhone" class="input" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="14" placeholder="10-digit mobile" />
+        </label>
+        <label class="field"><span class="field-label">Username</span>
+          <input id="suUser" class="input" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30" placeholder="e.g. ravistores" />
+        </label>
+        <label class="field"><span class="field-label">Password (8 or more characters)</span>
+          <input id="suPass" class="input" type="password" autocomplete="new-password" />
+        </label>
+        <p class="field-err" id="suErr" role="alert"></p>
+        <button type="submit" class="btn btn-primary btn-block">Create free account</button>
+      </form>
+      <p class="muted small login-help">Already selling? <button type="button" class="link-btn" id="toLogin">Sign in</button></p>
+    </section>
+
+    <!-- Seller: my products -->
+    <section id="productsView" hidden>
+      <div class="toolbar">
+        <h1 class="view-title">My products <span class="count-pill" id="myCount">0</span></h1>
+        <button type="button" class="btn btn-primary" id="addProduct">+ Add product</button>
+      </div>
+      <div class="my-products" id="myProducts"></div>
+    </section>
+
+    <!-- Seller: orders with my products -->
+    <section id="sordersView" hidden>
+      <div class="toolbar">
+        <h1 class="view-title">My orders</h1>
+        <p class="muted small">Orders that include your products. Pack your items and mark them ready; the shop delivers.</p>
+      </div>
+      <div class="seller-orders" id="sellerOrders"></div>
     </section>
 
     <!-- Orders -->
@@ -73,7 +128,7 @@
       <div class="toolbar">
         <label class="search staff-search stock-search">
           <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
-          <input id="stockSearch" type="search" placeholder="Find a product: stock or photo" aria-label="Find a product" />
+          <input id="stockSearch" type="search" placeholder="Find a product to mark out of stock" aria-label="Find a product" />
         </label>
       </div>
       <div class="panel stock-panel" id="stockResultsWrap" hidden>
@@ -84,11 +139,6 @@
         <h2>Out of stock now <span class="count-pill" id="outCount">0</span></h2>
         <p class="muted small">Customers see these as “Out of stock” and cannot order them.</p>
         <div class="stock-list" id="outList"></div>
-      </div>
-      <div class="panel stock-panel">
-        <h2>Need a photo <span class="count-pill" id="noPhotoCount">0</span></h2>
-        <p class="muted small">Tap a product’s picture to take or upload a photo. It is cleaned up automatically: plain white background, product centred. Tap any picture above to replace a poor one.</p>
-        <div class="stock-list" id="noPhotoList"></div>
       </div>
     </section>
   </main>

@@ -11,8 +11,9 @@ const deptById = Object.fromEntries(DEPTS.map(d => [d.id, d]));
 const groupById = Object.fromEntries(GROUPS.map(g => [g.id, g]));
 const deptsIn = g => DEPTS.filter(d => d.group === g);
 const KG_STEP = 0.25;                              // loose items sold per kg are added 250 g at a time
-const PRODUCTS = CATALOG.products.map(([id, name, d, price, mrp, size, img, kg]) => ({
-  id: String(id), name, dept: DEPTS[d].id, price, mrp: mrp || price, size, img,
+// Products come from the sellers (the server adds them to data/products.js); the shop starts empty.
+const PRODUCTS = CATALOG.products.map(([id, name, d, price, mrp, size, img, kg, seller]) => ({
+  id: String(id), name, dept: DEPTS[d].id, price, mrp: mrp || price, size, img, seller: seller || '',
   kg: !!kg, step: kg ? KG_STEP : 1, max: kg ? 20 : 10, // up to 5 kg, or 10 packs, of one item
 }));
 const byId = Object.fromEntries(PRODUCTS.map(p => [p.id, p]));
@@ -171,7 +172,7 @@ function card(p) {
         <div class="ctl" data-ctl="${esc(p.id)}">${control(p)}</div>
       </div>
       <div class="card-chips">${size ? `<span class="chip-s">${esc(size)}</span>` : ''}<span class="chip-s">${esc(d.short)}</span></div>
-      <h4 class="card-name">${esc(p.name)}</h4>
+      <h4 class="card-name">${esc(p.name)}</h4>${p.seller ? `<p class="card-seller">by ${esc(p.seller)}</p>` : ''}
       ${etaChip()}
       <div class="card-foot">
         <div class="price"><b>${inr(p.price)}${p.kg ? '<small> /kg</small>' : ''}</b>${p.mrp > p.price ? `<s>${inr(p.mrp)}</s>` : ''}</div>
@@ -210,7 +211,23 @@ function sectionTile(d) {
     </button>`;
 }
 
+// Shown while sellers have not listed anything (yet) in this part of the shop.
+function openingSoon(scope) {
+  return `
+    <section class="opening" data-reveal>
+      <img class="opening-art" src="${esc(deptById.veg?.img || '')}" alt="" decoding="async">
+      <div class="opening-text">
+        <p class="opening-kicker">${scope ? esc(scope) : 'Opening soon'}</p>
+        <h2>${scope ? 'No products here yet' : 'Our sellers are stocking the shelves'}</h2>
+        <p>Products appear here as soon as sellers add them. Check back soon.</p>
+        <p class="opening-sell">Have a shop? <a href="/seller#signup">Sell on Eageto: ₹0 registration fee</a></p>
+      </div>
+    </section>`;
+}
+
 function categorySections(groupIds) {
+  groupIds = groupIds.filter(g => deptsIn(g).some(d => byDept[d.id].length));
+  if (!groupIds.length) return openingSoon();
   return groupIds.map(g => `
     <section class="cat-section" aria-label="${esc(groupById[g].name)}" data-reveal>
       <h2 class="block-title">${esc(groupById[g].name)}</h2>
@@ -292,8 +309,11 @@ function renderHome() {
   }).join('');
   $('#dealsBlock .see-all').dataset.tab = qtab === 'all' ? 'offers' : `offers:${qtab}`;
 
+  $('#picksBlock').hidden = !$('#picks').children.length;
+
   // Picture grid for every category in the section(s)
-  $('#catGrid').innerHTML = categorySections(groups);
+  const any = PRODUCTS.some(inScope);
+  $('#catGrid').innerHTML = any ? categorySections(groups) : openingSoon(qtab === 'all' ? '' : QTABS.find(t => t.id === qtab)?.label);
 
   // Product rows
   const shelf = (title, list, tabId, total) => `

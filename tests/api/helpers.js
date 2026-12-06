@@ -12,6 +12,27 @@ const PASSWORDS = { owner: 'owner-pass-1', shop: 'shop-pass-1' };
 const MUGALIVAKKAM = 'node/294073614'; // 1.09 road km from the shop → ₹10.90 courier + ₹20 store fee = ₹30.90
 const PICKLE = { id: '9779', price: 34 }; // "E-Pickle Powder 100g"
 
+// The shop starts with no products: sellers list them. Tests start with a few listed by one seller.
+const SEED = [
+  { id: '9779', name: 'E-Pickle Powder 100g', dept: 'breakfast', price: 34, mrp: 35, size: '100 g' },
+  { id: '52', name: 'Banana Flower', dept: 'veg', price: 35, mrp: 35, size: '1 pc' },
+  { id: '53', name: 'Banana Leaf', dept: 'veg', price: 8, mrp: 8, size: '1 pc' },
+  { id: '9', name: 'Avarai Big', dept: 'veg', price: 145, mrp: 145, size: 'per kg', kg: true },
+  { id: '101', name: 'Good Day Cashew Biscuits 75g', dept: 'biscuits', price: 30, mrp: 35, size: '75 g' },
+  { id: '102', name: 'Bru Instant Coffee 50g', dept: 'tea', price: 95, mrp: 110, size: '50 g' },
+  { id: '103', name: 'Dove Soap 100g', dept: 'bath', price: 62, mrp: 70, size: '100 g' },
+  { id: '104', name: 'Lux Soap 150g', dept: 'bath', price: 45, mrp: 45, size: '150 g' },
+  { id: '105', name: 'Head & Shoulders Shampoo 180ml', dept: 'hair', price: 180, mrp: 210, size: '180 ml' },
+  { id: '106', name: 'Amul Butter 100g', dept: 'dairy', price: 58, mrp: 58, size: '100 g' },
+  { id: '107', name: 'Tomato', dept: 'veg', price: 30, mrp: 30, size: 'per kg', kg: true },
+  { id: '108', name: 'Banana Robusta', dept: 'fruits', price: 60, mrp: 60, size: 'per kg', kg: true },
+  { id: '109', name: 'Aashirvaad Atta 5kg', dept: 'staples', price: 265, mrp: 299, size: '5 kg' },
+  { id: '110', name: "Lay's Classic Salted 52g", dept: 'munchies', price: 20, mrp: 20, size: '52 g' },
+  { id: '111', name: 'Vim Dishwash Bar 200g', dept: 'cleaning', price: 22, mrp: 25, size: '200 g' },
+  { id: '112', name: 'Coca-Cola 750ml', dept: 'drinks', price: 40, mrp: 40, size: '750 ml' },
+  { id: '113', name: 'Agarbatti Rose 100 sticks', dept: 'pooja', price: 55, mrp: 65, size: '100 pcs' },
+].map(p => ({ seller: 'asha-stores', sellerName: 'Asha Stores', createdAt: '2026-12-01T00:00:00.000Z', ...p }));
+
 async function startServer(env = {}) {
   const redis = process.env.KRIP_TEST_STORE === 'redis' ? await startFakeUpstash() : null;
   const config = loadConfig({
@@ -20,6 +41,8 @@ async function startServer(env = {}) {
   });
   const logs = [];
   const app = createApp(config, { log: m => logs.push(m) });
+  await app.ready;
+  for (const p of SEED) await app.store.putProduct(p);
   const servers = {};
   const bases = {};
   for (const site of ['shop', 'admin', 'vendor']) {
@@ -98,4 +121,4 @@ async function fakeService(routes) {
 /** JSON keys that must never reach a customer's browser. */
 const PRIVATE_KEYS = /"(storeFee|courierCost|courierEstimate|courierActual|contribution|fare|economics|ratePerKm)"/;
 
-module.exports = { startServer, orderBody, fakeService, MUGALIVAKKAM, PICKLE, PASSWORDS, PRIVATE_KEYS };
+module.exports = { SEED, startServer, orderBody, fakeService, MUGALIVAKKAM, PICKLE, PASSWORDS, PRIVATE_KEYS };

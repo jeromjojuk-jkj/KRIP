@@ -237,19 +237,18 @@ test('no location permission: search the area by name (alternate names work) and
   assert.deepEqual(errors, []);
 });
 
-test('catalogue: 29 category pictures, "show more" and search across 6,000+ products', { skip }, async () => {
+test('catalogue: only categories that sellers stocked are shown; search finds seller products', { skip }, async () => {
   const { page, errors } = await newPage({ geo: false });
   await page.goto(server.base + '/');
   await page.waitForSelector('#locDialog[open]'); // first visit asks for the address; close it
   await page.keyboard.press('Escape');
-  assert.equal(await page.locator('#catGrid .tile').count(), await page.evaluate(() => DEPTS.length));
   assert.equal(await page.evaluate(() => DEPTS.length), 29);
+  const stocked = await page.evaluate(() => DEPTS.filter(d => byDept[d.id].length).length);
+  assert.equal(await page.locator('#catGrid .tile').count(), stocked);
   await page.click('#catGrid .tile[data-tab="bath"]');
   assert.equal(await page.textContent('#listTitle'), 'Bath & Body');
-  assert.equal(await page.locator('#sideNav .side-link').count(), 8, 'the side rail lists the Beauty & Personal Care categories');
-  assert.equal(await page.locator('#grid .card').count(), 48);
-  await page.click('#moreWrap button');
-  assert.equal(await page.locator('#grid .card').count(), 96);
+  assert.equal(await page.locator('#grid .card').count(), 2);
+  assert.match(await page.locator('#grid .card-seller').first().textContent(), /by Asha Stores/);
   await page.fill('#search', 'bru');
   await page.waitForFunction(() => /bru/.test(document.querySelector('#listTitle').textContent));
   assert.match(await page.locator('#grid h4').first().textContent(), /^Bru\b/i);
@@ -279,7 +278,7 @@ test('home screen: section tabs, featured tiles, category pictures, free-deliver
     await page.goto(server.base + '/');
     await page.waitForSelector('#locDialog[open]'); // first visit asks for the address; close it
     await page.keyboard.press('Escape');
-    assert.ok(await page.locator('#featRail .feat').count() >= 6);
+    assert.ok(await page.locator('#featRail .feat').count() >= 3, 'featured tiles for stocked categories');
     assert.match(await page.innerText('#dealBar'), /Get FREE delivery\s+on orders of ₹199 or more/);
 
     // Every category picture is served by the shop and loads.
@@ -294,7 +293,7 @@ test('home screen: section tabs, featured tiles, category pictures, free-deliver
     // Section tab: only Beauty & Personal Care.
     await page.click('.qtab[data-qtab="beauty"]');
     assert.equal(await page.locator('#catGrid .cat-section').count(), 1);
-    assert.equal(await page.locator('#catGrid .tile').count(), 8);
+    assert.equal(await page.locator('#catGrid .tile').count(), 2, 'Bath & Body and Hair Care have products');
     assert.equal(await page.getAttribute('.qtab.on', 'data-qtab'), 'beauty');
 
     // A featured tile opens its category; the back button returns home.
@@ -306,7 +305,7 @@ test('home screen: section tabs, featured tiles, category pictures, free-deliver
 
     // Bottom bar: all categories, then offers.
     await page.click('.bnav-item[data-nav="cats"]');
-    assert.equal(await page.locator('#catsAll .tile').count(), 29);
+    assert.equal(await page.locator('#catsAll .tile').count(), await page.evaluate(() => DEPTS.filter(d => byDept[d.id].length).length));
     await page.click('.bnav-item[data-nav="offers"]');
     assert.equal(await page.textContent('#listTitle'), 'All offers');
     const offs = await page.locator('#grid .tag-off').count();
@@ -337,8 +336,8 @@ test('admin portal adds a vendor account; the vendor portal marks stock; the sho
 
   // The new account works on the vendor portal (and not on the admin portal).
   const vendor = await staffDashboard('ravi', 'ravi-pass-1');
-  assert.match(await vendor.page.title(), /Vendor portal/);
-  assert.equal(await vendor.page.locator('#staffNav [data-view]').count(), 2, 'vendors see Orders and Stock only');
+  assert.match(await vendor.page.title(), /Seller portal/);
+  assert.equal(await vendor.page.locator('#staffNav [data-view]:visible').count(), 2, 'shop staff see Orders and Stock only');
   await vendor.page.click('[data-view="stock"]');
   await vendor.page.fill('#stockSearch', 'E-Pickle Powder');
   await vendor.page.click('#stockResults [data-stock="9779"]');
@@ -358,4 +357,45 @@ test('admin portal adds a vendor account; the vendor portal marks stock; the sho
   await page.fill('#search', 'E-Pickle Powder 100g');
   await page.waitForSelector('#grid [data-inc="9779"]');
   assert.deepEqual([...errors, ...admin.errors, ...vendor.errors], []);
+});
+
+test('a seller signs up free from the shop footer, adds a product with a photo, and it appears in the shop', { skip }, async () => {
+  const { page, errors } = await newPage({ geo: false });
+  await page.goto(server.base + '/');
+  await page.waitForSelector('#locDialog[open]');
+  await page.keyboard.press('Escape');
+  assert.match(await page.innerText('.footer-sell'), /₹0 registration fee/);
+  // The footer link goes to the seller portal (its own address); here, straight to the sign-up form.
+  assert.equal(await page.getAttribute('.fs-join', 'href'), '/seller#signup');
+  await page.goto(server.vendorBase + '/#signup');
+  await page.waitForSelector('#signupView:not([hidden])');
+  await page.fill('#suShop', 'Meena Traders');
+  await page.fill('#suName', 'Meena');
+  await page.fill('#suPhone', '9123456780');
+  await page.fill('#suUser', 'meena');
+  await page.fill('#suPass', 'meena-pass-1');
+  await page.click('#signupForm [type=submit]');
+  await page.waitForSelector('#productsView .mp-empty');
+  assert.equal(await page.locator('#staffNav [data-view]:visible').count(), 2, 'sellers see My products and My orders');
+
+  await page.click('#addProduct');
+  await page.setInputFiles('#pdFile', require('node:path').join(__dirname, '..', '..', 'assets', 'categories', 'dairy.webp'));
+  await page.waitForSelector('#pdPhoto img');
+  await page.fill('#pdName', 'Fresh Paneer 200g');
+  await page.selectOption('#pdDept', 'dairy');
+  await page.fill('#pdPrice', '90');
+  await page.fill('#pdSize', '200 g');
+  await page.click('#pdSave');
+  await page.waitForSelector('.mp-card');
+  assert.match(await page.innerText('.mp-card'), /Fresh Paneer 200g[\s\S]*₹90/);
+
+  const shop = await newPage({ geo: false });
+  await shop.page.goto(server.base + '/');
+  await shop.page.waitForSelector('#locDialog[open]');
+  await shop.page.keyboard.press('Escape');
+  await shop.page.fill('#search', 'paneer');
+  await shop.page.waitForSelector('#grid .card');
+  assert.match(await shop.page.innerText('#grid .card'), /Fresh Paneer 200g[\s\S]*by Meena Traders/);
+  assert.ok(await shop.page.$eval('#grid .card img', i => i.complete && i.naturalWidth > 0), 'the cleaned photo loads');
+  assert.deepEqual([...errors, ...shop.errors], []);
 });

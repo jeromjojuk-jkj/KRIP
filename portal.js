@@ -1,6 +1,7 @@
 // KRIP portals. One script for both:
 //   admin portal  (admin.html, the owner): orders, stock, vendor accounts and links, settings, delivery report
-//   vendor portal (vendor.html, the shop staff): orders (pack, dispatch with Shiprocket Quick, track, cash), stock
+//   seller portal (vendor.html): the shop staff handle orders (pack, dispatch with Shiprocket Quick, track, cash) and
+//                 stock; sellers sign up free, list their own products with a photo and see their part of each order
 // The server decides what each portal may do; this page only shows what its portal has.
 const PORTAL = document.body.dataset.portal === 'admin' ? 'admin' : 'vendor';
 const $ = (s, el = document) => el.querySelector(s);
@@ -18,7 +19,8 @@ const PAY = {
   cod_due: ['Cash on delivery', 'pay-due'], cod_collected: ['Cash collected', 'pay-ok'], paid: ['Paid online', 'pay-ok'],
   pending: ['Not paid yet', 'pay-bad'], refund_due: ['Refund due', 'pay-bad'],
 };
-const VIEWS = $$('#staffNav [data-view]').map(b => b.dataset.view);
+const ALL_VIEWS = $$('#staffNav [data-view]').map(b => b.dataset.view);
+let VIEWS = ALL_VIEWS; // the views this account may open (sellers and shop staff see different tabs)
 
 let me = null;
 let filter = 'active';
@@ -56,10 +58,17 @@ function toast(msg) {
 function showLogin() {
   me = null;
   clearTimeout(refreshTimer);
-  VIEWS.forEach(v => { $(`#${v}View`).hidden = true; });
+  ALL_VIEWS.forEach(v => { $(`#${v}View`).hidden = true; });
+  if ($('#signupView')) $('#signupView').hidden = true;
   $('#staffNav').hidden = true;
   $('#signOut').hidden = true;
   $('#staffUser').textContent = '';
+  if ($('#signupView') && location.hash === '#signup') {
+    $('#loginView').hidden = true;
+    $('#signupView').hidden = false;
+    $('#suShop').focus();
+    return;
+  }
   $('#loginView').hidden = false;
   ($('#loginUser').value ? $('#loginPass') : $('#loginUser')).focus();
 }
@@ -69,8 +78,12 @@ function signedIn(user) {
   $('#loginView').hidden = true;
   $('#staffNav').hidden = false;
   $('#signOut').hidden = false;
-  $('#staffUser').textContent = PORTAL === 'admin' ? `Admin · ${me.user}` : `Vendor · ${me.user}`;
-  show(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'orders');
+  $('#staffUser').textContent = PORTAL === 'admin' ? `Admin · ${me.user}` : me.role === 'seller' ? (me.shopName || me.user) : `Shop staff · ${me.user}`;
+  $$('#staffNav [data-view]').forEach(b => { b.hidden = Boolean(b.dataset.role) && b.dataset.role !== me.role; });
+  VIEWS = $$('#staffNav [data-view]').filter(b => !b.hidden).map(b => b.dataset.view);
+  if ($('#signupView')) $('#signupView').hidden = true;
+  const want = location.hash.slice(1);
+  show(VIEWS.includes(want) ? want : VIEWS[0]);
 }
 
 $('#loginForm').addEventListener('submit', async e => {
@@ -92,10 +105,12 @@ $('#signOut').addEventListener('click', async () => {
 // ---------- Views ----------
 function show(view) {
   $$('#staffNav .tab').forEach(b => b.classList.toggle('on', b.dataset.view === view));
-  VIEWS.forEach(v => { $(`#${v}View`).hidden = v !== view; });
-  history.replaceState(null, '', view === 'orders' ? location.pathname : `#${view}`);
+  ALL_VIEWS.forEach(v => { $(`#${v}View`).hidden = v !== view; });
+  history.replaceState(null, '', view === VIEWS[0] ? location.pathname : `#${view}`);
   clearTimeout(refreshTimer);
   if (view === 'orders') loadOrders();
+  if (view === 'products') loadMyProducts();
+  if (view === 'sorders') loadSellerOrders();
   if (view === 'stock') loadStock();
   if (view === 'vendors') loadVendors();
   if (view === 'settings') loadSettings();
@@ -196,8 +211,9 @@ function prefsBox(o) {
 function itemRow(o, i) {
   const gone = i.qty === 0;
   const changed = i.qty !== i.ordered;
-  const label = `${esc(i.name)}${changed ? ` <span class="was">ordered ${esc(String(i.ordered))}</span>` : ''}`;
-  if (o.status !== 'placed') return gone ? '' : `<tr><td>${esc(i.name)} × ${esc(i.qtyText)}</td><td>${inr(i.total)}</td></tr>`;
+  const by = i.sellerName ? `<span class="seller-by">${esc(i.sellerName)}${i.ready ? ' · ready' : ''}</span>` : '';
+  const label = `${esc(i.name)}${changed ? ` <span class="was">ordered ${esc(String(i.ordered))}</span>` : ''}${by}`;
+  if (o.status !== 'placed') return gone ? '' : `<tr><td>${esc(i.name)} × ${esc(i.qtyText)}${by}</td><td>${inr(i.total)}</td></tr>`;
   const step = (q, sign, name) => `<button type="button" data-act="qty" data-id="${esc(o.id)}" data-item="${esc(i.id)}" data-q="${q}"
     aria-label="${name} ${esc(i.name)}" ${busy.has(o.id) || q < 0 || q > (o.payment.method === 'online' ? i.ordered : i.max) ? 'disabled' : ''}>${icon(sign, 'ic-xs')}</button>`;
   return `
@@ -338,8 +354,8 @@ function loadCatalogue() {
     s.src = 'data/products.js';
     s.onload = () => {
       const c = window.KRIP_CATALOG;
-      catalogue = c.products.map(([id, name, d, price, , size, img, kg]) => ({
-        id: String(id), name, img, size: kg ? 'per kg' : size, price, dept: c.departments[d].name, key: ' ' + norm(name) + ' ',
+      catalogue = c.products.map(([id, name, d, price, , size, img, kg, seller]) => ({
+        id: String(id), name, img, seller, size: kg ? 'per kg' : size, price, dept: c.departments[d].name, key: ' ' + norm(name + ' ' + (seller || '')) + ' ',
       }));
       resolve(catalogue);
     };
@@ -349,15 +365,14 @@ function loadCatalogue() {
 }
 
 function stockRow(p, out) {
-  const src = photoOf(p);
+  const src = p.img || '';
   return `
     <div class="stock-row${out ? ' is-out' : ''}">
-      <button type="button" class="stock-photo${src ? '' : ' none'}" data-photo="${esc(p.id)}" title="Change the photo" aria-label="Photo of ${esc(p.name)}">
-        ${src ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : icon('box')}
-      </button>
-      <div class="stock-name"><b>${esc(p.name)}</b><span class="cell-sub">${esc([p.dept, p.size, p.price ? inr(p.price) : ''].filter(Boolean).join(' · '))}${out?.at ? ` · marked by ${esc(out.by)}, ${fmtTime(out.at)}` : ''}</span></div>
+      <span class="stock-photo${src ? '' : ' none'}">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : icon('box')}</span>
+      <div class="stock-name"><b>${esc(p.name)}</b><span class="cell-sub">${esc([p.seller, p.dept, p.size, p.price ? inr(p.price) : ''].filter(Boolean).join(' · '))}${out?.at ? ` · marked by ${esc(out.by)}, ${fmtTime(out.at)}` : ''}</span></div>
       <span class="stock-state ${out ? 'pay-bad' : 'pay-ok'}">${out ? 'Out of stock' : 'In stock'}</span>
-      <button type="button" class="btn btn-sm ${out ? 'btn-tint' : 'btn-secondary'}" data-stock="${esc(p.id)}" data-in="${out ? '1' : '0'}">${out ? 'Back in stock' : 'Mark out of stock'}</button>
+      <span class="row-btns"><button type="button" class="btn btn-sm ${out ? 'btn-tint' : 'btn-secondary'}" data-stock="${esc(p.id)}" data-in="${out ? '1' : '0'}">${out ? 'Back in stock' : 'Mark out of stock'}</button>
+      ${PORTAL === 'admin' && p.price ? `<button type="button" class="btn btn-sm btn-danger" data-premove="${esc(p.id)}">Remove</button>` : ''}</span>
     </div>`;
 }
 
@@ -377,23 +392,12 @@ function renderStock() {
   $('#stockResults').innerHTML = hits.length ? hits.map(p => stockRow(p, outIds.get(p.id))).join('') : '<p class="empty-state">No products match.</p>';
 }
 
-function renderNoPhoto() {
-  if (!catalogue) return;
-  const list = catalogue.filter(p => !photoOf(p));
-  $('#noPhotoCount').textContent = list.length;
-  $('#noPhotoList').innerHTML = list.length
-    ? list.slice(0, noPhotoShown).map(p => stockRow(p)).join('') +
-      (list.length > noPhotoShown ? `<button type="button" class="btn btn-sm btn-secondary more-btn" data-more-photos>Show more</button>` : '')
-    : '<p class="empty-state">Every product has a photo.</p>';
-}
-
 async function loadStock() {
   try {
-    [outOfStock, photos] = await Promise.all([api('/api/staff/stock').then(r => r.out), api('/api/staff/photos').then(r => r.photos)]);
+    outOfStock = (await api('/api/staff/stock')).out;
     renderStock();
     await loadCatalogue();
     renderStock();
-    renderNoPhoto();
   } catch (e) {
     toast(e.message);
   }
@@ -405,9 +409,8 @@ $('#stockSearch').addEventListener('input', () => {
   stockTimer = setTimeout(renderStock, 120);
 });
 $('#stockView').addEventListener('click', async e => {
-  const ph = e.target.closest('[data-photo]');
-  if (ph) return openPhoto(ph.dataset.photo);
-  if (e.target.closest('[data-more-photos]')) { noPhotoShown += 40; return renderNoPhoto(); }
+  const rm = e.target.closest('[data-premove]');
+  if (rm) return removeProduct(rm);
   const b = e.target.closest('[data-stock]');
   if (!b || b.disabled) return;
   b.disabled = true;
@@ -424,20 +427,8 @@ $('#stockView').addEventListener('click', async e => {
 });
 
 // ---------- Product photos ----------
-// The shop can replace a poor catalogue photo (an empty bottle, a busy table, a blurry picture) with its own. The
-// photo is cleaned up here before upload, the same way tools/build_images.py does for the catalogue: a plain
-// background becomes white, and the product is centred on a white square with the same margin as every other.
-let photos = {};        // shop's own photos: { id: { v, hidden, at, by } }
-let noPhotoShown = 40;
-let photoFor = null;    // product being edited
-let photoNew = null;    // { blob, type }
-
-function photoOf(p) {
-  const o = photos[p.id];
-  if (o) return o.hidden ? '' : `api/photos/${encodeURIComponent(p.id)}?v=${o.v}`;
-  return p.img || '';
-}
-
+// A seller's photo is cleaned up here before upload: a plain background becomes white and the product is centred on a
+// white square with the same margin as every other product, so the shop looks like one tidy catalogue.
 const PHOTO_SIZE = 600, PHOTO_FILL = 0.8, BG_TOL = 26;
 
 async function cleanPhoto(file) {
@@ -515,112 +506,297 @@ async function cleanPhoto(file) {
   return { blob, type: blob.type, notes };
 }
 
-function photoDialog() {
-  let dlg = $('#photoDlg');
-  if (dlg) return dlg;
-  document.body.insertAdjacentHTML('beforeend', `
-    <dialog id="photoDlg" class="modal photo-dlg" aria-labelledby="phTitle">
-      <div class="modal-head"><h2 id="phTitle">Product photo</h2>
-        <button type="button" class="icon-btn" data-ph="close" aria-label="Close">${icon('x')}</button></div>
-      <div class="modal-body">
-        <p class="ph-name" id="phName"></p>
-        <div class="ph-compare">
-          <figure><span class="ph-tile" id="phNow"></span><figcaption>In the shop now</figcaption></figure>
-          <figure><span class="ph-tile ph-new" id="phNew"><span class="ph-empty">Take or choose a photo</span></span><figcaption>New photo</figcaption></figure>
-        </div>
-        <p class="ph-notes" id="phNotes" hidden></p>
-        <details class="ph-tips"><summary>Tips for a good photo</summary>
-          <ul><li>Use a full, sealed pack: not an empty or opened one.</li>
-          <li>Put it on a white sheet or a plain wall, away from other things.</li>
-          <li>Shoot in daylight, label facing the camera, phone held straight.</li>
-          <li>Fill most of the frame with the product. No hands or fingers.</li></ul></details>
-        <div class="ph-actions">
-          <label class="btn btn-secondary ph-pick">Take or choose photo<input type="file" id="phFile" accept="image/*" hidden></label>
-          <button type="button" class="btn btn-primary" id="phSave" data-ph="save" disabled>Use this photo</button>
-        </div>
-        <div class="ph-more">
-          <button type="button" class="link-btn" data-ph="hide" id="phHide">Hide the current photo</button>
-          <button type="button" class="link-btn" data-ph="reset" id="phReset">Go back to the catalogue photo</button>
-        </div>
-      </div>
-    </dialog>`);
-  dlg = $('#photoDlg');
-  $('#phFile').addEventListener('change', async e => {
-    const file = e.target.files[0];
-    e.target.value = '';
-    if (!file) return;
-    $('#phSave').disabled = true;
-    $('#phNew').innerHTML = '<span class="ph-empty">Cleaning up…</span>';
-    try {
-      photoNew = await cleanPhoto(file);
-      $('#phNew').innerHTML = `<img src="${URL.createObjectURL(photoNew.blob)}" alt="New photo">`;
-      $('#phNotes').hidden = !photoNew.notes.length;
-      $('#phNotes').textContent = photoNew.notes.join(' ');
-      $('#phSave').disabled = false;
-    } catch (err) {
-      photoNew = null;
-      $('#phNew').innerHTML = '<span class="ph-empty">Take or choose a photo</span>';
-      $('#phNotes').hidden = false;
-      $('#phNotes').textContent = err.message;
-    }
-  });
-  dlg.addEventListener('click', async e => {
-    const a = e.target.closest('[data-ph]')?.dataset.ph;
-    if (!a || !photoFor) return;
-    if (a === 'close') return dlg.close();
-    const id = photoFor.id;
-    const busyBtn = e.target.closest('button');
-    busyBtn.disabled = true;
-    try {
-      if (a === 'save' && photoNew) {
-        const image = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(photoNew.blob); });
-        await api(`/api/staff/photos/${encodeURIComponent(id)}`, { method: 'PUT', body: { image, type: photoNew.type } });
-        toast('Photo updated in the shop');
-      } else if (a === 'hide') {
-        await api(`/api/staff/photos/${encodeURIComponent(id)}`, { method: 'PUT', body: { hidden: true } });
-        toast('Photo hidden. The shop shows a plain tile until you add a new one.');
-      } else if (a === 'reset') {
-        await api(`/api/staff/photos/${encodeURIComponent(id)}`, { method: 'DELETE' });
-        toast('Back to the catalogue photo');
-      }
-      photos = (await api('/api/staff/photos')).photos;
-      dlg.close();
-      renderStock();
-      renderNoPhoto();
-    } catch (err) {
-      toast(err.message);
-    } finally {
-      busyBtn.disabled = a === 'save' && !photoNew;
-    }
-  });
-  return dlg;
-}
-
-function openPhoto(id) {
-  const p = catalogue?.find(x => x.id === id);
-  if (!p) return;
-  const dlg = photoDialog();
-  photoFor = p;
-  photoNew = null;
-  const src = photoOf(p);
-  $('#phName').textContent = `${p.name}${p.size ? ' · ' + p.size : ''}`;
-  $('#phNow').innerHTML = src ? `<img src="${esc(src)}" alt="Current photo" referrerpolicy="no-referrer">` : `<span class="ph-empty">No photo</span>`;
-  $('#phNew').innerHTML = '<span class="ph-empty">Take or choose a photo</span>';
-  $('#phNotes').hidden = true;
-  $('#phSave').disabled = true;
-  $('#phHide').hidden = !src;
-  $('#phReset').hidden = !photos[id];
-  dlg.showModal();
-}
-
 // A product photo that does not load shows the plain placeholder instead of a broken picture.
 document.addEventListener('error', e => {
   const img = e.target;
-  if (img.tagName !== 'IMG' || !img.closest('.stock-photo, .ph-tile')) return;
+  if (img.tagName !== 'IMG' || !img.closest('.stock-photo, .ph-tile, .mp-photo')) return;
   const box = img.parentElement;
   box.classList.add('none');
-  img.replaceWith(document.createRange().createContextualFragment(box.classList.contains('ph-tile') ? '<span class="ph-empty">No photo</span>' : icon('box')));
+  img.replaceWith(document.createRange().createContextualFragment(icon('box')));
 }, true);
+
+// ---------- Sellers: free sign-up ----------
+if ($('#signupView')) {
+  const toSignup = () => { location.hash = 'signup'; $('#loginView').hidden = true; $('#signupView').hidden = false; $('#suShop').focus(); };
+  const toLogin = () => { history.replaceState(null, '', location.pathname); $('#signupView').hidden = true; $('#loginView').hidden = false; $('#loginUser').focus(); };
+  $('#toSignup').addEventListener('click', toSignup);
+  $('#toLogin').addEventListener('click', toLogin);
+  $('#signupForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('#suErr').textContent = '';
+    const btn = e.target.querySelector('[type=submit]');
+    btn.disabled = true;
+    try {
+      const body = { shopName: val('suShop'), name: val('suName'), phone: val('suPhone'), username: val('suUser'), password: $('#suPass').value };
+      const r = await api('/api/seller/signup', { method: 'POST', body });
+      $('#suPass').value = '';
+      history.replaceState(null, '', location.pathname);
+      signedIn(r);
+      toast(`Welcome, ${r.shopName}! Add your first product.`);
+    } catch (err) {
+      $('#suErr').textContent = err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
+// ---------- Sellers: my products ----------
+let myProducts = [];
+let editing = null;   // product being edited, or {} for a new one
+let newPhoto = null;  // { blob, type, notes } from cleanPhoto
+
+function deptOptions(selected) {
+  const c = window.KRIP_CATALOG;
+  return c.groups.map(g => `<optgroup label="${esc(g.name)}">${c.departments.filter(d => d.group === g.id)
+    .map(d => `<option value="${esc(d.id)}"${d.id === selected ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</optgroup>`).join('');
+}
+const deptName = id => window.KRIP_CATALOG?.departments.find(d => d.id === id)?.name || '';
+
+async function loadMyProducts() {
+  try {
+    await loadCatalogue().catch(() => {}); // for the category names
+    myProducts = (await api('/api/seller/products')).products;
+    renderMyProducts();
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+function renderMyProducts() {
+  $('#myCount').textContent = myProducts.length;
+  $('#myProducts').innerHTML = myProducts.length ? myProducts.map(p => `
+    <article class="mp-card${p.inStock ? '' : ' is-out'}">
+      <span class="mp-photo">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` : icon('box')}</span>
+      <div class="mp-info">
+        <b>${esc(p.name)}</b>
+        <span class="cell-sub">${esc([deptName(p.dept), p.size].filter(Boolean).join(' · '))}</span>
+        <span class="mp-price">${inr(p.price)}${p.mrp > p.price ? ` <s>${inr(p.mrp)}</s>` : ''}${p.kg ? ' <small>/kg</small>' : ''}</span>
+      </div>
+      <div class="mp-actions">
+        <button type="button" class="btn btn-sm ${p.inStock ? 'btn-secondary' : 'btn-tint'}" data-mp="stock" data-id="${esc(p.id)}">${p.inStock ? 'Mark out of stock' : 'Back in stock'}</button>
+        <button type="button" class="btn btn-sm btn-secondary" data-mp="edit" data-id="${esc(p.id)}">Edit</button>
+        <button type="button" class="btn btn-sm btn-danger" data-mp="delete" data-id="${esc(p.id)}">Delete</button>
+      </div>
+    </article>`).join('') : `
+    <div class="mp-empty">
+      <span class="mp-empty-ic">${icon('box')}</span>
+      <h2>Add your first product</h2>
+      <p class="muted">Take a photo with your phone, set the price, and it appears in the shop straight away. Listing is free.</p>
+      <button type="button" class="btn btn-primary" data-mp="add">+ Add product</button>
+    </div>`;
+}
+
+function productDialog() {
+  let dlg = $('#productDlg');
+  if (dlg) return dlg;
+  document.body.insertAdjacentHTML('beforeend', `
+    <dialog id="productDlg" class="modal photo-dlg" aria-labelledby="pdTitle">
+      <div class="modal-head"><h2 id="pdTitle">Add product</h2>
+        <button type="button" class="icon-btn" data-pd="close" aria-label="Close">${icon('x')}</button></div>
+      <form class="modal-body pd-form" id="pdForm" novalidate>
+        <div class="pd-photo-row">
+          <label class="ph-tile ph-new pd-photo" id="pdPhoto" title="Take or choose a photo">
+            <span class="ph-empty">${icon('plus')}<br>Add photo</span>
+            <input type="file" id="pdFile" accept="image/*" hidden>
+          </label>
+          <div class="pd-photo-help">
+            <b>Product photo</b>
+            <p class="muted small">Tap the square to take or choose a photo. The background is cleaned to white automatically.</p>
+            <details class="ph-tips"><summary>Tips for a good photo</summary>
+              <ul><li>A full, sealed pack: not empty or opened.</li>
+              <li>On a white sheet or a plain wall, nothing else around.</li>
+              <li>Daylight, label facing the camera, phone held straight.</li>
+              <li>Product fills most of the frame. No hands.</li></ul></details>
+          </div>
+        </div>
+        <p class="ph-notes" id="pdNotes" hidden></p>
+        <label class="field"><span class="field-label">Product name</span>
+          <input id="pdName" class="input" maxlength="80" placeholder="e.g. Aashirvaad Atta 5 kg" /></label>
+        <label class="field"><span class="field-label">Category</span>
+          <select id="pdDept" class="input"></select></label>
+        <div class="set-fields two">
+          <label class="field"><span class="field-label">Selling price (₹)</span>
+            <input id="pdPrice" class="input" type="number" inputmode="decimal" min="1" step="0.01" /></label>
+          <label class="field"><span class="field-label">MRP (₹, optional)</span>
+            <input id="pdMrp" class="input" type="number" inputmode="decimal" min="1" step="0.01" /></label>
+        </div>
+        <label class="check"><input type="checkbox" id="pdKg"> Sold loose by weight (price per kg)</label>
+        <label class="field" id="pdSizeField"><span class="field-label">Pack size</span>
+          <input id="pdSize" class="input" maxlength="30" placeholder="e.g. 500 g, 1 L, 6 pcs" /></label>
+        <p class="field-err" id="pdErr" role="alert"></p>
+        <div class="ph-actions">
+          <button type="button" class="btn btn-secondary" data-pd="close">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="pdSave">Save product</button>
+        </div>
+      </form>
+    </dialog>`);
+  dlg = $('#productDlg');
+  $('#pdKg').addEventListener('change', () => { $('#pdSizeField').hidden = $('#pdKg').checked; });
+  $('#pdFile').addEventListener('change', async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    photoTile('<span class="ph-empty">Cleaning up…</span>');
+    try {
+      newPhoto = await cleanPhoto(file);
+      setPhotoTile(URL.createObjectURL(newPhoto.blob));
+      $('#pdNotes').hidden = !newPhoto.notes.length;
+      $('#pdNotes').textContent = newPhoto.notes.join(' ');
+    } catch (err) {
+      newPhoto = null;
+      setPhotoTile(editing?.img || '');
+      $('#pdNotes').hidden = false;
+      $('#pdNotes').textContent = err.message;
+    }
+  });
+  dlg.addEventListener('click', e => { if (e.target.closest('[data-pd="close"]')) dlg.close(); });
+  $('#pdForm').addEventListener('submit', saveProduct);
+  return dlg;
+}
+
+// The tile is the label of the file input: change what it shows but keep the input (and its listener).
+function photoTile(html) {
+  const input = $('#pdFile');
+  $('#pdPhoto').innerHTML = html;
+  $('#pdPhoto').appendChild(input);
+}
+const setPhotoTile = src => photoTile(src ? `<img src="${esc(src)}" alt="Product photo">` : `<span class="ph-empty">${icon('plus')}<br>Add photo</span>`);
+
+function openProduct(p = null) {
+  const dlg = productDialog();
+  editing = p || {};
+  newPhoto = null;
+  $('#pdTitle').textContent = p ? 'Edit product' : 'Add product';
+  $('#pdDept').innerHTML = `<option value="">Choose a category</option>${deptOptions(p?.dept)}`;
+  $('#pdName').value = p?.name || '';
+  $('#pdPrice').value = p?.price ?? '';
+  $('#pdMrp').value = p && p.mrp > p.price ? p.mrp : '';
+  $('#pdKg').checked = Boolean(p?.kg);
+  $('#pdSize').value = p && !p.kg ? p.size || '' : '';
+  $('#pdSizeField').hidden = Boolean(p?.kg);
+  $('#pdErr').textContent = '';
+  $('#pdNotes').hidden = true;
+  setPhotoTile(p?.img || '');
+  dlg.showModal();
+}
+
+const blobBase64 = blob => new Promise((res, rej) => {
+  const r = new FileReader();
+  r.onload = () => res(String(r.result).split(',')[1]);
+  r.onerror = rej;
+  r.readAsDataURL(blob);
+});
+
+async function saveProduct(e) {
+  e.preventDefault();
+  $('#pdErr').textContent = '';
+  if (!editing.id && !newPhoto) { $('#pdErr').textContent = 'Add a photo of the product'; return; }
+  const body = {
+    name: val('pdName'), dept: $('#pdDept').value, price: Number($('#pdPrice').value),
+    mrp: $('#pdMrp').value ? Number($('#pdMrp').value) : '', kg: $('#pdKg').checked, size: val('pdSize'),
+  };
+  if (body.mrp === '') body.mrp = body.price;
+  $('#pdSave').disabled = true;
+  try {
+    if (newPhoto) Object.assign(body, { image: await blobBase64(newPhoto.blob), type: newPhoto.type });
+    if (editing.id) await api(`/api/seller/products/${encodeURIComponent(editing.id)}`, { method: 'PUT', body });
+    else await api('/api/seller/products', { method: 'POST', body });
+    $('#productDlg').close();
+    toast(editing.id ? 'Product updated' : 'Product added. It is in the shop now.');
+    await loadMyProducts();
+  } catch (err) {
+    $('#pdErr').textContent = err.message;
+  } finally {
+    $('#pdSave').disabled = false;
+  }
+}
+
+if ($('#productsView')) {
+  $('#addProduct').addEventListener('click', () => openProduct());
+  $('#productsView').addEventListener('click', async e => {
+    const b = e.target.closest('[data-mp]');
+    if (!b || b.disabled) return;
+    const p = myProducts.find(x => x.id === b.dataset.id);
+    if (b.dataset.mp === 'add') return openProduct();
+    if (b.dataset.mp === 'edit') return openProduct(p);
+    if (b.dataset.mp === 'delete' && !window.confirm(`Delete "${p.name}" from the shop?`)) return;
+    b.disabled = true;
+    try {
+      if (b.dataset.mp === 'delete') {
+        await api(`/api/seller/products/${encodeURIComponent(p.id)}`, { method: 'DELETE' });
+        toast('Product deleted');
+      } else {
+        await api('/api/staff/stock', { method: 'PUT', body: { id: p.id, inStock: !p.inStock } });
+        toast(p.inStock ? 'Marked out of stock' : 'Back in stock');
+      }
+      await loadMyProducts();
+    } catch (err) {
+      toast(err.message);
+      b.disabled = false;
+    }
+  });
+}
+
+// ---------- Sellers: orders with my products ----------
+let sellerOrders = [];
+async function loadSellerOrders() {
+  clearTimeout(refreshTimer);
+  try {
+    sellerOrders = (await api('/api/seller/orders')).orders;
+    renderSellerOrders();
+  } catch (e) {
+    if (me) $('#sellerOrders').innerHTML = `<p class="empty-state">${esc(e.message)}</p>`;
+  }
+  if (me && !$('#sordersView').hidden) refreshTimer = setTimeout(loadSellerOrders, 20000);
+}
+
+function renderSellerOrders() {
+  $('#sellerOrders').innerHTML = sellerOrders.length ? sellerOrders.map(o => {
+    const open = ['placed', 'packed'].includes(o.status);
+    return `
+    <article class="so-card">
+      <header><b>${esc(o.id)}</b><span class="muted small">${fmtTime(o.createdAt)} · ${esc(o.area)}</span>
+        <span class="so-status">${esc(o.statusLabel)}</span></header>
+      <ul>${o.items.map(i => `<li><span>${esc(i.name)} × ${esc(i.qtyText)}</span><span>${inr(i.total)}</span></li>`).join('')}</ul>
+      <footer><span>Your items: <b>${inr(o.total)}</b></span>
+        ${o.ready ? `<span class="pay-ok">${icon('check', 'ic-xs')} Ready · ${fmtTime(o.ready)}</span>`
+          : open ? `<button type="button" class="btn btn-sm btn-primary" data-ready="${esc(o.id)}">Mark my items ready</button>` : ''}</footer>
+    </article>`;
+  }).join('') : '<p class="empty-state">No orders yet. When a customer buys your products, they appear here.</p>';
+}
+
+if ($('#sordersView')) {
+  $('#sordersView').addEventListener('click', async e => {
+    const b = e.target.closest('[data-ready]');
+    if (!b || b.disabled) return;
+    b.disabled = true;
+    try {
+      await api(`/api/seller/orders/${encodeURIComponent(b.dataset.ready)}/ready`, { method: 'POST', body: {} });
+      toast('Marked ready. The shop will pick it up.');
+      await loadSellerOrders();
+    } catch (err) {
+      toast(err.message);
+      b.disabled = false;
+    }
+  });
+}
+
+// ---------- Admin: remove a seller's product ----------
+async function removeProduct(b) {
+  const p = catalogue?.find(x => x.id === b.dataset.premove);
+  if (!p || !window.confirm(`Remove "${p.name}" (${p.seller || 'seller'}) from the shop?`)) return;
+  b.disabled = true;
+  try {
+    await api(`/api/staff/products/${encodeURIComponent(p.id)}`, { method: 'DELETE' });
+    catalogue = catalogue.filter(x => x.id !== p.id);
+    toast('Product removed from the shop');
+    renderStock();
+  } catch (err) {
+    toast(err.message);
+    b.disabled = false;
+  }
+}
 
 // ---------- Admin portal only ----------
 const val = id => $('#' + id).value.trim();
@@ -639,12 +815,25 @@ async function loadVendors() {
 }
 
 function renderUsers(users) {
+  const sellers = users.filter(u => u.seller);
+  $('#sellerCount').textContent = sellers.length;
+  $('#sellerList').innerHTML = sellers.length ? sellers.map(u => `
+      <div class="user-row seller-row">
+        <div class="stock-name"><b>${esc(u.shopName)}</b><span class="cell-sub">${esc(u.name)} · ${esc(u.phone)} · @${esc(u.user)}</span></div>
+        <span class="muted small">${u.products} product${u.products === 1 ? '' : 's'}</span>
+        <span class="muted small">Joined ${fmtTime(u.createdAt)}</span>
+        <span class="user-actions">
+          <a class="btn btn-sm btn-secondary" href="tel:${esc(u.phone)}">Call</a>
+          <button type="button" class="btn btn-sm btn-danger" data-user="${esc(u.user)}" data-uact="remove">Remove</button>
+        </span>
+      </div>`).join('') : '<p class="empty-state">No sellers yet. Sellers sign up free from the link in the shop footer.</p>';
+  users = users.filter(u => !u.seller);
   $('#userList').innerHTML = `
     <div class="user-row user-head" aria-hidden="true"><span>Username</span><span>Portal</span><span>Added</span><span></span></div>
     ${users.map(u => `
       <div class="user-row">
         <b>${esc(u.user)}</b>
-        <span class="portal-tag ${u.portal}">${u.portal === 'admin' ? 'Admin' : 'Vendor'}</span>
+        <span class="portal-tag ${u.portal}">${u.portal === 'admin' ? 'Admin' : 'Shop staff'}</span>
         <span class="muted small">${u.createdAt ? fmtTime(u.createdAt) : 'At first start'}</span>
         <span class="user-actions">
           ${u.portal === 'vendor' ? `<button type="button" class="btn btn-sm btn-secondary" data-user="${esc(u.user)}" data-uact="reset">Reset password</button>
@@ -668,7 +857,7 @@ if (PORTAL === 'admin') {
     }
   });
 
-  $('#userList').addEventListener('click', async e => {
+  const onUserAction = async e => {
     const b = e.target.closest('[data-uact]');
     if (!b) return;
     const user = b.dataset.user;
@@ -679,7 +868,9 @@ if (PORTAL === 'admin') {
         await api('/api/staff/password', { method: 'POST', body: { user, password } });
         toast(`Password for "${user}" changed`);
       } else {
-        if (!window.confirm(`Remove the vendor account "${user}"? They are signed out straight away.`)) return;
+        const seller = Boolean(b.closest('#sellerList'));
+        if (!window.confirm(seller ? `Remove the seller "${user}"? Their products leave the shop and they are signed out.`
+          : `Remove the account "${user}"? They are signed out straight away.`)) return;
         const { users } = await api(`/api/staff/users/${encodeURIComponent(user)}`, { method: 'DELETE' });
         renderUsers(users);
         toast(`"${user}" removed`);
@@ -687,7 +878,9 @@ if (PORTAL === 'admin') {
     } catch (err) {
       toast(err.message);
     }
-  });
+  };
+  $('#userList').addEventListener('click', onUserAction);
+  $('#sellerList').addEventListener('click', onUserAction);
 
   $('#vendorsView').addEventListener('click', async e => {
     const b = e.target.closest('[data-copy]');

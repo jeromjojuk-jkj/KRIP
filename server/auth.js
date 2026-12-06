@@ -4,7 +4,7 @@
 // Sessions and rate limits live in the store, so they work the same when many copies of the server run at once.
 const crypto = require('node:crypto');
 
-const ROLES = { owner: 'owner', shop: 'shopkeeper' };
+const ROLES = { owner: 'owner', shop: 'shopkeeper', seller: 'seller' };
 const SESSION_HOURS = 12;
 
 function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
@@ -52,7 +52,7 @@ function createSessions(store) {
 }
 
 /** Per-IP limits: [requests, seconds]. Only failed sign-ins count towards the sign-in limit. */
-const LIMITS = { login: [10, 60], order: [20, 60], geo: [30, 60], quote: [300, 60] };
+const LIMITS = { login: [10, 60], order: [20, 60], geo: [30, 60], quote: [300, 60], signup: [5, 600] };
 
 function createLimits(store) {
   return {

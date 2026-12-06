@@ -23,7 +23,10 @@ const TRACK_EVERY_MS = 20 * 1000;
 const SETTINGS_FRESH_MS = 5000; // each copy of the server re-reads the owner's settings at least this often
 // Who may sign in to each portal, and its sign-in cookie. One cookie per portal, so signing in to one portal
 // never signs you out of the other in the same browser.
-const PORTALS = { admin: { role: ROLES.owner, cookie: 'krip_admin' }, vendor: { role: ROLES.shop, cookie: 'krip_vendor' } };
+// The vendor portal is for the shop's staff (who pack and deliver every order) and for sellers (who sign up free,
+// list their own products and see only their part of each order).
+const PORTALS = { admin: { roles: [ROLES.owner], cookie: 'krip_admin' }, vendor: { roles: [ROLES.shop, ROLES.seller], cookie: 'krip_vendor' } };
+const SHOP_NAME = /^[\p{L}\p{N} &'.,()-]{2,60}$/u;
 const USERNAME = /^[a-z0-9][a-z0-9._-]{2,29}$/;
 
 function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
@@ -47,6 +50,14 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     cachedSettings = { at: Date.now(), value };
   }
   const quoter = createQuoter({ catalog, courier, getSettings: settings });
+
+  // Seller products live in the database; every copy of the server re-reads them at least this often.
+  let productsAt = 0;
+  async function freshProducts(force = false) {
+    if (!force && Date.now() - productsAt < SETTINGS_FRESH_MS) return;
+    catalog.setProducts(await store.listProducts());
+    productsAt = Date.now();
+  }
 
   // A new database gets the default settings and the first two sign-ins.
   const ready = (async () => {
@@ -151,7 +162,6 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       courier: courier.name,
       addressLookup: Boolean(geocoder),
       outOfStock: Object.keys(await store.outOfStock()),
-      photos: await photoList(),
     };
   });
 
@@ -314,7 +324,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (await limits.blocked('login', ip)) throw new HttpError(429, 'Too many attempts, please wait a minute');
     const user = String(body.username || '').trim().toLowerCase();
     const record = USERNAME.test(user) ? await store.getStaff(user) : null;
-    const ok = checkPassword(String(body.password || ''), record) && record.role === PORTALS[site].role;
+    const ok = checkPassword(String(body.password || ''), record) && PORTALS[site].roles.includes(record.role) && !record.suspended;
     if (!ok) {
       await limits.hit('login', ip); // only failed attempts count towards the limit
       throw new HttpError(401, 'Wrong username or password');
@@ -330,7 +340,130 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { ok: true };
   }, { sites: ['admin', 'vendor'] });
 
-  route('GET', '/api/staff/me', ({ staff, site }) => ({ user: staff.user, role: staff.role, portal: site }), { staff: 'any' });
+  route('GET', '/api/staff/me', async ({ staff, site }) => {
+    const r = staff.role === ROLES.seller ? await store.getStaff(staff.user) : null;
+    return { user: staff.user, role: staff.role, portal: site, ...(r ? { shopName: r.shopName } : {}) };
+  }, { staff: 'all' });
+
+  // ---------- sellers: free sign-up, own products, own part of each order ----------
+  route('POST', '/api/seller/signup', async ({ body, ip, res, site }) => {
+    if (!await limits.hit('signup', ip)) throw new HttpError(429, 'Too many sign-ups from this connection, please wait a minute');
+    const shopName = String(body.shopName || '').trim().replace(/\s+/g, ' ');
+    const name = String(body.name || '').trim().replace(/\s+/g, ' ');
+    const phone = String(body.phone || '').replace(/[\s-]/g, '').replace(/^(\+91|0)/, '');
+    const user = String(body.username || '').trim().toLowerCase();
+    const password = String(body.password || '');
+    if (!SHOP_NAME.test(shopName)) throw new HttpError(400, 'Enter your shop name (2 to 60 letters)');
+    if (name.length < 2 || name.length > 60) throw new HttpError(400, 'Enter your name');
+    if (!/^[6-9]\d{9}$/.test(phone)) throw new HttpError(400, 'Enter a 10-digit mobile number');
+    if (!USERNAME.test(user)) throw new HttpError(400, 'Use 3 to 30 letters, numbers, dots, dashes or underscores for the username');
+    if (password.length < 8) throw new HttpError(400, 'Use at least 8 characters for the password');
+    const made = await store.addStaff(user, {
+      role: ROLES.seller, shopName, name, phone, ...hashPassword(password), createdAt: new Date().toISOString(),
+    });
+    if (!made) throw new HttpError(409, 'That username is already taken');
+    const token = await sessions.start(user, ROLES.seller, site);
+    res.setHeader('Set-Cookie', cookie(PORTALS[site].cookie, token, { maxAge: sessions.maxAgeSeconds, secure: config.cookieSecure }));
+    return [201, { user, role: ROLES.seller, portal: site, shopName }];
+  }, { sites: ['vendor'] });
+
+  const PHOTO_CHECK = { 'image/webp': b => b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP',
+    'image/jpeg': b => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff };
+  const MAX_PHOTO = 300 * 1024;
+  function photoFrom(body) {
+    const check = PHOTO_CHECK[body.type];
+    const buf = typeof body.image === 'string' && /^[A-Za-z0-9+/=]+$/.test(body.image) ? Buffer.from(body.image, 'base64') : null;
+    if (!check || !buf || !check(buf)) throw new HttpError(400, 'Add a photo of the product (JPEG or WebP)');
+    if (buf.length > MAX_PHOTO) throw new HttpError(413, 'That photo is too large (300 KB at most)');
+    return { buf, type: body.type, v: crypto.createHash('sha1').update(buf).digest('hex').slice(0, 8) };
+  }
+  function productFields(body, old = {}) {
+    const name = String(body.name ?? old.name ?? '').trim().replace(/\s+/g, ' ');
+    const dept = String(body.dept ?? old.dept ?? '');
+    const price = Number(body.price ?? old.price);
+    const mrp = body.mrp === undefined || body.mrp === '' || body.mrp === null ? (old.mrp ?? price) : Number(body.mrp);
+    const size = String(body.size ?? old.size ?? '').trim().slice(0, 30);
+    const kg = Boolean(body.kg ?? old.kg);
+    if (name.length < 2 || name.length > 80) throw new HttpError(400, 'Enter the product name (2 to 80 characters)');
+    if (!catalog.deptIndex.has(dept)) throw new HttpError(400, 'Choose a category');
+    if (!(price > 0 && price <= 100000)) throw new HttpError(400, 'Enter a selling price in rupees');
+    if (!(mrp >= price && mrp <= 100000)) throw new HttpError(400, 'MRP must be at least the selling price');
+    return { name, dept, price: P.round2(price), mrp: P.round2(mrp), size: kg ? 'per kg' : size, kg };
+  }
+  async function myProduct(id, staff) {
+    const p = await store.getProduct(String(id));
+    if (!p || (staff.role === ROLES.seller && p.seller !== staff.user)) throw new HttpError(404, 'No such product');
+    return p;
+  }
+  const productView = (p, out) => ({ ...p, inStock: !out[p.id], img: p.photo ? `api/photos/${p.id}?v=${p.photo}` : '' });
+
+  route('GET', '/api/seller/products', async ({ staff }) => {
+    const out = await store.outOfStock();
+    const list = (await store.listProducts()).filter(p => p.seller === staff.user)
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    return { products: list.map(p => productView(p, out)) };
+  }, { staff: 'seller' });
+
+  route('POST', '/api/seller/products', async ({ body, staff }) => {
+    const mine = (await store.listProducts()).filter(p => p.seller === staff.user).length;
+    if (mine >= 2000) throw new HttpError(409, 'You can list up to 2,000 products');
+    const fields = productFields(body);
+    const photo = photoFrom(body);
+    const r = await store.getStaff(staff.user);
+    const now = new Date().toISOString();
+    const p = { id: 'p' + crypto.randomBytes(5).toString('hex'), seller: staff.user, sellerName: r?.shopName || staff.user,
+      ...fields, photo: photo.v, createdAt: now, updatedAt: now };
+    await store.setPhoto(p.id, { v: photo.v, type: photo.type, at: now, by: staff.user }, photo.buf.toString('base64'));
+    await store.putProduct(p);
+    await freshProducts(true);
+    return [201, { product: productView(p, {}) }];
+  }, { staff: 'seller', maxBody: 512 * 1024 });
+
+  route('PUT', '/api/seller/products/:id', async ({ params, body, staff }) => {
+    const old = await myProduct(params.id, staff);
+    const p = { ...old, ...productFields(body, old), updatedAt: new Date().toISOString() };
+    if (body.image !== undefined) {
+      const photo = photoFrom(body);
+      await store.setPhoto(p.id, { v: photo.v, type: photo.type, at: p.updatedAt, by: staff.user }, photo.buf.toString('base64'));
+      p.photo = photo.v;
+    }
+    await store.putProduct(p);
+    await freshProducts(true);
+    return { product: productView(p, await store.outOfStock()) };
+  }, { staff: 'seller', maxBody: 512 * 1024 });
+
+  route('DELETE', '/api/seller/products/:id', async ({ params, staff }) => {
+    const p = await myProduct(params.id, staff);
+    await store.deleteProduct(p.id);
+    await freshProducts(true);
+    return { id: p.id, deleted: true };
+  }, { staff: 'seller' });
+
+  // A seller sees the orders that include their products: only their lines, the area and the status. The
+  // customer's phone and address stay with the shop, which packs and delivers the whole order.
+  function sellerOrderView(o, user) {
+    const items = o.items.filter(i => i.seller === user && i.qty > 0);
+    return {
+      id: o.id, createdAt: o.createdAt, status: o.status, statusLabel: O.customerView(o).statusLabel, area: o.address.areaName,
+      items: items.map(i => ({ id: i.id, name: i.name, qty: i.qty, qtyText: i.qtyText, total: i.total })),
+      total: P.round2(items.reduce((s, i) => s + i.total, 0)), ready: o.ready?.[user] || null,
+    };
+  }
+  route('GET', '/api/seller/orders', async ({ staff }) => {
+    const list = (await store.recentOrders(400))
+      .filter(o => o.status !== 'awaiting_payment' && o.items.some(i => i.seller === staff.user && i.qty > 0))
+      .slice(0, 200);
+    return { orders: list.map(o => sellerOrderView(o, staff.user)) };
+  }, { staff: 'seller' });
+
+  route('POST', '/api/seller/orders/:id/ready', async ({ params, staff }) => {
+    const o = await findOrder(params.id);
+    if (!o.items.some(i => i.seller === staff.user)) throw new HttpError(404, 'Order not found');
+    if (!['placed', 'packed'].includes(o.status)) throw new HttpError(409, 'This order has already left or was cancelled');
+    (o.ready ||= {})[staff.user] = new Date().toISOString();
+    await store.putOrder(o);
+    return { order: sellerOrderView(o, staff.user) };
+  }, { staff: 'seller' });
 
   // ---------- staff: orders (both portals) ----------
   route('GET', '/api/staff/orders', async ({ query, staff }) => {
@@ -456,29 +589,24 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }, { staff: 'any' });
 
   // ---------- staff: stock (both portals) ----------
-  route('GET', '/api/staff/stock', async () => ({
+  // Sellers mark only their own products.
+  route('GET', '/api/staff/stock', async ({ staff }) => ({
     out: Object.entries(await store.outOfStock())
+      .filter(([id]) => staff.role !== ROLES.seller || catalog.products.get(id)?.seller === staff.user)
       .map(([id, s]) => ({ id, name: catalog.products.get(id)?.name || id, at: s.at, by: s.by }))
       .sort((a, b) => b.at.localeCompare(a.at)),
-  }), { staff: 'any' });
+  }), { staff: 'all' });
 
   route('PUT', '/api/staff/stock', async ({ body, staff }) => {
     const p = catalog.products.get(String(body.id || ''));
-    if (!p) throw new HttpError(404, 'No such product');
+    if (!p || (staff.role === ROLES.seller && p.seller !== staff.user)) throw new HttpError(404, 'No such product');
     if (body.inStock === false) await store.setStock(p.id, { at: new Date().toISOString(), by: staff.user });
     else if (body.inStock === true) await store.setStock(p.id, null);
     else throw new HttpError(400, 'Say whether the product is in stock');
     return { id: p.id, inStock: body.inStock };
-  }, { staff: 'any' });
+  }, { staff: 'all' });
 
-  // ---------- product photos (both portals upload; every site shows them) ----------
-  // The shop can replace a poor catalogue photo with its own (cleaned up in the browser: product on white) or hide
-  // it. The storefront reads the list from /api/config and loads the pictures from /api/photos/<code>.
-  const PHOTO_TYPES = { 'image/webp': b => b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP',
-    'image/jpeg': b => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff };
-  const MAX_PHOTO = 300 * 1024;
-  const photoList = async () => Object.fromEntries(Object.entries(await store.photoIndex()).map(([id, p]) => [id, p.hidden ? '' : p.v]));
-
+  // ---------- product photos (every site shows them) ----------
   route('GET', '/api/photos/:id', async ({ params }) => {
     const info = (await store.photoIndex())[params.id];
     const b64 = info && !info.hidden ? await store.getPhoto(params.id) : null;
@@ -486,30 +614,19 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return new RawReply(info.type, Buffer.from(b64, 'base64'), { 'Cache-Control': 'public, max-age=31536000, immutable' });
   }, { sites: ['shop', 'admin', 'vendor'] });
 
-  route('GET', '/api/staff/photos', async () => ({ photos: await store.photoIndex() }), { staff: 'any' });
+  // ---------- admin: every seller's products ----------
+  route('GET', '/api/staff/products', async () => {
+    const out = await store.outOfStock();
+    const list = (await store.listProducts()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    return { products: list.map(p => productView(p, out)) };
+  }, { staff: 'owner' });
 
-  route('PUT', '/api/staff/photos/:id', async ({ params, body, staff }) => {
-    const p = catalog.products.get(params.id);
-    if (!p) throw new HttpError(404, 'No such product');
-    const stamp = { at: new Date().toISOString(), by: staff.user };
-    if (body.hidden === true) {
-      await store.setPhoto(p.id, { hidden: true, ...stamp }, null);
-      return { id: p.id, photo: '' };
-    }
-    const check = PHOTO_TYPES[body.type];
-    const buf = typeof body.image === 'string' && /^[A-Za-z0-9+/=]+$/.test(body.image) ? Buffer.from(body.image, 'base64') : null;
-    if (!check || !buf || !check(buf)) throw new HttpError(400, 'Send a WebP or JPEG photo');
-    if (buf.length > MAX_PHOTO) throw new HttpError(413, 'That photo is too large (300 KB at most)');
-    const v = crypto.createHash('sha1').update(buf).digest('hex').slice(0, 8);
-    await store.setPhoto(p.id, { v, type: body.type, ...stamp }, buf.toString('base64'));
-    return { id: p.id, photo: v };
-  }, { staff: 'any', maxBody: 512 * 1024 });
-
-  route('DELETE', '/api/staff/photos/:id', async ({ params }) => {
-    if (!catalog.products.get(params.id)) throw new HttpError(404, 'No such product');
-    await store.setPhoto(params.id, null, null); // back to the catalogue photo
-    return { id: params.id, photo: null };
-  }, { staff: 'any' });
+  route('DELETE', '/api/staff/products/:id', async ({ params, staff }) => {
+    const p = await myProduct(params.id, staff);
+    await store.deleteProduct(p.id);
+    await freshProducts(true);
+    return { id: p.id, deleted: true };
+  }, { staff: 'owner' });
 
   // ---------- admin portal only ----------
   route('GET', '/api/staff/settings', async () => ({ settings: await settings(), courier: courier.name, payments: payments?.name || 'none' }), { staff: 'owner' });
@@ -550,9 +667,14 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }, { staff: 'owner' });
 
   async function accounts() {
+    const counts = {};
+    for (const p of await store.listProducts()) counts[p.seller] = (counts[p.seller] || 0) + 1;
     return Object.entries(await store.listStaff())
-      .map(([user, r]) => ({ user, portal: r.role === ROLES.owner ? 'admin' : 'vendor', createdAt: r.createdAt || null }))
-      .sort((a, b) => a.portal.localeCompare(b.portal) || a.user.localeCompare(b.user));
+      .map(([user, r]) => ({
+        user, portal: r.role === ROLES.owner ? 'admin' : 'vendor', seller: r.role === ROLES.seller, createdAt: r.createdAt || null,
+        ...(r.role === ROLES.seller ? { shopName: r.shopName, name: r.name, phone: r.phone, products: counts[user] || 0 } : {}),
+      }))
+      .sort((a, b) => a.portal.localeCompare(b.portal) || a.seller - b.seller || a.user.localeCompare(b.user));
   }
 
   route('GET', '/api/staff/users', async () => ({ users: await accounts() }), { staff: 'owner' });
@@ -573,6 +695,10 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const record = USERNAME.test(user) ? await store.getStaff(user) : null;
     if (!record) throw new HttpError(404, 'No such account');
     if (record.role === ROLES.owner) throw new HttpError(400, 'The admin account cannot be removed');
+    if (record.role === ROLES.seller) { // a removed seller's products leave the shop too
+      for (const p of await store.listProducts()) if (p.seller === user) await store.deleteProduct(p.id);
+      await freshProducts(true);
+    }
     await store.deleteStaff(user);
     await sessions.endAllFor(user);
     return { users: await accounts() };
@@ -605,6 +731,21 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const forwarded = config.trustProxy ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '';
     const ip = forwarded || req.socket?.remoteAddress || '';
     try {
+      // The shop footer's "Sell on Eageto" links go to the seller portal, wherever it is hosted.
+      if (site === 'shop' && url.pathname === '/seller' && (req.method === 'GET' || req.method === 'HEAD')) {
+        const to = siteUrl('vendor', req);
+        if (!to) return send(res, 404, { error: 'The seller portal address is not set up yet (VENDOR_HOST)' });
+        res.writeHead(302, { Location: to + '/', 'Cache-Control': 'no-store' });
+        return res.end();
+      }
+      if (url.pathname === '/data/products.js' && (req.method === 'GET' || req.method === 'HEAD')) {
+        await ready;
+        await freshProducts();
+        const body = Buffer.from(catalog.script());
+        res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Content-Length': body.length,
+          'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+        return res.end(req.method === 'HEAD' ? undefined : body);
+      }
       if (!url.pathname.startsWith('/api/')) {
         if ((req.method === 'GET' || req.method === 'HEAD') && serveStatic(config.root, url.pathname, res, req.method, site)) return;
         return send(res, 404, { error: 'Not found' });
@@ -612,6 +753,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       const match = routes.find(r => r.method === req.method && r.sites.includes(site) && r.pattern.test(url.pathname));
       if (!match) return send(res, 404, { error: 'Not found' });
       await ready;
+      await freshProducts();
       const params = url.pathname.match(match.pattern).groups || {};
       if (url.pathname.startsWith('/api/staff/') && req.method !== 'GET' && !sameOrigin(req)) {
         throw new HttpError(403, 'This request came from another website');
@@ -621,6 +763,9 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         staff = await staffFor(req, site);
         if (!staff) throw new HttpError(401, 'Please sign in');
         if (match.staff === 'owner' && staff.role !== ROLES.owner) throw new HttpError(403, 'Only the admin can do this');
+        // Sellers reach only routes made for them ('seller' or 'all'), never other sellers' orders or customers.
+        if (staff.role === ROLES.seller && !['seller', 'all'].includes(match.staff)) throw new HttpError(403, 'Sellers cannot do this');
+        if (match.staff === 'seller' && staff.role !== ROLES.seller) throw new HttpError(403, 'This is for seller accounts');
       }
       const { raw, json } = req.method === 'GET' ? { raw: '', json: {} } : await readBody(req, match.maxBody);
       const out = await match.handler({ req, res, params, query: url.searchParams, body: json, raw, ip, staff, site });

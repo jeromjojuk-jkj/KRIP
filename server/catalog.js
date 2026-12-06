@@ -12,20 +12,35 @@ function loadCatalog(root) {
   vm.runInNewContext(fs.readFileSync(path.join(root, 'data/products.js'), 'utf8'), sandbox);
   const raw = sandbox.window.KRIP_CATALOG;
   const departments = raw.departments.map(d => ({ id: d.id, name: d.name }));
+  const deptIndex = new Map(raw.departments.map((d, i) => [d.id, i]));
   const products = new Map();
-  for (const [code, name, d, price, mrp, size, , kg] of raw.products) {
-    products.set(String(code), {
-      id: String(code), name, dept: departments[d].id, price, mrp: mrp || price, size,
-      kg: kg === 1, step: kg === 1 ? KG_STEP : 1, max: kg === 1 ? 20 : 10,
-    });
-  }
   const delivery = JSON.parse(fs.readFileSync(path.join(root, 'data/chennai-areas.json'), 'utf8'));
-  return {
-    products,
+  const catalog = {
+    raw, departments, deptIndex, products,
     areas: new Map(delivery.areas.map(a => [a.id, a])),
     store: delivery.store,
     pricingDefaults: delivery.pricingDefaults,
+    /** Products come from sellers (the database); data/products.js only names the categories. */
+    setProducts(list) {
+      products.clear();
+      for (const p of list) {
+        if (!deptIndex.has(p.dept)) continue;
+        products.set(p.id, { ...p, mrp: p.mrp || p.price, kg: Boolean(p.kg), step: p.kg ? KG_STEP : 1, max: p.kg ? 20 : 10 });
+      }
+    },
+    /** The storefront file: the categories plus every listed product, in the shape app.js reads. */
+    script() {
+      const list = [...products.values()].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      const out = {
+        ...raw, generated: new Date().toISOString().slice(0, 10), source: ['sellers'],
+        fields: ['code', 'name', 'department', 'price', 'mrp (0 = none)', 'size', 'image', 'soldByKg', 'seller'],
+        products: list.map(p => [p.id, p.name, deptIndex.get(p.dept), p.price, p.mrp === p.price ? 0 : p.mrp, p.size || '',
+          p.photo ? `api/photos/${p.id}?v=${p.photo}` : '', p.kg ? 1 : 0, p.sellerName || '']),
+      };
+      return `// Products listed by the sellers. Built by the server on each request.\nwindow.KRIP_CATALOG = ${JSON.stringify(out)};\n`;
+    },
   };
+  return catalog;
 }
 
 module.exports = { loadCatalog, KG_STEP };

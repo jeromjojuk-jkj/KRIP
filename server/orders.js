@@ -74,7 +74,7 @@ function pricedItems(items, catalog) {
     seen.add(p.id);
     if (!Number.isInteger(qty) || qty < 1 || qty > p.max) throw new HttpError(400, `Choose a valid quantity for ${p.name}`);
     return {
-      id: p.id, name: p.name, qty, kg: p.kg, step: p.step, price: p.price, mrp: p.mrp,
+      id: p.id, name: p.name, qty, kg: p.kg, step: p.step, price: p.price, mrp: p.mrp, seller: p.seller, sellerName: p.sellerName,
       qtyText: p.kg ? fmtKg(qty * p.step) : String(qty), total: P.round2(p.price * qty * p.step),
       weightKg: weightOf(p, qty),
     };
@@ -122,7 +122,7 @@ function staffView(o, role) {
     customer: o.customer,
     address: { ...o.address },
     items: o.items.map(i => ({ id: i.id, name: i.name, qty: i.qty, qtyText: i.qtyText, total: i.total, kg: i.kg,
-      ordered: i.ordered ?? i.qty, max: i.kg ? 20 : 10 })),
+      ordered: i.ordered ?? i.qty, max: i.kg ? 20 : 10, sellerName: i.sellerName || '', ready: Boolean(i.seller && o.ready?.[i.seller]) })),
     edits: o.edits || [],
     weightKg: o.weightKg,
     courier: o.courier ? { ...o.courier } : null,
