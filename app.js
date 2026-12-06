@@ -109,6 +109,11 @@ let qtab = 'all';                             // home-page section tab: all | a 
 let page = 'home';                            // home | cats (when no category or search is open)
 let tab = 'all';                              // open category id, 'offers', 'offers:<group or category>', or 'all' for none
 let query = '';
+// Browser history: each screen (a category, search, the categories page, offers) and each overlay (cart, product
+// page, dialogs) is one step, so the phone's Back button goes back inside the shop instead of leaving it.
+let histDepth = 0;      // overlay steps we added on top of the current screen
+let histSkipPop = 0;    // our own history.go() calls, whose popstate is not a Back press
+let histRestoring = false;
 let sortBy = 'rel';
 let tip = 0;
 let drawerMode = 'cart';                      // cart | orders | track
@@ -528,7 +533,88 @@ function renderView() {
   const nav = tab.startsWith('offers') ? 'offers' : listing && !query.trim() ? 'cats' : page === 'cats' ? 'cats' : 'home';
   $$('.bnav-item').forEach(b => b.classList.toggle('on', b.dataset.nav === nav));
   layoutVars();
+  syncHistory();
   emit('krip:rendered');
+}
+
+// ---------- Back button ----------
+const viewState = () => ({ v: 1, tab, page, query: query.trim(), qtab });
+const sameView = (a, b) => a.tab === b.tab && a.page === b.page && (a.query || '') === (b.query || '') && a.qtab === b.qtab;
+const overlaysOpen = () => [...$$('dialog[open]'), ...($('#drawer')?.classList.contains('open') ? [$('#drawer')] : [])];
+
+/** Called after each screen change: a new screen is a new step (refining a search replaces it). */
+function syncHistory() {
+  if (histRestoring) return;
+  const s = viewState();
+  const cur = history.state || {};
+  if (histDepth > 0) {
+    if (overlaysOpen().length) { history.replaceState({ ...cur, ...s }, ''); return; }
+    // an overlay was closed to show another screen (e.g. a category from the product page): reuse its step
+    const n = cur.n || 0;
+    histDepth = 0;
+    if (sameView(cur, s)) { histSkipPop++; history.back(); } else history.replaceState({ ...s, n }, '');
+    return;
+  }
+  if (!cur.v) { history.replaceState({ ...s, n: 0 }, ''); return; }
+  if (sameView(cur, s)) return;
+  if (cur.query && s.query && cur.tab === s.tab) { history.replaceState({ ...cur, ...s }, ''); return; } // still typing
+  history.replaceState({ ...cur, y: scrollY }, ''); // come back to the same place on this screen
+  history.pushState({ ...s, n: (cur.n || 0) + 1 }, '');
+}
+
+/** Opening the cart, the product page or a dialog adds a step; closing it removes the step. */
+function syncOverlays() {
+  if (histRestoring) return;
+  const open = overlaysOpen().length;
+  while (histDepth < open) {
+    histDepth++;
+    const cur = history.state || {};
+    history.pushState({ ...viewState(), n: (cur.n || 0) + 1, overlay: histDepth }, '');
+  }
+  if (open < histDepth) {
+    const k = histDepth - open;
+    histDepth = open;
+    histSkipPop++;
+    history.go(-k);
+  }
+}
+
+function closeTopOverlay() {
+  const dialogs = $$('dialog[open]');
+  if (dialogs.length) dialogs[dialogs.length - 1].close();
+  else closeDrawer();
+}
+
+addEventListener('popstate', e => {
+  if (histSkipPop) { histSkipPop--; return; }
+  const st = e.state || {};
+  histRestoring = true;
+  try {
+    const want = st.overlay || 0;
+    let open = overlaysOpen().length;
+    while (open > want) { closeTopOverlay(); open--; }
+    histDepth = Math.min(want, open);
+    if (st.v && !sameView(st, viewState())) {
+      qtab = st.qtab || 'all';
+      page = st.page || 'home';
+      tab = st.tab || 'all';
+      query = st.query || '';
+      $('#search').value = query;
+      syncSearchHint();
+      renderQtabs();
+      renderHome();
+      renderView();
+      requestAnimationFrame(() => scrollTo(0, st.y || 0));
+    }
+  } finally {
+    histRestoring = false;
+  }
+});
+
+/** The ← in the header: one step back inside the shop, or home if this was the first screen. */
+function goBack() {
+  if ((history.state?.n || 0) > 0) history.back();
+  else goHome();
 }
 
 function setTab(id) {
@@ -1573,7 +1659,7 @@ function act(name, el) {
     case 'pay-now': payNow(); break;
     case 'cancel-order': cancelOrder(); break;
     case 'more': showMore(); break;
-    case 'home': goHome(); break;
+    case 'home': goBack(); break;
     case 'free-rules': showFreeRules(); break;
     case 'remove-out': removeOutOfStock(); break;
     case 'deal-close':
@@ -1761,6 +1847,14 @@ renderHeader();
 renderCartSummary();
 setupVoice();
 setInterval(rotateHint, 2600);
+// Watch the cart drawer and every dialog, so opening one adds a Back step and closing it removes the step.
+{
+  const watch = new MutationObserver(syncOverlays);
+  $$('dialog').forEach(d => watch.observe(d, { attributes: true, attributeFilter: ['open'] }));
+  watch.observe($('#drawer'), { attributes: true, attributeFilter: ['class'] });
+  // The screen the visit starts on is the first step (after a reload, the steps before it still work).
+  history.replaceState({ ...viewState(), n: history.state?.n || 0 }, '');
+}
 
 (async () => {
   if (ONLINE) {

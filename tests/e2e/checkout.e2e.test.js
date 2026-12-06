@@ -426,3 +426,59 @@ test('a seller registers from the shop footer, pays the fee, adds a product with
   assert.ok(await shop.page.$eval('#grid .card img', i => i.complete && i.naturalWidth > 0), 'the cleaned photo loads');
   assert.deepEqual([...errors, ...shop.errors], []);
 });
+
+test("phone Back button goes back inside the shop: category, product page, cart and search", { skip }, async () => {
+  const { page, errors } = await newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(server.base + '/');
+  await acceptDetectedAddress(page);
+  await page.waitForFunction(() => !document.querySelector('#locDialog').open);
+  const at = () => page.evaluate(() => ({ home: !document.querySelector('#home').hidden, listing: !document.querySelector('#listing').hidden,
+    title: document.querySelector('#listTitle')?.textContent || '', url: location.href }));
+  const back = async () => { await page.goBack(); await page.waitForTimeout(250); };
+  const start = (await at()).url;
+
+  // a category, then Back: home again, still in the shop
+  await page.click('#catGrid .tile[data-tab="veg"]');
+  assert.equal((await at()).listing, true);
+  await back();
+  let now = await at();
+  assert.deepEqual([now.home, now.listing, now.url], [true, false, start], 'Back from a category returns to the home page');
+
+  // category → another category → product page: Back closes the product page, then each category in turn
+  await page.click('#catGrid .tile[data-tab="veg"]');
+  await page.click('.side-link[data-tab="fruits"]');
+  assert.match((await at()).title, /Fruits/);
+  await page.click('#grid .card-open');
+  await page.waitForSelector('#productDialog[open]');
+  await back();
+  assert.equal(await page.$eval('#productDialog', d => d.open), false, 'Back closes the product page');
+  assert.match((await at()).title, /Fruits/, '…and stays on the category');
+  await back();
+  assert.match((await at()).title, /Vegetables/);
+  await back();
+  assert.equal((await at()).home, true);
+
+  // the cart opens over the page; Back closes it
+  await page.click('#catGrid .tile[data-tab="veg"]');
+  await page.click('#grid [data-inc="52"]');
+  await page.click('#cartBar');
+  await page.waitForSelector('#drawer.open');
+  await back();
+  assert.equal(await page.$eval('#drawer', d => d.classList.contains('open')), false, 'Back closes the cart');
+  assert.equal((await at()).listing, true);
+
+  // a search is one step, however many letters are typed; the ← in the header goes back the same way
+  await back();
+  await page.fill('#search', 'so');
+  await page.waitForTimeout(150);
+  await page.fill('#search', 'soap');
+  await page.waitForFunction(() => /soap/.test(document.querySelector('#listTitle').textContent));
+  await back();
+  assert.equal((await at()).home, true, 'Back from search results returns home');
+  await page.click('#catGrid .tile[data-tab="veg"]');
+  await page.click('.back-btn');
+  await page.waitForTimeout(250);
+  assert.equal((await at()).home, true, 'the header arrow goes back too');
+  assert.equal((await at()).url, start);
+  assert.deepEqual(errors, []);
+});
