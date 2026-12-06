@@ -767,7 +767,57 @@ async function saveProduct(e) {
   }
 }
 
+// Loads a product photo the way the shop does. 'bad': missing, broken or too small (the shop hides these);
+// 'slow': did not answer in time, so it is left alone rather than deleted by mistake.
+function checkPhoto(src) {
+  if (!src) return Promise.resolve('bad');
+  return new Promise(resolve => {
+    const img = new Image();
+    const done = r => { clearTimeout(timer); img.onload = img.onerror = null; resolve(r); };
+    const timer = setTimeout(() => done('slow'), 20000);
+    img.referrerPolicy = 'no-referrer';
+    img.onload = () => done(Math.max(img.naturalWidth, img.naturalHeight) < 150 ? 'bad' : 'ok');
+    img.onerror = () => done('bad');
+    img.src = src;
+  });
+}
+
+async function removeNoPhoto(btn) {
+  const label = btn.textContent;
+  btn.disabled = true;
+  try {
+    await loadMyProducts();
+    const list = [...myProducts];
+    if (!list.length) return toast('There are no products to check');
+    const bad = [];
+    let slow = 0, checked = 0, next = 0;
+    const worker = async () => {
+      while (next < list.length) {
+        const p = list[next++];
+        const r = await checkPhoto(p.img);
+        if (r === 'bad') bad.push(p); else if (r === 'slow') slow++;
+        btn.textContent = `Checking photos ${++checked} of ${list.length}…`;
+      }
+    };
+    await Promise.all(Array.from({ length: 8 }, worker));
+    const slowNote = slow ? `\n\n${slow} photo${slow === 1 ? '' : 's'} took too long to load and ${slow === 1 ? 'was' : 'were'} left alone. Try again later.` : '';
+    if (!bad.length) return window.alert(`Every product's photo loads. Nothing to remove.${slowNote}`);
+    const names = bad.slice(0, 12).map(p => `• ${p.name}`).join('\n') + (bad.length > 12 ? `\n…and ${bad.length - 12} more` : '');
+    if (!window.confirm(`${bad.length} product${bad.length === 1 ? ' has' : 's have'} no photo that loads:\n\n${names}\n\nDelete ${bad.length === 1 ? 'it' : 'them'} from the shop? This cannot be undone.${slowNote}`)) return;
+    btn.textContent = 'Deleting…';
+    const { deleted } = await api(`${PRODUCTS_API}/delete`, { method: 'POST', body: { ids: bad.map(p => p.id) } });
+    toast(`${deleted} product${deleted === 1 ? '' : 's'} deleted`);
+    await loadMyProducts();
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    btn.textContent = label;
+    btn.disabled = false;
+  }
+}
+
 if ($('#productsView')) {
+  $('#mpNoPhoto')?.addEventListener('click', e => removeNoPhoto(e.currentTarget));
   $('#addProduct').addEventListener('click', () => (PORTAL === 'vendor' && me?.fee && !feeOk(me.fee) ? payFee() : openProduct()));
   $('#mpSearch')?.addEventListener('input', () => { mpShown = MP_PAGE; renderMyProducts(); });
   $('#mpMore')?.addEventListener('click', () => { mpShown += MP_PAGE; renderMyProducts(); });

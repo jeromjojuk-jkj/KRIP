@@ -341,3 +341,25 @@ test('product page: every detail the seller gives, who sells it, and stock left'
   assert.equal((await s.get(`/api/products/${PICKLE.id}`)).data.product.brand, '');
   assert.equal((await s.get('/api/products/nope')).status, 404);
 });
+
+test('deleting several products at once: sellers only their own, the admin any', async t => {
+  const s = await startServer();
+  t.after(() => s.close());
+  await register(s);
+  const a = (await s.post('/api/seller/products', oil(), { as: 'ravi' })).data.product.id;
+  const b = (await s.post('/api/seller/products', oil({ name: 'Sesame Oil 1L' }), { as: 'ravi' })).data.product.id;
+  await s.login('owner');
+  const own = (await s.post('/api/staff/products', oil({ name: 'Kripfresh Ghee 500ml', dept: 'dairy' }), { as: 'owner' })).data.product.id;
+
+  assert.equal((await s.post('/api/seller/products/delete', { ids: [] }, { as: 'ravi' })).status, 400);
+  const r = await s.post('/api/seller/products/delete', { ids: [a, own, 'nope'] }, { as: 'ravi' });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.deepEqual(r.data, { deleted: 1, ids: [a] }, "the admin's product is not the seller's to delete");
+  assert.deepEqual((await s.get('/api/seller/products', { as: 'ravi' })).data.products.map(p => p.id), [b]);
+
+  const r2 = await s.post('/api/staff/products/delete', { ids: [b, own, SEED[0].id] }, { as: 'owner' });
+  assert.equal(r2.data.deleted, 3);
+  assert.equal((await s.get('/api/staff/products', { as: 'owner' })).data.products.length, SEED.length - 1);
+  assert.equal((await shopCatalog(s)).some(p => [b, own, SEED[0].id].includes(String(p[0]))), false, 'gone from the shop');
+  assert.equal((await s.post('/api/staff/products/delete', { ids: [a] }, { as: 'ravi' })).status, 404, 'admin route is not on the seller portal');
+});

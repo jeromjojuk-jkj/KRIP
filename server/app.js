@@ -729,6 +729,25 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   route('POST', '/api/staff/products', ({ body, staff }) => addProduct(body, staff), { staff: 'owner', maxBody: 512 * 1024 });
   route('PUT', '/api/staff/products/:id', ({ params, body, staff }) => editProduct(params.id, body, staff), { staff: 'owner', maxBody: 512 * 1024 });
 
+  // Several at once, e.g. every product whose photo does not load. Ids that are not the caller's are skipped.
+  async function deleteMany(body, staff) {
+    const ids = [...new Set(Array.isArray(body.ids) ? body.ids.map(String) : [])];
+    if (!ids.length || ids.length > 5000) throw new HttpError(400, 'Choose the products to delete');
+    const deleted = [];
+    for (let i = 0; i < ids.length; i += 20) {
+      await Promise.all(ids.slice(i, i + 20).map(async id => {
+        const p = await myProduct(id, staff).catch(() => null);
+        if (!p) return;
+        await store.deleteProduct(p.id);
+        deleted.push(p.id);
+      }));
+    }
+    await freshProducts(true);
+    return { deleted: deleted.length, ids: deleted };
+  }
+  route('POST', '/api/seller/products/delete', ({ body, staff }) => deleteMany(body, staff), { staff: 'seller', maxBody: 256 * 1024 });
+  route('POST', '/api/staff/products/delete', ({ body, staff }) => deleteMany(body, staff), { staff: 'owner', maxBody: 256 * 1024 });
+
   route('DELETE', '/api/seller/products/:id', async ({ params, staff }) => {
     const p = await myProduct(params.id, staff);
     await store.deleteProduct(p.id);
