@@ -1358,3 +1358,6 @@ addEventListener('popstate', e => {
 });
 
 api('/api/staff/session').then(s => (s.signedIn ? signedIn(s) : showLogin())).catch(() => showLogin());
+
+// Installable as an app (Chrome/Edge menu → Install app; iPhone: Share → Add to Home Screen).
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

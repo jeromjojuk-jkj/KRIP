@@ -70,13 +70,14 @@ function cookie(name, value, { maxAge, secure }) {
 // delivery data with the store fee, private/) stays private even though it sits next to the sites.
 const ASSETS = [/^assets\/brand\/[a-z0-9-]+\.png$/, /^assets\/categories\/[a-z]+\.webp$/, /^assets\/products\/[0-9A-Za-z_-]+\.webp$/, /^assets\/fonts\/[a-z0-9-]+\.woff2$/, /^assets\/fonts\/OFL\.txt$/];
 const SITES = {
-  shop: { home: 'index.html', files: ['index.html', 'seller.html', 'styles.css', 'app.js', 'icons.js', 'motion.js', 'data/products.js', 'data/chennai-areas.js'] },
-  admin: { home: 'admin.html', files: ['admin.html', 'styles.css', 'portal.css', 'portal.js', 'icons.js', 'data/products.js'] },
-  vendor: { home: 'vendor.html', files: ['vendor.html', 'styles.css', 'portal.css', 'portal.js', 'icons.js', 'data/products.js'] },
+  shop: { home: 'index.html', files: ['manifest.webmanifest', 'sw.js', 'index.html', 'seller.html', 'styles.css', 'app.js', 'icons.js', 'motion.js', 'data/products.js', 'data/chennai-areas.js'] },
+  admin: { home: 'admin.html', files: ['admin.webmanifest', 'sw.js', 'admin.html', 'styles.css', 'portal.css', 'portal.js', 'icons.js', 'data/products.js'] },
+  vendor: { home: 'vendor.html', files: ['vendor.webmanifest', 'sw.js', 'vendor.html', 'styles.css', 'portal.css', 'portal.js', 'icons.js', 'data/products.js'] },
 };
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 
 function serveStatic(root, urlPath, res, method, site = 'shop') {
@@ -92,7 +93,7 @@ function serveStatic(root, urlPath, res, method, site = 'shop') {
   const file = path.join(root, rel);
   if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) return false;
   const body = fs.readFileSync(file);
-  const html = rel.endsWith('.html');
+  const html = rel.endsWith('.html') || rel === 'sw.js'; // the service worker is always checked for updates
   res.writeHead(200, {
     'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
     'Content-Length': body.length,

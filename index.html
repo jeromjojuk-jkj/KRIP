@@ -8,6 +8,10 @@
   <meta name="theme-color" content="#0a7f3f" />
   <link rel="icon" type="image/png" sizes="64x64" href="assets/brand/mark-64.png" />
   <link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Kripfresh" />
   <link rel="preload" as="image" href="assets/brand/mark-white-512.png" />
   <link rel="preload" href="assets/fonts/poppins-latin-400.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="assets/fonts/poppins-latin-700.woff2" as="font" type="font/woff2" crossorigin />
@@ -165,6 +169,7 @@
         <ul>
           <li><button type="button" data-act="about">About Kripfresh</button></li>
           <li><button type="button" data-act="contact">Contact</button></li>
+          <li><button type="button" data-act="install">Install the app</button></li>
           <li><a href="/seller">Sell on Kripfresh</a></li>
           <li><a href="/seller/portal/">Seller sign in</a></li>
         </ul>
@@ -334,6 +339,20 @@
       </button>
     </div>
     <div class="modal-body pd-body" id="pdBody"></div>
+  </dialog>
+
+  <!-- "Install the app" (shown when the browser allows it, and on iPhone with how-to steps) -->
+  <div class="install-bar" id="installBar" role="region" aria-label="Install the Kripfresh app" hidden>
+    <img src="assets/brand/app-192.png" alt="" width="44" height="44" />
+    <div class="install-text"><b>Get the Kripfresh app</b><span>Order faster from your home screen</span></div>
+    <button type="button" class="btn btn-primary btn-sm" data-act="install">Install</button>
+    <button type="button" class="icon-btn" data-act="install-later" aria-label="Not now"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+
+  <dialog id="installDialog" class="modal modal-sm" aria-labelledby="installTitle">
+    <div class="modal-head"><h2 id="installTitle">Install the Kripfresh app</h2>
+      <button class="icon-btn" type="button" data-act="close-dialog" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="modal-body" id="installHelp"></div>
   </dialog>
 
   <dialog id="aboutDialog" class="modal modal-sm" aria-labelledby="aboutTitle">

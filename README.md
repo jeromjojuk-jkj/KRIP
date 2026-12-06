@@ -38,6 +38,7 @@ There are no npm dependencies and no build step. The storefront is green and whi
   - leaves the customer to add only their house / flat number
 
   Customers can also search areas by name, including alternate names such as "T Nagar".
+- **Install as an app:** on Android and computers (Chrome, Edge, Samsung Internet) an **Install** bar appears and the footer has **Install the app**; on iPhone the same button shows the Share → Add to Home Screen steps. The admin and seller portals can be installed from the browser menu too. Prices, stock and orders always load fresh; offline, the app shows a "You're offline" screen.
 - **Cart:** one combined **Delivery charge** line (see below), worked out by the server, plus a savings banner and a bill summary
 - **Payment:** online (UPI, cards, net banking through Razorpay) or **cash on delivery**. A failed or cancelled online payment can be retried from the order.
 - **Login:** phone number → 4-digit OTP → name (first time only), then an account menu with My Orders, Saved Address and Log Out

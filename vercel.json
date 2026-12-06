@@ -6,7 +6,7 @@
   "functions": {
     "api/index.js": {
       "maxDuration": 30,
-      "includeFiles": "{index.html,seller.html,admin.html,vendor.html,styles.css,portal.css,app.js,motion.js,icons.js,portal.js,data/products.js,data/demo-products.json,data/chennai-areas.js,data/chennai-areas.json,assets/**}"
+      "includeFiles": "{manifest.webmanifest,admin.webmanifest,vendor.webmanifest,sw.js,index.html,seller.html,admin.html,vendor.html,styles.css,portal.css,app.js,motion.js,icons.js,portal.js,data/products.js,data/demo-products.json,data/chennai-areas.js,data/chennai-areas.json,assets/**}"
     }
   },
   "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }]

@@ -1370,6 +1370,72 @@ function renderHeader() {
   $('#locationBtn').setAttribute('aria-label', area ? `Delivery in ${fmtEtaLong(mins)} to ${fullAddress()}. Change address` : 'Set your delivery address');
 }
 
+// ---------- Install as an app ----------
+// Chrome, Edge and Samsung Internet offer their own install prompt; on iPhone and iPad it is Share → Add to Home Screen.
+let installPrompt = null;
+const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const canInstall = () => !isInstalled() && (installPrompt || isIOS());
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); // show our own Install button instead of the browser's mini bar
+  installPrompt = e;
+  syncInstallLinks();
+});
+addEventListener('appinstalled', () => {
+  installPrompt = null;
+  hideInstallBar(false);
+  syncInstallLinks();
+  toast('Kripfresh is installed. Find it on your home screen.');
+});
+
+function syncInstallLinks() {
+  $$('.footer-know [data-act="install"]').forEach(b => { b.closest('li').hidden = !canInstall(); });
+}
+
+/** The bar at the bottom: once a visit, not again for a week after "Not now", never once installed. */
+function offerInstall() {
+  if (!canInstall() || Date.now() < store.get('krip.installLater', 0)) return;
+  if ($$('dialog[open]').length || $('#drawer').classList.contains('open')) { setTimeout(offerInstall, 15000); return; }
+  $('#installBar').hidden = false;
+}
+function hideInstallBar(later) {
+  $('#installBar').hidden = true;
+  if (later) store.set('krip.installLater', Date.now() + 7 * 24 * 3600 * 1000);
+}
+
+async function installApp() {
+  if (installPrompt) {
+    const p = installPrompt;
+    installPrompt = null;
+    p.prompt();
+    const { outcome } = await p.userChoice.catch(() => ({ outcome: 'dismissed' }));
+    hideInstallBar(outcome !== 'accepted');
+    syncInstallLinks();
+    return;
+  }
+  hideInstallBar(false);
+  const share = '<svg class="ic ic-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+  $('#installHelp').innerHTML = isInstalled()
+    ? '<p>Kripfresh is already installed on this device. Open it from your home screen.</p>'
+    : isIOS()
+      ? `<ol class="install-steps">
+           <li>Open this page in <b>Safari</b>.</li>
+           <li>Tap the <b>Share</b> button ${share} at the bottom of the screen.</li>
+           <li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+         </ol>`
+      : `<ol class="install-steps">
+           <li>Open the browser menu (<b>⋮</b> at the top right).</li>
+           <li>Tap <b>Install app</b> or <b>Add to Home screen</b>.</li>
+         </ol>
+         <p class="muted small">On a computer, use the install icon at the right end of the address bar in Chrome or Edge.</p>`;
+  $('#installDialog').showModal();
+}
+syncInstallLinks();
+
 function toggleMenu() {
   const m = $('#acctMenu');
   m.hidden = !m.hidden;
@@ -1641,6 +1707,8 @@ function act(name, el) {
     case 'resend': sendOtp(); otpBoxes[0].focus(); break;
     case 'credits': $('#creditsDialog').showModal(); break;
     case 'about': $('#aboutDialog').showModal(); break;
+    case 'install': installApp(); break;
+    case 'install-later': hideInstallBar(true); break;
     case 'contact': $('#contactDialog').showModal(); break;
     case 'geo': detectAddress(); break;
     case 'pay-now': payNow(); break;
@@ -1858,6 +1926,7 @@ setInterval(rotateHint, 2600);
     if ($('#drawer').classList.contains('open')) renderDrawer();
   }
   await (window.kripIntro || Promise.resolve()); // let the opening animation finish first
+  setTimeout(offerInstall, 8000);
   // First visit: ask for the address once and try to detect it (the browser asks the customer's permission).
   if (!addressReady() && !store.get('krip.locAsked', false)) {
     store.set('krip.locAsked', true);
