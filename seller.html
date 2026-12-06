@@ -6,13 +6,17 @@
   <title>Sell on Kripfresh · Seller registration</title>
   <meta name="description" content="Sell your products on Kripfresh. One-time registration fee, no commission on sales, your own seller account for products, orders and earnings." />
   <meta name="theme-color" content="#0a7f3f" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a7f3f'/%3E%3Ctext x='16' y='22.5' font-family='Arial,sans-serif' font-size='19' font-weight='800' text-anchor='middle' fill='%23fff'%3Ee%3C/text%3E%3C/svg%3E" />
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/brand/mark-64.png" />
+  <link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png" />
   <link rel="preload" href="assets/fonts/poppins-latin-400.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="assets/fonts/poppins-latin-700.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="styles.css" />
   <style>
     body.seller-page { background: #f2f4f3; color: var(--ink); border-top: 6px solid var(--brand); }
     .sp-wrap { max-width: 1180px; margin: 0 auto; padding: 18px 16px 64px; }
+    .sp-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+    .sp-logo { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--brand); font-size: 24px; font-weight: 800; letter-spacing: -.01em; }
+    .sp-logo img { width: 40px; height: 40px; }
     .sp-back { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: var(--ink); text-decoration: none; padding: 6px 2px; }
     .sp-back:hover { color: var(--brand); }
     .sp-back svg { width: 20px; height: 20px; }
@@ -98,6 +102,7 @@
 <body class="seller-page">
   <script src="icons.js"></script>
   <div class="sp-wrap">
+    <div class="sp-top"><a class="sp-logo" href="/" aria-label="Kripfresh home"><img src="assets/brand/mark-192.png" alt="" width="40" height="40" /><span>kripfresh</span></a></div>
     <a class="sp-back" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>Back</a>
 
     <section class="sp-hero" aria-labelledby="spTitle">

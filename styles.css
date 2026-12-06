@@ -150,7 +150,9 @@ a { color: var(--brand); }
 /* ---------- Staff dashboard header (admin.html) ---------- */
 .topbar { position: sticky; top: 0; z-index: 20; background: linear-gradient(180deg, var(--hdr-1), var(--hdr-2)); color: #fff; }
 .topbar-row { display: flex; align-items: center; gap: 20px; height: 64px; }
-.brand { display: grid; text-decoration: none; color: #fff; line-height: 1.1; flex: none; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: #fff; line-height: 1.1; flex: none; }
+.brand-text { display: grid; }
+.brand-mark { width: 38px; height: 38px; flex: none; }
 .brand-name { font-size: 22px; font-weight: 800; letter-spacing: -.015em; }
 .brand-sub { font-size: 11.5px; font-weight: 600; opacity: .9; }
 .tab {
@@ -172,7 +174,9 @@ a { color: var(--brand); }
 }
 .hdr-in { max-width: 1280px; margin: 0 auto; padding: 0 16px; }
 .hdr-top { display: flex; align-items: center; gap: 12px; padding: 14px 0 12px; }
-.logo { display: none; text-decoration: none; color: #fff; line-height: 1; flex: none; }
+.logo { display: flex; align-items: center; gap: 10px; text-decoration: none; color: #fff; line-height: 1; flex: none; }
+.logo-mark { width: 40px; height: 40px; flex: none; filter: drop-shadow(0 2px 4px rgba(0, 40, 20, .25)); }
+.logo-text { display: none; }
 .logo-word { font-size: 28px; font-weight: 800; letter-spacing: -.01em; }
 .logo-sub { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; opacity: .85; margin-top: 3px; }
 .loc { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; text-align: left; color: #fff; line-height: 1.15; }
@@ -553,7 +557,9 @@ main { min-height: 60vh; padding-bottom: calc(var(--dock-h) + 24px); overflow-x:
 /* ---------- Footer ---------- */
 .site-footer { background: var(--canvas); padding: 28px 0 calc(var(--dock-h) + 28px); color: var(--ink-2); font-size: 13.5px; }
 .footer-grid { display: grid; gap: 24px; }
-.footer-brand .logo-word { color: var(--brand); margin-bottom: 8px; }
+.footer-brand .logo-word { color: var(--brand); }
+.footer-logo { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.footer-logo img { width: 36px; height: 36px; }
 .site-footer h2 { font-size: 15px; color: var(--ink); margin-bottom: 12px; font-weight: 800; }
 .site-footer p { margin-bottom: 8px; line-height: 1.55; }
 .footer-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
@@ -882,7 +888,9 @@ body.lock .toast.show { transform: translate(-50%, 0); }
   .hdr { top: 0; }
   .hdr-in { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "logo loc search actions" "tabs tabs tabs tabs"; column-gap: 24px; align-items: center; }
   .hdr-top { display: contents; }
-  .logo { display: block; grid-area: logo; padding: 14px 24px 14px 0; border-right: 1px solid rgba(255, 255, 255, .25); }
+  .logo-text { display: block; }
+  .logo-mark { width: 46px; height: 46px; }
+  .logo { display: flex; grid-area: logo; padding: 14px 24px 14px 0; border-right: 1px solid rgba(255, 255, 255, .25); }
   .loc { grid-area: loc; max-width: 270px; }
   .loc-kicker { display: none; }
   .loc-eta { font-size: 19px; margin: 0 0 3px; }
