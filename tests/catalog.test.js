@@ -48,15 +48,17 @@ test('seller products are served in the shape the shop reads, with customer-faci
     { id: 'pa1', seller: 'ravi', sellerName: 'Ravi Stores', name: 'Groundnut Oil 1L', dept: 'staples', price: 180, mrp: 200, size: '1 L',
       photo: 'abcd1234', createdAt: '2026-12-02T00:00:00Z', phone: '9999999999' },
     { id: 'pa2', seller: 'ravi', sellerName: 'Ravi Stores', name: 'Tomato', dept: 'veg', price: 30, mrp: 30, size: 'per kg', kg: true,
-      createdAt: '2026-12-03T00:00:00Z' },
+      img: 'https://example.com/tomato.jpg', createdAt: '2026-12-03T00:00:00Z' },
+    { id: 'pa4', seller: 'ravi', sellerName: 'Ravi Stores', name: 'No photo', dept: 'veg', price: 9, mrp: 9 },
     { id: 'pa3', seller: 'ravi', name: 'Old category', dept: 'gone', price: 5, mrp: 5 },
   ]);
   const out = read(c.script());
   assert.equal(out.departments.length, 29);
   assert.equal(out.fields.length, 10);
-  assert.deepEqual(out.products, [ // newest first; unknown categories are left out
-    ['pa2', 'Tomato', out.departments.findIndex(d => d.id === 'veg'), 30, 0, 'per kg', '', 1, 'Ravi Stores', null],
+  assert.deepEqual(out.products, [ // newest first; unknown categories and products without a photo are left out
+    ['pa2', 'Tomato', out.departments.findIndex(d => d.id === 'veg'), 30, 0, 'per kg', 'https://example.com/tomato.jpg', 1, 'Ravi Stores', null],
     ['pa1', 'Groundnut Oil 1L', out.departments.findIndex(d => d.id === 'staples'), 180, 200, '1 L', 'api/photos/pa1?v=abcd1234', 0, 'Ravi Stores', null],
   ]);
+  assert.equal(c.products.has('pa4'), false, 'a product without a photo cannot be ordered');
   assert.equal(c.products.get('pa2').step, 0.25, 'loose items sell 250 g at a time');
 });

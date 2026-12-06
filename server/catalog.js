@@ -27,7 +27,7 @@ function loadCatalog(root) {
     setProducts(list) {
       products.clear();
       for (const p of list) {
-        if (!deptIndex.has(p.dept)) continue;
+        if (!deptIndex.has(p.dept) || !imageOf(p)) continue; // a product with no photo is not shown in the shop
         products.set(p.id, { ...p, mrp: p.mrp || p.price, kg: Boolean(p.kg), step: p.kg ? KG_STEP : 1, max: p.kg ? 20 : 10 });
       }
     },

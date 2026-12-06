@@ -31,7 +31,8 @@ const SEED = [
   { id: '111', name: 'Vim Dishwash Bar 200g', dept: 'cleaning', price: 22, mrp: 25, size: '200 g' },
   { id: '112', name: 'Coca-Cola 750ml', dept: 'drinks', price: 40, mrp: 40, size: '750 ml' },
   { id: '113', name: 'Agarbatti Rose 100 sticks', dept: 'pooja', price: 55, mrp: 65, size: '100 pcs' },
-].map(p => ({ seller: 'asha-stores', sellerName: 'Asha Stores', createdAt: '2026-12-01T00:00:00.000Z', ...p }));
+].map(p => ({ seller: 'asha-stores', sellerName: 'Asha Stores', createdAt: '2026-12-01T00:00:00.000Z', img: 'assets/brand/mark-192.png', ...p }));
+// (the shop lists only products with a photo, so each has one)
 
 async function startServer(env = {}) {
   const redis = process.env.KRIP_TEST_STORE === 'redis' ? await startFakeUpstash() : null;

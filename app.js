@@ -22,6 +22,14 @@ const PRODUCTS = CATALOG.products.map(([id, name, d, price, mrp, size, img, kg, 
   };
 });
 const byId = Object.fromEntries(PRODUCTS.map(p => [p.id, p]));
+// A product whose photo is missing, or fails to load in this browser, is taken off the shelves (it stays in the cart).
+function unlist(id) {
+  const i = PRODUCTS.findIndex(p => p.id === id);
+  if (i < 0) return false;
+  PRODUCTS.splice(i, 1);
+  return true;
+}
+for (const p of [...PRODUCTS]) if (!p.img) unlist(p.id);
 const PAGE = 48;                                   // products per "page" in category and search results
 
 // Chennai delivery areas (from data/Chennai_Delivery_Estimates.xlsx). No prices or fees here: the server works
@@ -617,7 +625,7 @@ async function refreshStock() {
 // Photos the shop uploaded from its portal replace the catalogue photo ('' = the shop hid a poor photo).
 function applyPhotos(list) {
   const ids = Object.keys(list || {}).filter(id => byId[id]);
-  ids.forEach(id => { byId[id].img = list[id] ? `api/photos/${encodeURIComponent(id)}?v=${list[id]}` : ''; });
+  ids.forEach(id => { byId[id].img = list[id] ? `api/photos/${encodeURIComponent(id)}?v=${list[id]}` : ''; if (!byId[id].img) unlist(id); });
   if (ids.length) renderAll();
 }
 
@@ -1530,8 +1538,15 @@ function toast(msg) {
 }
 
 // ---------- Events ----------
-// A product photo that fails to load, or is too small to look sharp, is replaced by a neutral placeholder.
-const dropPhoto = img => { img.insertAdjacentHTML('afterend', FALLBACK); img.remove(); };
+// A product photo that fails to load, or is too small to look sharp, is replaced by a neutral placeholder,
+// and the product is taken off the shelves: its card disappears now and later lists are drawn without it.
+const dropPhoto = img => {
+  const id = img.closest('[data-pid]')?.dataset.pid;
+  img.insertAdjacentHTML('afterend', FALLBACK); img.remove();
+  if (id && unlist(id)) {
+    document.querySelectorAll(`.card[data-pid="${CSS.escape(id)}"]`).forEach(c => c.remove());
+  }
+};
 document.addEventListener('error', e => {
   if (e.target.tagName === 'IMG' && e.target.hasAttribute('data-ph')) dropPhoto(e.target);
 }, true);
