@@ -1,7 +1,7 @@
 // KRIP portals. One script for both:
 //   admin portal  (admin.html, the owner): orders, stock, vendor accounts and links, settings, delivery report
 //   seller portal (vendor.html): the shop staff handle orders (pack, dispatch with Shiprocket Quick, track, cash) and
-//                 stock; sellers sign up free, list their own products with a photo and see their part of each order
+//                 stock; sellers register (one-time fee), list their own products with a photo and see their part of each order
 // The server decides what each portal may do; this page only shows what its portal has.
 const PORTAL = document.body.dataset.portal === 'admin' ? 'admin' : 'vendor';
 const $ = (s, el = document) => el.querySelector(s);
@@ -108,6 +108,7 @@ $('#signOut').addEventListener('click', async () => {
 // ---------- Views ----------
 function show(view) {
   $$('#staffNav .tab').forEach(b => b.classList.toggle('on', b.dataset.view === view));
+  $('#staffNav .tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); // phones: keep the chosen tab in sight
   ALL_VIEWS.forEach(v => { $(`#${v}View`).hidden = v !== view; });
   history.replaceState(null, '', view === VIEWS[0] ? location.pathname : `#${view}`);
   clearTimeout(refreshTimer);
@@ -521,7 +522,7 @@ document.addEventListener('error', e => {
   img.replaceWith(document.createRange().createContextualFragment(icon('box')));
 }, true);
 
-// ---------- Sellers: free sign-up ----------
+// ---------- Sellers: sign-up (one-time registration fee) ----------
 if ($('#signupView')) {
   const toSignup = () => { location.hash = 'signup'; $('#loginView').hidden = true; $('#signupView').hidden = false; $('#suShop').focus(); };
   const toLogin = () => { history.replaceState(null, '', location.pathname); $('#signupView').hidden = true; $('#loginView').hidden = false; $('#loginUser').focus(); };
@@ -584,6 +585,7 @@ function renderMyProducts() {
   const q = ($('#mpSearch')?.value || '').trim().toLowerCase();
   const list = q ? myProducts.filter(p => `${p.name} ${deptName(p.dept)} ${p.sellerName || ''}`.toLowerCase().includes(q)) : myProducts;
   $('#myCount').textContent = list.length;
+  if ($('#mpNoPhoto')) $('#mpNoPhoto').hidden = !myProducts.length;
   if ($('#mpMore')) $('#mpMore').hidden = list.length <= mpShown;
   const admin = PORTAL === 'admin';
   const due = !admin && me?.fee && !feeOk(me.fee);
@@ -605,7 +607,7 @@ function renderMyProducts() {
     <div class="mp-empty">
       <span class="mp-empty-ic">${icon('box')}</span>
       <h2>Add your first product</h2>
-      <p class="muted">Take a photo with your phone, set the price, and it appears in the shop straight away. Listing is free.</p>
+      <p class="muted">Take a photo with your phone, set the price, and it appears in the shop straight away. No commission on your sales.</p>
       <button type="button" class="btn btn-primary" data-mp="add">+ Add product</button>
     </div>`);
 }
@@ -1112,7 +1114,7 @@ async function loadVendors() {
   try {
     const [{ users }, links] = await Promise.all([api('/api/staff/users'), api('/api/staff/links')]);
     const missing = name => `Not set yet: add ${name} in your hosting settings`;
-    $('#vendorLink').textContent = links.vendor || missing('VENDOR_HOST');
+    $('#vendorLink').textContent = links.vendor || (links.shop ? `${links.shop}/seller/portal/` : missing('VENDOR_HOST'));
     $('#shopLink').textContent = links.shop || missing('SHOP_HOST');
     $('#adminLink').textContent = links.admin || missing('ADMIN_HOST');
     renderUsers(users);
@@ -1324,4 +1326,6 @@ async function loadReport() {
 }
 
 // ---------- Start ----------
-api('/api/staff/me').then(signedIn).catch(() => showLogin());
+// Following the registration link while the sign-in page is open: showLogin() shows registration for #signup.
+addEventListener('hashchange', () => { if (location.hash === '#signup' && !$('#loginView').hidden) showLogin(); });
+api('/api/staff/session').then(s => (s.signedIn ? signedIn(s) : showLogin())).catch(() => showLogin());

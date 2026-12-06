@@ -342,6 +342,18 @@ test('product page: every detail the seller gives and stock left, but not who se
   assert.equal((await s.get('/api/products/nope')).status, 404);
 });
 
+test('the portals ask whether someone is signed in without an error status', async t => {
+  const s = await startServer();
+  t.after(() => s.close());
+  const out = await s.call('GET', '/api/staff/session', undefined, { site: 'admin' });
+  assert.deepEqual([out.status, out.data], [200, { signedIn: false }]);
+  await s.login('owner');
+  const r = await s.get('/api/staff/session', { as: 'owner' });
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.data.signedIn, r.data.user, r.data.role], [true, 'owner', 'owner']);
+  assert.equal((await s.call('GET', '/api/staff/session', undefined, { site: 'shop' })).status, 404, 'not on the shop');
+});
+
 test('deleting several products at once: sellers only their own, the admin any', async t => {
   const s = await startServer();
   t.after(() => s.close());

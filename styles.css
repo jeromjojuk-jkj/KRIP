@@ -491,7 +491,7 @@ a { color: var(--brand); }
   transform-origin: 50% 50%;
 }
 .stepper button { width: 30px; height: 100%; display: grid; place-items: center; color: #fff; border-radius: 9px; }
-.stepper button:hover { background: var(--brand-hover); }
+@media (hover: hover) { .stepper button:hover { background: var(--brand-hover); } }
 .stepper .ic { width: 16px; height: 16px; stroke-width: 2.6; }
 .stepper span { min-width: 16px; text-align: center; }
 .stepper.wide span { min-width: 44px; }
@@ -1006,6 +1006,8 @@ dialog.modal-product[open] { display: flex; }
 .pdp-buy { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; }
 .pdp-buy .ctl { position: static; }
 .pdp-buy .add, .pdp-buy .stepper { min-width: 140px; height: 44px; font-size: 15px; }
+.pdp-buy .stepper { justify-content: space-between; }
+.pdp-buy .stepper button { width: 44px; }
 .pdp-stock { font-size: 13.5px; font-weight: 700; }
 .pdp-stock.ok { color: var(--brand); }
 .pdp-stock.low { color: #8a5a00; }

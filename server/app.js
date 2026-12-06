@@ -395,10 +395,16 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { ok: true };
   }, { sites: ['admin', 'vendor'] });
 
-  route('GET', '/api/staff/me', async ({ staff, site }) => {
+  const whoAmI = async (staff, site) => {
     const r = staff.role === ROLES.seller ? await store.getStaff(staff.user) : null;
     return { user: staff.user, role: staff.role, portal: site, ...(r ? { shopName: r.shopName, fee: feeView(r, feeOfSettings(await settings())) } : {}) };
-  }, { staff: 'all' });
+  };
+  route('GET', '/api/staff/me', ({ staff, site }) => whoAmI(staff, site), { staff: 'all' });
+  // Same, but "not signed in" is a normal answer (200), so opening the sign-in page logs no error.
+  route('GET', '/api/staff/session', async ({ req, site }) => {
+    const staff = await staffFor(req, site);
+    return staff ? { signedIn: true, ...await whoAmI(staff, site) } : { signedIn: false };
+  }, { sites: ['admin', 'vendor'] });
 
   // ---------- sellers: sign-up with a one-time registration fee, own products, own part of each order ----------
   const feeOfSettings = s => (Number.isInteger(s.sellerFee) ? s.sellerFee : 1000);

@@ -107,8 +107,10 @@ body.staff { background: var(--canvas); }
 }
 @media (max-width: 760px) {
   .staff-row { flex-wrap: wrap; height: auto; gap: 0 12px; padding-top: 10px; }
-  .staff-nav { order: 5; flex-basis: 100%; }
-  .staff-nav .tab { height: 44px; }
+  .staff-nav { order: 5; flex-basis: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+    margin: 0 -16px; padding: 0 16px; scroll-padding: 0 16px; }
+  .staff-nav::-webkit-scrollbar { display: none; }
+  .staff-nav .tab { height: 44px; flex: none; }
   .staff-search { flex: 1 1 100%; order: 3; }
   #refreshedAt { margin-left: 0; }
   .odetail { grid-template-columns: 1fr; }
@@ -224,7 +226,7 @@ dialog.photo-dlg { width: min(520px, calc(100% - 24px)); }
 .staff-nav .tab[hidden] { display: none; }
 .signup-cta { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); display: grid; gap: 10px; justify-items: start; }
 .signup-cta p { font-size: 14px; }
-.free-badge { display: inline-flex; padding: 4px 10px; border-radius: 999px; background: var(--brand-tint); color: var(--brand); font-size: 12.5px; font-weight: 700; }
+.free-badge { display: inline-flex; gap: .3em; flex-wrap: wrap; padding: 4px 10px; border-radius: 999px; background: var(--brand-tint); color: var(--brand); font-size: 12.5px; font-weight: 700; }
 .signup-panel { max-width: 480px; }
 .free-points { margin: 4px 0 18px; display: grid; gap: 8px; list-style: none; padding: 0; }
 .free-points li { position: relative; padding-left: 24px; font-size: 14px; color: var(--ink-2); }
