@@ -140,3 +140,22 @@ test('until it is set up, the Vercel function shows a checklist of what is missi
   assert.match(ready, /Connected/);
   assert.doesNotMatch(ready, /token-value|x\.upstash\.io/);
 });
+
+test('vercel.json passes Vercel\'s limits and ships every file the sites serve', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const root = path.join(__dirname, '..', '..');
+  const cfg = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
+  const include = cfg.functions['api/index.js'].includeFiles;
+  assert.ok(include.length <= 256, `includeFiles is ${include.length} characters; Vercel allows 256`);
+  const globs = include.replace(/^\{|\}$/g, '').split(',').map(g =>
+    new RegExp('^' + g.replace(/[.]/g, '\\.').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*') + '$'));
+  const { SITES } = require('../../server/http');
+  for (const { files } of Object.values(SITES)) {
+    for (const f of files) {
+      assert.ok(fs.existsSync(path.join(root, f)), `${f} exists`);
+      assert.ok(globs.some(rx => rx.test(f)), `${f} is uploaded to Vercel`);
+    }
+  }
+  assert.ok(!globs.some(rx => rx.test('data/Chennai_Delivery_Estimates.xlsx')), 'the spreadsheet is never uploaded');
+});
