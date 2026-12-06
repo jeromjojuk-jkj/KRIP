@@ -1,9 +1,9 @@
 /*
  * KRIP delivery pricing, following data/Chennai_Delivery_Estimates.xlsx ("Quote calculator").
  *
- *   courier cost     = live Shiprocket Quick quote if there is one,
- *                      otherwise max(road km × rate per km, known courier minimum), rounded to paise
- *   delivery charge  = courier cost + store fee      ← the ONLY delivery line the customer sees
+ *   delivery cost    = max(road km × rate per km, minimum delivery cost), rounded to paise
+ *                      (what a delivery costs the shop: its own riders' pay and fuel)
+ *   delivery charge  = delivery cost + store fee     ← the ONLY delivery line the customer sees
  *   free delivery    = when the owner has set a threshold and merchandise ≥ threshold,
  *                      the customer pays ₹0 delivery, store fee included
  *
@@ -17,9 +17,9 @@
   'use strict';
 
   const DEFAULTS = Object.freeze({
-    ratePerKm: 10,               // ₹ per road km (Shiprocket Quick bike, advertised starting rate)
+    ratePerKm: 10,               // ₹ per road km (the shop's delivery cost)
     storeFee: 20,                // ₹ added to every paid online delivery
-    courierMinimum: null,        // ₹, optional known courier minimum
+    courierMinimum: null,        // ₹, optional minimum delivery cost for short trips
     freeDeliveryThreshold: null, // ₹, null/blank/0 = free delivery switched off (the default)
   });
 
@@ -44,7 +44,7 @@
     return s;
   }
 
-  /** Planning estimate of the courier cost for a road distance. */
+  /** The shop's delivery cost for a road distance. */
   function courierEstimate(km, s = DEFAULTS) {
     if (!isNum(km) || km < 0) return null;
     return round2(Math.max(km * s.ratePerKm, isNum(s.courierMinimum) ? s.courierMinimum : 0));
@@ -58,16 +58,15 @@
 
   /**
    * Delivery quote for one order.
-   * @param {{km?: number, liveCourierQuote?: number, merchandise?: number}} order
-   *   merchandise = item total after discounts (₹). liveCourierQuote replaces the distance model when present.
+   * @param {{km?: number, merchandise?: number}} order
+   *   merchandise = item total after discounts (₹).
    * @param {object} ownerSettings see DEFAULTS
    * @returns {null | {deliveryCharge, paidDelivery, free, courierCost, storeFee, discount, contribution, source}}
    *   Show customers only deliveryCharge (and paidDelivery struck through when free).
    */
   function deliveryQuote(order, ownerSettings) {
     const s = settings(ownerSettings);
-    const live = isNum(order.liveCourierQuote);
-    const courierCost = live ? round2(order.liveCourierQuote) : courierEstimate(order.km, s);
+    const courierCost = courierEstimate(order.km, s);
     if (courierCost === null) return null;
     const paidDelivery = round2(courierCost + s.storeFee);
     const free = qualifiesForFreeDelivery(order.merchandise, s);
@@ -76,11 +75,10 @@
       deliveryCharge,                          // what the customer pays for delivery
       paidDelivery,                            // what they would pay without free delivery
       free,
-      courierCost,                             // paid by the store to the courier in every case
+      courierCost,                             // the shop's own delivery cost, paid in every case
       storeFee: s.storeFee,                    // internal: already inside paidDelivery
       discount: free ? paidDelivery : 0,
       contribution: round2(deliveryCharge - courierCost), // store's delivery margin (negative when free)
-      source: live ? 'live' : 'estimate',
     };
   }
 

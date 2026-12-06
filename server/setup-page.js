@@ -8,8 +8,6 @@ const code = s => `<code>${esc(s)}</code>`;
 
 function steps(env) {
   const redis = findRedis(env);
-  const live = (env.NODE_ENV === 'production' || env.VERCEL_ENV === 'production') && env.KRIP_TEST_MODE !== '1';
-  const shiprocket = env.COURIER_PROVIDER === 'shiprocket' && env.SHIPROCKET_EMAIL && env.SHIPROCKET_PASSWORD;
   const hosts = ['SHOP_HOST', 'ADMIN_HOST', 'VENDOR_HOST'];
   const passwords = ['KRIP_OWNER_PASSWORD', 'KRIP_SHOP_PASSWORD'];
   return [
@@ -21,14 +19,6 @@ function steps(env) {
         In Vercel open your project → <b>Storage</b> → <b>Create Database</b> → <b>Upstash for Redis</b> →
         region <b>Mumbai (ap-south-1)</b> → <b>Connect</b> it to this project. This adds ${code('KV_REST_API_URL')} and
         ${code('KV_REST_API_TOKEN')} by itself.`,
-    },
-    {
-      title: 'Test mode, or live delivery',
-      state: !live || shiprocket ? 'done' : 'todo',
-      done: live ? 'Live: Shiprocket Quick is set up.' : 'Test mode: test payments and a test rider.',
-      todo: `To try the shop first: <b>Settings → Environment Variables</b> → add ${code('KRIP_TEST_MODE')} = ${code('1')}.
-        For live deliveries instead: ${code('COURIER_PROVIDER')} = ${code('shiprocket')}, ${code('SHIPROCKET_EMAIL')}
-        and ${code('SHIPROCKET_PASSWORD')} (a Shiprocket API user).`,
     },
     {
       title: 'Three web addresses',

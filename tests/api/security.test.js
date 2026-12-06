@@ -177,11 +177,10 @@ test('bad requests: wrong content type, oversized body, unknown routes', async (
   assert.equal((await s.get('/api/nope')).status, 404);
 });
 
-test('production refuses simulated payments or couriers, and test controls are off', () => {
-  assert.throws(() => loadConfig({ NODE_ENV: 'production', PAYMENT_PROVIDER: 'mock', COURIER_PROVIDER: 'mock' }), /Simulated payments/);
-  assert.throws(() => loadConfig({ COURIER_PROVIDER: 'shiprocket' }), /SHIPROCKET_EMAIL/);
+test('production refuses simulated payments, and test controls are off', () => {
+  assert.throws(() => loadConfig({ NODE_ENV: 'production', PAYMENT_PROVIDER: 'mock' }), /Simulated payments/);
   assert.throws(() => loadConfig({ PAYMENT_PROVIDER: 'razorpay' }), /RAZORPAY_KEY_ID/);
-  const prod = loadConfig({ NODE_ENV: 'production', PAYMENT_PROVIDER: 'none', COURIER_PROVIDER: 'shiprocket', SHIPROCKET_EMAIL: 'a@b.c', SHIPROCKET_PASSWORD: 'x' });
+  const prod = loadConfig({ NODE_ENV: 'production', PAYMENT_PROVIDER: 'none' });
   assert.equal(prod.mockControls, false);
   assert.equal(prod.cookieSecure, true);
 });

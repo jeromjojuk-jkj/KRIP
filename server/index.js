@@ -30,7 +30,7 @@ async function start(env = process.env, { log = console.log } = {}) {
     const where = [host && `https://${host}`, ports[site] && `http://localhost:${ports[site]}`].filter(Boolean).join('  ·  ');
     log(`[krip] ${LABELS[site].padEnd(13)} ${where}`);
   }
-  log(`[krip] payments: ${config.payments.provider} · courier: ${config.courier.provider} · address lookup: ${config.geocoder.provider}`);
+  log(`[krip] payments: ${config.payments.provider} · delivery: own riders · address lookup: ${config.geocoder.provider}`);
   const close = () => Promise.all(Object.values(servers).map(s => new Promise(r => s.close(r))));
   return { app, servers, ports, close };
 }

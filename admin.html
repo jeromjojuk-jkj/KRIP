@@ -110,7 +110,7 @@
       <div class="panel share-panel">
         <div class="set-intro">
           <h2>Sellers and staff</h2>
-          <p class="muted">Sellers register from the seller page (linked in the shop footer), pay the one-time registration fee and list their own products. Shop staff use the same portal with an account you add below: they pack, dispatch and deliver every order. Neither can see settings, delivery margins or reports.</p>
+          <p class="muted">Sellers register from the seller page (linked in the shop footer), pay the one-time registration fee and list their own products. Shop staff use the same portal with an account you add below: they pack, send out and deliver every order. Neither can see settings, delivery margins or reports.</p>
         </div>
         <div class="links">
           <div class="link-box"><span>Seller portal</span><code id="vendorLink"></code>
@@ -161,7 +161,7 @@
         <div class="set-section">
           <div class="set-intro">
             <h2>Delivery charge</h2>
-            <p class="muted">Customers see one delivery charge: the courier cost plus your store fee. The store fee is never shown on its own.</p>
+            <p class="muted">Customers see one delivery charge: your delivery cost plus your store fee. The store fee is never shown on its own.</p>
           </div>
           <div class="set-fields">
             <label class="field"><span class="field-label">Free delivery for orders of (₹)</span>
@@ -171,15 +171,12 @@
             <label class="field"><span class="field-label">Store fee per delivery (₹)</span>
               <input id="setStoreFee" class="input" inputmode="decimal" />
             </label>
-            <label class="field"><span class="field-label">Courier estimate (₹ per road km)</span>
+            <label class="field"><span class="field-label">Delivery cost (₹ per road km)</span>
               <input id="setRate" class="input" inputmode="decimal" />
             </label>
-            <label class="field"><span class="field-label">Courier minimum (₹)</span>
+            <label class="field"><span class="field-label">Minimum delivery cost (₹)</span>
               <input id="setMin" class="input" inputmode="decimal" placeholder="Optional" />
-              <span class="hint-text">Short trips are charged at least this courier cost.</span>
-            </label>
-            <label class="check"><input type="checkbox" id="setLive" />
-              <span>Use live Shiprocket Quick fares at checkout<span class="hint-text">Needs the customer's PIN code. Falls back to the estimate if Shiprocket doesn't answer.</span></span>
+              <span class="hint-text">Short trips cost at least this much.</span>
             </label>
           </div>
         </div>
@@ -200,17 +197,16 @@
         <div class="set-section">
           <div class="set-intro">
             <h2>Pickup</h2>
-            <p class="muted">Where riders collect orders. The Shiprocket pickup name must match your Shiprocket account exactly.</p>
+            <p class="muted">Where your riders collect orders.</p>
           </div>
           <div class="set-fields two">
             <label class="field"><span class="field-label">Shop name</span><input id="pkName" class="input" /></label>
             <label class="field"><span class="field-label">Phone</span><input id="pkPhone" class="input" inputmode="tel" /></label>
             <label class="field span-2"><span class="field-label">Address</span><input id="pkAddress" class="input" /></label>
             <label class="field"><span class="field-label">PIN code</span><input id="pkPin" class="input" inputmode="numeric" maxlength="6" /></label>
-            <label class="field"><span class="field-label">Email (used on Shiprocket orders)</span><input id="pkEmail" class="input" type="email" /></label>
+            <label class="field"><span class="field-label">Email</span><input id="pkEmail" class="input" type="email" /></label>
             <label class="field"><span class="field-label">Latitude</span><input id="pkLat" class="input" inputmode="decimal" /></label>
             <label class="field"><span class="field-label">Longitude</span><input id="pkLon" class="input" inputmode="decimal" /></label>
-            <label class="field span-2"><span class="field-label">Shiprocket pickup location name</span><input id="pkSrLoc" class="input" /></label>
           </div>
         </div>
 

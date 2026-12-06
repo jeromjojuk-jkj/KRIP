@@ -68,10 +68,10 @@ test('a customer can retry payment, which starts a fresh payment', async () => {
   assert.equal((await s.post(`/api/orders/${order.id}/pay/verify`, { token, ...paid })).data.order.payment.status, 'paid');
 });
 
-test('shopkeeper cannot dispatch an online order until it is paid', async () => {
+test('shopkeeper cannot send out an online order until it is paid', async () => {
   const { order } = await onlineOrder();
   await s.login('shop');
-  const r = await s.post(`/api/staff/orders/${order.id}/dispatch`, {}, { as: 'shop' });
+  const r = await s.post(`/api/staff/orders/${order.id}/out-for-delivery`, {}, { as: 'shop' });
   assert.equal(r.status, 409);
   assert.match(r.data.error, /payment/);
 });

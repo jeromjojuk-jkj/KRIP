@@ -28,7 +28,7 @@ function createFileStore(file) {
   }
   const sessions = new Map(); // token → session; they end when the server restarts
   const hits = new Map();     // rate-limit key → { start, count }
-  const kv = new Map();       // small provider values (courier sign-in token, simulated rider)
+  const kv = new Map();       // small provider values (e.g. simulated payment state)
 
   function save() {
     if (!file) return; // memory only (tests)
@@ -70,7 +70,7 @@ function createFileStore(file) {
     async recentOrders(limit) { return Object.values(data.orders).sort(newestFirst).slice(0, limit).map(copy); },
     async ordersSince(iso) { return Object.values(data.orders).filter(o => o.createdAt >= iso).map(copy); },
     async findOrder(kind, key) {
-      const o = Object.values(data.orders).find(x => (kind === 'awb' ? x.courier?.awb : x.payment?.razorpayOrderId) === key);
+      const o = Object.values(data.orders).find(x => x.payment?.razorpayOrderId === key);
       return copy(o);
     },
 
@@ -189,7 +189,6 @@ function createRedisStore({ url, token, prefix = 'krip:' }, fetchImpl = fetch) {
         FINAL.includes(o.status) ? ['SREM', k('orders:open'), o.id] : ['SADD', k('orders:open'), o.id],
       ];
       if (o.payment?.razorpayOrderId) commands.push(['SET', k(`idx:razorpay:${o.payment.razorpayOrderId}`), o.id]);
-      if (o.courier?.awb) commands.push(['SET', k(`idx:awb:${o.courier.awb}`), o.id]);
       await pipe(commands);
     },
     async openOrders() { return (await ordersById(await cmd('SMEMBERS', k('orders:open')))).sort(newestFirst); },

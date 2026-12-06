@@ -21,7 +21,7 @@ test.after(async () => {
   await redis.close();
 });
 
-test('an order placed through one copy is seen, dispatched and tracked through another', async () => {
+test('an order placed through one copy is seen, sent out and tracked through another', async () => {
   const placed = await a.post('/api/orders', orderBody());
   assert.equal(placed.status, 201);
   const { order, token } = placed.data;
@@ -30,13 +30,14 @@ test('an order placed through one copy is seen, dispatched and tracked through a
   await b.login('shop');
   const list = (await b.get('/api/staff/orders', { as: 'shop' })).data.orders;
   assert.ok(list.some(o => o.id === order.id));
-  await b.post(`/api/staff/orders/${order.id}/courier-quote`, {}, { as: 'shop' });
-  const booked = (await b.post(`/api/staff/orders/${order.id}/dispatch`, {}, { as: 'shop' })).data.order;
-  // The simulated rider moves on one copy; the customer checks on the other.
-  for (let i = 0; i < 4; i++) assert.equal((await a.post('/api/mock/courier/advance', { awb: booked.courier.awb })).status, 200);
-  const seen = (await b.get(`/api/orders/${order.id}?token=${token}`)).data.order;
-  assert.equal(seen.status, 'delivered');
-  assert.equal(seen.courier.rider.name, 'Test Rider');
+  assert.equal((await b.post(`/api/staff/orders/${order.id}/out-for-delivery`, { riderName: 'Ravi' }, { as: 'shop' })).status, 200);
+  // Sent out on one copy; the customer checks on the other, then it is delivered there.
+  const seen = (await a.get(`/api/orders/${order.id}?token=${token}`)).data.order;
+  assert.equal(seen.status, 'picked_up');
+  assert.equal(seen.rider.name, 'Ravi');
+  await a.login('shop');
+  assert.equal((await a.post(`/api/staff/orders/${order.id}/delivered`, {}, { as: 'shop' })).data.order.status, 'delivered');
+  assert.equal((await b.get(`/api/orders/${order.id}?token=${token}`)).data.order.status, 'delivered');
 
   const second = (await b.post('/api/orders', orderBody())).data.order;
   assert.notEqual(second.id, order.id, 'order numbers come from one shared counter');
@@ -99,9 +100,10 @@ test('the server tells you when the database is missing on Vercel', () => {
   assert.equal(cfg.trustProxy, true);
   assert.equal(cfg.payments.provider, 'mock', 'test mode keeps the test gateway');
   const redis = { KV_REST_API_URL: 'https://x.upstash.io', KV_REST_API_TOKEN: 't' };
-  assert.throws(() => loadConfig({ VERCEL: '1', VERCEL_ENV: 'production', ...redis }), /simulated courier/,
-    'a live Vercel deployment never runs the test rider by accident');
-  assert.equal(loadConfig({ VERCEL: '1', VERCEL_ENV: 'preview', ...redis }).courier.provider, 'mock', 'previews are test sites');
+  const live = loadConfig({ VERCEL: '1', VERCEL_ENV: 'production', ...redis });
+  assert.equal(live.payments.provider, 'none', 'a live site without Razorpay keys takes cash on delivery only');
+  assert.equal(live.mockControls, false);
+  assert.equal(loadConfig({ VERCEL: '1', VERCEL_ENV: 'preview', ...redis }).payments.provider, 'mock', 'previews are test sites');
 });
 
 test('the database is found whatever names Vercel gives its variables', () => {
@@ -127,7 +129,6 @@ test('until it is set up, the Vercel function shows a checklist of what is missi
   assert.equal(page.status, 503);
   assert.match(page.headers['Content-Type'], /text\/html/);
   assert.match(page.body, /Connect the database/);
-  assert.match(page.body, /KRIP_TEST_MODE/);
   assert.match(page.body, /Redeploy/);
   assert.doesNotMatch(page.body, /very-secret-pass/);
   const api = run({ VERCEL: '1', VERCEL_ENV: 'production', URL: '/api/config' });
@@ -137,6 +138,5 @@ test('until it is set up, the Vercel function shows a checklist of what is missi
   const { setupPage } = require('../../server/setup-page');
   const ready = setupPage({ VERCEL: '1', KRIP_TEST_MODE: '1', KV_REST_API_URL: 'https://x.upstash.io', KV_REST_API_TOKEN: 'token-value' });
   assert.match(ready, /Connected/);
-  assert.match(ready, /Test mode/);
   assert.doesNotMatch(ready, /token-value|x\.upstash\.io/);
 });

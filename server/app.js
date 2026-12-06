@@ -2,7 +2,7 @@
 // KRIP server: serves three websites from one process and one database, and the JSON API behind them:
 //   shop    the customer storefront (checkout, payment, tracking)
 //   admin   the owner's portal (orders, prices and settings, vendor accounts, stock, report)
-//   vendor  the shop staff's portal (orders, Shiprocket Quick dispatch and tracking, stock)
+//   vendor  the shop staff's portal (orders: pack, send out with a rider, delivered; stock)
 // Each site answers only its own pages and API routes. Data lives in the store (server/store.js): a JSON file for
 // one long-running server, or Upstash Redis when many short-lived copies run at once (Vercel).
 const crypto = require('node:crypto');
@@ -16,12 +16,10 @@ const { loadCatalog, imageOf } = require('./catalog');
 const { ensureStaff, createSessions, createLimits, checkPassword, hashPassword, ROLES } = require('./auth');
 const { createQuoter, customerView: quoteForCustomer } = require('./quote');
 const { createPayments } = require('./payments');
-const { createCourier } = require('./couriers');
 const { createGeocoder } = require('./geocode');
 const O = require('./orders');
 
 const FINAL = ['delivered', 'cancelled'];
-const TRACK_EVERY_MS = 20 * 1000;
 const SETTINGS_FRESH_MS = 5000; // each copy of the server re-reads the owner's settings at least this often
 // Who may sign in to each portal, and its sign-in cookie. One cookie per portal, so signing in to one portal
 // never signs you out of the other in the same browser.
@@ -39,7 +37,6 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   const sessions = createSessions(store);
   const limits = createLimits(store);
   const payments = createPayments(config.payments, fetchImpl);
-  const courier = createCourier(config.courier, fetchImpl, store);
   const geocoder = createGeocoder(config.geocoder, fetchImpl);
 
   let cachedSettings = null;
@@ -53,7 +50,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     await store.setSettings(value);
     cachedSettings = { at: Date.now(), value };
   }
-  const quoter = createQuoter({ catalog, courier, getSettings: settings });
+  const quoter = createQuoter({ catalog, getSettings: settings });
 
   // Seller products live in the database; every copy of the server re-reads them at least this often.
   let productsAt = 0;
@@ -149,18 +146,6 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return true;
   }
 
-  async function refreshTracking(o, { force = false } = {}) {
-    if (!o.courier || FINAL.includes(o.status) || o.status === 'issue') return;
-    if (!force && Date.now() - (o.courier.checkedAt || 0) < TRACK_EVERY_MS) return;
-    const t = await courier.track(o.courier);
-    o.courier.checkedAt = Date.now();
-    o.courier.trackUrl = t.trackUrl || o.courier.trackUrl;
-    o.courier.rider = t.rider || o.courier.rider || null;
-    o.courier.activities = (t.activities || []).slice(0, 20);
-    O.applyCourierStatus(o, t.rawStatus);
-    await store.putOrder(o);
-  }
-
   async function staffFor(req, site) {
     const portal = PORTALS[site];
     const s = portal && await sessions.get(parseCookies(req.headers.cookie)[portal.cookie]);
@@ -200,7 +185,6 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       store: { name: s.pickup.name },
       freeDeliveryThreshold: s.pricing.freeDeliveryThreshold,
       payments: { online: Boolean(payments), provider: payments?.name || null, keyId: payments?.keyId || null },
-      courier: courier.name,
       addressLookup: Boolean(geocoder),
       outOfStock: await outIds(),
     };
@@ -212,8 +196,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (!await limits.hit('quote', ip)) throw new HttpError(429, 'Too many requests, please slow down');
     const items = Array.isArray(body.items) && body.items.length ? O.pricedItems(body.items, catalog) : [];
     const merchandise = items.length ? merchandiseOf(items) : Math.max(0, Number(body.merchandise) || 0);
-    const address = { pin: /^6\d{5}$/.test(body.pin || '') ? body.pin : '', lat: Number(body.lat), lon: Number(body.lon) };
-    const q = await quoter.quote({ areaId: body.areaId, address, merchandise, cod: body.payment === 'cod', weightKg: items.length ? weightOf(items) : 2 });
+    const q = await quoter.quote({ areaId: body.areaId, merchandise });
     if (!q) throw new HttpError(400, 'Choose your delivery area');
     return { merchandise, ...quoteForCustomer(q) };
   });
@@ -244,7 +227,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
 
     const merchandise = merchandiseOf(items);
     const weightKg = weightOf(items);
-    const q = await quoter.quote({ areaId: address.areaId, address, merchandise, cod: method === 'cod', weightKg });
+    const q = await quoter.quote({ areaId: address.areaId, merchandise });
     const total = P.round2(merchandise + q.deliveryCharge + tip);
     if (body.expectedTotal !== undefined && Math.abs(Number(body.expectedTotal) - total) > 0.009) {
       throw new HttpError(409, `Prices have changed. Your new total is ₹${total}. Please check your cart.`, { total });
@@ -258,10 +241,9 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       customer, address, items, merchandise, weightKg, tip, total, prefs,
       delivery: {
         charge: q.deliveryCharge, paidDelivery: q.paidDelivery, free: q.free, courierCost: q.courierCost,
-        storeFee: q.storeFee, source: q.source, km: q.area.km,
+        storeFee: q.storeFee, km: q.area.km,
       },
       payment: { method, status: method === 'cod' ? 'cod_due' : 'pending' },
-      courier: null,
       timeline: [{ status: method === 'online' ? 'awaiting_payment' : 'placed', at: now }],
     };
     let payment = null;
@@ -273,11 +255,6 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
 
   route('GET', '/api/orders/:id', async ({ params, query }) => {
     const o = await customerOrder(params.id, query.get('token'));
-    try {
-      await refreshTracking(o);
-    } catch (e) {
-      log(`[krip] tracking ${o.id}: ${e.message}`);
-    }
     return { order: O.customerView(o) };
   });
 
@@ -344,34 +321,12 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { ok: true, matched: true };
   });
 
-  route('POST', '/api/webhooks/shiprocket', async ({ body, req }) => {
-    const expected = config.courier.webhookToken;
-    const given = String(req.headers[config.courier.webhookHeader] || '');
-    const ok = expected && given.length === expected.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected));
-    if (!ok) throw new HttpError(401, 'Bad token');
-    const awb = String(body.awb || body.awb_code || '');
-    const o = awb ? await store.findOrder('awb', awb) : null;
-    if (!o) return { ok: true, matched: false };
-    O.applyCourierStatus(o, body.current_status || body.shipment_status || '');
-    await store.putOrder(o);
-    return { ok: true, matched: true, status: o.status };
-  });
-
   // ---------- test-only controls ----------
   if (config.mockControls) {
     route('POST', '/api/mock/pay', ({ body }) => {
       if (payments?.name !== 'mock') throw new HttpError(404, 'Not found');
       return payments.simulate(String(body.orderId || ''));
     }, { sites: ['shop', 'vendor'] });
-    route('POST', '/api/mock/courier/advance', async ({ body }) => {
-      if (courier.name !== 'mock') throw new HttpError(404, 'Not found');
-      const awb = String(body.awb || '');
-      const raw = await courier.advance(awb);
-      if (!raw) throw new HttpError(404, 'No such booking');
-      const o = await store.findOrder('awb', awb);
-      if (o) await refreshTracking(o, { force: true }); // same path as a real tracking check
-      return { rawStatus: raw, status: o?.status };
-    });
   }
 
   // ---------- staff: sign-in (each portal takes only its own accounts) ----------
@@ -848,39 +803,24 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (o.payment.method === 'online' && o.payment.status !== 'paid' && o.status !== 'cancelled') {
       throw new HttpError(409, 'Wait until the online payment is confirmed');
     }
-    if (!['placed', 'packed'].includes(o.status)) throw new HttpError(409, 'This order is not ready to dispatch');
+    if (!['placed', 'packed'].includes(o.status)) throw new HttpError(409, 'This order is not ready to go out');
   }
 
-  route('POST', '/api/staff/orders/:id/courier-quote', async ({ params }) => {
+  // The shop's own rider takes the order: name and phone are optional and shown to the customer.
+  route('POST', '/api/staff/orders/:id/out-for-delivery', async ({ params, body, staff }) => {
     const o = await findOrder(params.id);
     assertDispatchable(o);
-    const q = await courier.quote({
-      pickup: (await settings()).pickup, drop: { lat: o.address.lat, lon: o.address.lon, pin: o.address.pin },
-      weightKg: o.weightKg, cod: o.payment.method === 'cod', value: o.merchandise,
-    });
-    return { couriers: q.couriers, best: q.best };
-  }, { staff: 'any' });
-
-  route('POST', '/api/staff/orders/:id/dispatch', async ({ params, body, staff }) => {
-    const o = await findOrder(params.id);
-    assertDispatchable(o);
-    const booking = await courier.book(o, { pickup: (await settings()).pickup, courierId: body.courierId });
-    o.courier = { ...booking, bookedAt: new Date().toISOString(), bookedBy: staff.user, checkedAt: Date.now() };
-    O.setStatus(o, 'dispatched', `Booked with ${booking.courierName}`);
+    const rider = O.validRider(body);
+    o.rider = rider;
+    o.outBy = staff.user;
+    O.setStatus(o, 'picked_up', rider.name ? `Out for delivery with ${rider.name}` : `Sent out for delivery by ${staff.user}`);
     await store.putOrder(o);
-    return { order: O.staffView(o, staff.role) };
-  }, { staff: 'any' });
-
-  route('POST', '/api/staff/orders/:id/track', async ({ params, staff }) => {
-    const o = await findOrder(params.id);
-    if (!o.courier) throw new HttpError(409, 'This order has not been dispatched');
-    await refreshTracking(o, { force: true });
     return { order: O.staffView(o, staff.role) };
   }, { staff: 'any' });
 
   route('POST', '/api/staff/orders/:id/delivered', async ({ params, staff }) => {
     const o = await findOrder(params.id);
-    if (!['dispatched', 'rider_assigned', 'picked_up', 'issue'].includes(o.status)) throw new HttpError(409, 'Dispatch the order first');
+    if (!O.OUT_FOR_DELIVERY.includes(o.status)) throw new HttpError(409, 'Send the order out for delivery first');
     O.setStatus(o, 'delivered', `Marked delivered by ${staff.user}`);
     await store.putOrder(o);
     return { order: O.staffView(o, staff.role) };
@@ -900,10 +840,6 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   route('POST', '/api/staff/orders/:id/cancel', async ({ params, body, staff }) => {
     const o = await findOrder(params.id);
     if (FINAL.includes(o.status)) throw new HttpError(409, 'This order is already finished');
-    if (o.courier) {
-      await courier.cancel(o.courier); // cancel the rider booking first; if that fails, nothing changes
-      o.courier.cancelledAt = new Date().toISOString();
-    }
     O.setStatus(o, 'cancelled', String(body.reason || `Cancelled by ${staff.user}`).slice(0, 200));
     if (o.payment.status === 'paid') o.payment.status = 'refund_due';
     await store.putOrder(o);
@@ -968,7 +904,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }, { staff: 'owner' });
 
   // ---------- admin portal only ----------
-  route('GET', '/api/staff/settings', async () => ({ settings: await settings(), courier: courier.name, payments: payments?.name || 'none' }), { staff: 'owner' });
+  route('GET', '/api/staff/settings', async () => ({ settings: await settings(), payments: payments?.name || 'none' }), { staff: 'owner' });
 
   route('PUT', '/api/staff/settings', async ({ body }) => {
     const s = await store.getSettings();
@@ -976,7 +912,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const pricing = P.settings({ ...s.pricing, ...p }); // validates; blank threshold = free delivery off
     const pickup = { ...s.pickup };
     const pk = body.pickup || {};
-    for (const k of ['name', 'address', 'phone', 'email', 'shiprocketLocation']) {
+    for (const k of ['name', 'address', 'phone', 'email']) {
       if (pk[k] !== undefined) pickup[k] = String(pk[k]).trim().slice(0, 200);
     }
     if (pk.pin !== undefined) {
@@ -995,7 +931,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       sellerFee = Number(body.sellerFee);
       if (!(Number.isInteger(sellerFee) && sellerFee >= 0 && sellerFee <= 100000)) throw new HttpError(400, 'The seller registration fee must be whole rupees, 0 to 1,00,000');
     }
-    const next = { ...s, pricing, pickup, sellerFee, liveQuotes: body.liveQuotes === undefined ? s.liveQuotes : Boolean(body.liveQuotes) };
+    const next = { ...s, pricing, pickup, sellerFee };
+    delete next.liveQuotes; // live courier fares are gone
     await saveSettings(next);
     return { settings: next };
   }, { staff: 'owner' });
@@ -1065,8 +1002,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return {
       days, orders: list.length,
       sales: sum(o => o.merchandise), deliveryCharges: sum(o => o.delivery.charge), tips: sum(o => o.tip),
-      courierCosts: sum(o => o.courier?.fare ?? o.delivery.courierCost),
-      deliveryContribution: sum(o => o.delivery.charge - (o.courier?.fare ?? o.delivery.courierCost)),
+      deliveryCosts: sum(o => o.delivery.courierCost),
+      deliveryContribution: sum(o => o.delivery.charge - o.delivery.courierCost),
       freeDeliveries: list.filter(o => o.delivery.free).length,
       cashToCollect: sum(o => (o.payment.method === 'cod' && o.payment.status === 'cod_due' ? o.total : 0)),
     };
@@ -1138,7 +1075,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
 
   const listening = (site, port) => { boundPorts[site] = port; };
 
-  return { handle, listening, ready, store, courier, payments, sessions, catalog, config };
+  return { handle, listening, ready, store, payments, sessions, catalog, config };
 }
 
 module.exports = { createApp };

@@ -1,13 +1,12 @@
-// Dispatch and tracking tests: staff sign-in and roles, "Dispatch with Shiprocket Quick", rider progress,
-// Shiprocket webhooks, cash collection and delivery economics.
+// Delivery tests: staff sign-in and roles, packing, sending an order out with the shop's own rider,
+// customer tracking, delivered, cash collection and delivery economics.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { startServer, orderBody, PRIVATE_KEYS } = require('./helpers');
-const { stageFor } = require('../../server/couriers');
 
 let s;
 test.before(async () => {
-  s = await startServer({ SHIPROCKET_WEBHOOK_TOKEN: 'hook-secret-123' });
+  s = await startServer();
   await s.login('shop');
   await s.login('owner');
 });
@@ -24,53 +23,47 @@ test('staff must sign in; the vendor portal has no owner settings', async () => 
   assert.equal((await s.get('/api/staff/settings', { as: 'owner' })).status, 200);
 });
 
-test('Dispatch with Shiprocket Quick: rider quotes, booking, AWB, then status "rider booked"', async () => {
+test('Out for delivery: packed, then sent out with the rider; the customer sees the rider and can call', async () => {
   const created = await newCodOrder();
   const id = created.order.id;
   const list = (await s.get('/api/staff/orders', { as: 'shop' })).data.orders;
   assert.ok(list.some(o => o.id === id), 'new order appears for the shopkeeper');
 
-  const quotes = await s.post(`/api/staff/orders/${id}/courier-quote`, {}, { as: 'shop' });
-  assert.equal(quotes.status, 200);
-  assert.ok(quotes.data.couriers.length >= 1);
-  const cheapest = quotes.data.best;
+  assert.equal((await s.post(`/api/staff/orders/${id}/delivered`, {}, { as: 'shop' })).status, 409, 'not delivered before it goes out');
+  assert.equal((await s.post(`/api/staff/orders/${id}/pack`, {}, { as: 'shop' })).data.order.status, 'packed');
+  assert.equal((await track(created)).statusLabel, 'Packed');
 
-  const r = await s.post(`/api/staff/orders/${id}/dispatch`, { courierId: cheapest.id }, { as: 'shop' });
+  const bad = await s.post(`/api/staff/orders/${id}/out-for-delivery`, { riderName: 'Ravi', riderPhone: '12345' }, { as: 'shop' });
+  assert.equal(bad.status, 400, 'a wrong phone number is refused');
+  const r = await s.post(`/api/staff/orders/${id}/out-for-delivery`, { riderName: '  Ravi  Kumar ', riderPhone: '+91 98400 12345' }, { as: 'shop' });
   assert.equal(r.status, 200, JSON.stringify(r.data));
-  assert.equal(r.data.order.status, 'dispatched');
-  assert.match(r.data.order.courier.awb, /^MOCK\d+/);
-  assert.equal(r.data.order.courier.fare, cheapest.rate);
+  assert.equal(r.data.order.status, 'picked_up');
+  assert.deepEqual(r.data.order.rider, { name: 'Ravi Kumar', phone: '9840012345' });
   assert.equal(r.data.order.economics, undefined, 'the shopkeeper does not see delivery economics');
-
-  const again = await s.post(`/api/staff/orders/${id}/dispatch`, {}, { as: 'shop' });
-  assert.equal(again.status, 409, 'cannot dispatch twice');
+  assert.equal((await s.post(`/api/staff/orders/${id}/out-for-delivery`, {}, { as: 'shop' })).status, 409, 'cannot send out twice');
 
   const owner = (await s.get(`/api/staff/orders/${id}`, { as: 'owner' })).data.order;
   assert.equal(owner.economics.deliveryCharge, 30.9);
-  assert.equal(owner.economics.courierActual, cheapest.rate);
-  assert.equal(owner.economics.contribution, Math.round((30.9 - cheapest.rate) * 100) / 100);
+  assert.equal(owner.economics.deliveryCost, 10.9);
+  assert.equal(owner.economics.contribution, 20);
 
   const customer = await track(created);
-  assert.equal(customer.status, 'dispatched');
-  assert.equal(customer.courier.awb, r.data.order.courier.awb);
+  assert.equal(customer.status, 'picked_up');
+  assert.equal(customer.statusLabel, 'On the way to you');
+  assert.deepEqual(customer.rider, { name: 'Ravi Kumar', phone: '9840012345' });
   assert.doesNotMatch(JSON.stringify(customer), PRIVATE_KEYS);
 });
 
-test('customer tracking follows the rider until delivery, then cash is collected', async () => {
+test('sent out without a rider name, then delivered; cash is collected', async () => {
   const created = await newCodOrder();
   const id = created.order.id;
-  const { data } = await s.post(`/api/staff/orders/${id}/dispatch`, {}, { as: 'shop' });
-  const awb = data.order.courier.awb;
+  const out = await s.post(`/api/staff/orders/${id}/out-for-delivery`, {}, { as: 'shop' });
+  assert.equal(out.data.order.status, 'picked_up', 'straight from placed is fine');
+  assert.equal((await track(created)).rider, null);
 
-  const seen = [];
-  for (let i = 0; i < 4; i++) {
-    await s.post('/api/mock/courier/advance', { awb });
-    seen.push((await track(created)).status);
-  }
-  assert.deepEqual(seen, ['rider_assigned', 'picked_up', 'picked_up', 'delivered']);
+  assert.equal((await s.post(`/api/staff/orders/${id}/delivered`, {}, { as: 'shop' })).data.order.status, 'delivered');
   const done = await track(created);
-  assert.deepEqual(done.timeline.map(t => t.status), ['placed', 'dispatched', 'rider_assigned', 'picked_up', 'delivered']);
-  assert.equal(done.courier.rider.name, 'Test Rider');
+  assert.deepEqual(done.timeline.map(t => t.status), ['placed', 'picked_up', 'delivered']);
   assert.equal(done.payment.status, 'cod_due');
 
   const cash = await s.post(`/api/staff/orders/${id}/cash-collected`, {}, { as: 'shop' });
@@ -78,44 +71,24 @@ test('customer tracking follows the rider until delivery, then cash is collected
   assert.equal((await track(created)).payment.status, 'cod_collected');
 });
 
-test('Shiprocket webhook updates the order; a wrong token is rejected; status never goes backwards', async () => {
+test('an order out for delivery can still be cancelled; the courier routes are gone', async () => {
   const created = await newCodOrder();
-  const { data } = await s.post(`/api/staff/orders/${created.order.id}/dispatch`, {}, { as: 'shop' });
-  const awb = data.order.courier.awb;
-  const hook = (body, token) => s.call('POST', '/api/webhooks/shiprocket', body, { headers: { 'x-api-key': token } });
-
-  assert.equal((await hook({ awb, current_status: 'DELIVERED' }, 'wrong-token-xyz')).status, 401);
-  assert.equal((await hook({ awb, current_status: 'PICKED UP' }, 'hook-secret-123')).data.status, 'picked_up');
-  assert.equal((await hook({ awb, current_status: 'OUT FOR PICKUP' }, 'hook-secret-123')).data.status, 'picked_up', 'no step backwards');
-  assert.equal((await hook({ awb: 'UNKNOWN1', current_status: 'DELIVERED' }, 'hook-secret-123')).data.matched, false);
-  assert.equal((await hook({ awb, current_status: 'DELIVERED' }, 'hook-secret-123')).data.status, 'delivered');
-});
-
-test('cancelling a dispatched order cancels the rider booking too', async () => {
-  const created = await newCodOrder();
-  const { data } = await s.post(`/api/staff/orders/${created.order.id}/dispatch`, {}, { as: 'shop' });
-  const r = await s.post(`/api/staff/orders/${created.order.id}/cancel`, { reason: 'Customer called' }, { as: 'shop' });
+  const id = created.order.id;
+  await s.post(`/api/staff/orders/${id}/out-for-delivery`, { riderName: 'Ravi' }, { as: 'shop' });
+  const r = await s.post(`/api/staff/orders/${id}/cancel`, { reason: 'Customer called' }, { as: 'shop' });
   assert.equal(r.data.order.status, 'cancelled');
-  assert.ok(r.data.order.courier.cancelledAt);
-  const t = await s.app.courier.track(data.order.courier);
-  assert.equal(t.rawStatus, 'CANCELED');
+  for (const path of [`/api/staff/orders/${id}/courier-quote`, `/api/staff/orders/${id}/dispatch`, `/api/staff/orders/${id}/track`]) {
+    assert.equal((await s.post(path, {}, { as: 'shop' })).status, 404, path);
+  }
+  assert.equal((await s.post('/api/webhooks/shiprocket', {})).status, 404);
 });
 
-test("owner's delivery report adds up charges, courier costs and cash still to collect", async () => {
+test("owner's delivery report adds up charges, delivery costs and cash still to collect", async () => {
   const r = await s.get('/api/staff/report?days=1', { as: 'owner' });
   assert.equal(r.status, 200);
-  assert.ok(r.data.orders >= 3);
+  assert.ok(r.data.orders >= 2);
   assert.equal(r.data.deliveryCharges, Math.round(r.data.orders * 30.9 * 100) / 100);
-  assert.ok(r.data.courierCosts > 0);
+  assert.equal(r.data.deliveryCosts, Math.round(r.data.orders * 10.9 * 100) / 100);
   assert.ok(r.data.cashToCollect >= 98.9);
   assert.equal((await s.get('/api/staff/report', { as: 'shop' })).status, 404);
-});
-
-test('courier status text maps to delivery stages', () => {
-  const cases = {
-    'AWB ASSIGNED': 'booked', 'PICKUP SCHEDULED': 'booked', 'RIDER ASSIGNED': 'rider_assigned', 'OUT FOR PICKUP': 'rider_assigned',
-    'PICKED UP': 'picked_up', 'OUT FOR DELIVERY': 'picked_up', 'In Transit': 'picked_up', DELIVERED: 'delivered',
-    UNDELIVERED: 'issue', 'RTO INITIATED': 'issue', CANCELED: 'cancelled', 'Cancelled': 'cancelled', '': null, 'SOMETHING ELSE': null,
-  };
-  for (const [raw, stage] of Object.entries(cases)) assert.equal(stageFor(raw), stage, raw);
 });

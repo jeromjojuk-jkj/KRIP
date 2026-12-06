@@ -1,6 +1,6 @@
 // KRIP portals. One script for both:
 //   admin portal  (admin.html, the owner): orders, stock, vendor accounts and links, settings, delivery report
-//   seller portal (vendor.html): the shop staff handle orders (pack, dispatch with Shiprocket Quick, track, cash) and
+//   seller portal (vendor.html): the shop staff handle orders (pack, send out with a rider, delivered, cash) and
 //                 stock; sellers register (one-time fee), list their own products with a photo and see their part of each order
 // The server decides what each portal may do; this page only shows what its portal has.
 const PORTAL = document.body.dataset.portal === 'admin' ? 'admin' : 'vendor';
@@ -32,7 +32,7 @@ let filter = 'active';
 let search = '';
 let orders = [];
 const expanded = new Set(); // order ids with details open
-const quotes = {};          // order id → rider quotes
+const sending = new Map();  // order id → { name, phone } typed in the 'Out for delivery' form
 const busy = new Set();
 let refreshTimer;
 let reportDays = 7;
@@ -162,10 +162,12 @@ async function loadOrders() {
   if (me && !$('#ordersView').hidden) refreshTimer = setTimeout(loadOrders, 15000);
 }
 
+const OUT = ['picked_up', 'dispatched', 'rider_assigned', 'issue']; // out for delivery (older orders: courier stages)
+
 function nextAction(o) {
   const unpaid = o.payment.method === 'online' && o.payment.status !== 'paid';
-  if (['placed', 'packed'].includes(o.status) && !unpaid) return ['quote', 'Dispatch'];
-  if (['dispatched', 'rider_assigned', 'picked_up', 'issue'].includes(o.status)) return ['track', 'Refresh tracking'];
+  if (['placed', 'packed'].includes(o.status) && !unpaid) return ['out', 'Out for delivery'];
+  if (OUT.includes(o.status)) return ['delivered', 'Mark delivered'];
   if (o.status === 'delivered' && o.payment.status === 'cod_due') return ['cash', 'Cash collected'];
   return null;
 }
@@ -176,42 +178,39 @@ const btn = (o, act, label, cls = 'btn-secondary') =>
 function economics(o) {
   const e = o.economics; // only the admin portal receives these
   if (!e) return '';
-  const cost = e.courierActual ?? e.courierEstimate;
   return `
     <div class="econ">
       <div><span>Delivery charge paid by customer</span><b>${inr(e.deliveryCharge)}</b></div>
       <div><span>of which store fee</span><b>${inr(e.storeFee)}</b></div>
-      <div><span>Courier cost${e.courierActual != null ? '' : ' (estimate)'}</span><b>${inr(cost)}</b></div>
+      <div><span>Delivery cost</span><b>${inr(e.deliveryCost ?? e.courierEstimate)}</b></div>
       <div><span>Delivery margin</span><b class="${e.contribution < 0 ? 'neg' : 'pos'}">${inr(e.contribution)}</b></div>
     </div>`;
 }
 
 function deliveryPanel(o) {
-  const c = o.courier;
-  const q = quotes[o.id];
-  if (c) {
-    return `<h3>Rider</h3>
-      <div class="courier-line">
-        <span><b>${esc(c.courierName)}</b> · AWB ${esc(c.awb)}</span>
-        <span class="muted">${esc(c.rawStatus || '')}</span>
-        ${c.rider?.name ? `<span>${esc(c.rider.name)}${c.rider.phone ? ` · <a href="tel:${esc(c.rider.phone)}">${esc(c.rider.phone)}</a>` : ''}</span>` : ''}
-        ${c.trackUrl ? `<a href="${esc(c.trackUrl)}" target="_blank" rel="noopener">Shiprocket tracking page</a>` : ''}
-        ${c.cancelledAt ? '<span class="pay-bad">Rider booking cancelled</span>' : ''}
-      </div>${economics(o)}`;
+  const r = o.rider;
+  if (OUT.includes(o.status) || o.status === 'delivered') {
+    const who = r && (r.name || r.phone)
+      ? `<span>${icon('scooter', 'ic-sm')} <b>${esc(r.name || 'Rider')}</b>${r.phone ? ` · <a href="tel:+91${esc(r.phone)}">${esc(r.phone)}</a>` : ''}</span>`
+      : '<span class="muted">No rider name was added.</span>';
+    return `<h3>Rider</h3><div class="courier-line">${who}</div>${economics(o)}`;
   }
-  if (q) {
-    return `<h3>Choose a Shiprocket Quick rider</h3>
+  const f = sending.get(o.id);
+  if (f) {
+    return `<h3>Out for delivery</h3>
       <div class="riders">
-        ${q.couriers.map((r, i) => `
-          <label class="rider-opt"><input type="radio" name="rider-${esc(o.id)}" value="${esc(r.id)}" ${i === 0 ? 'checked' : ''}>
-            <span><b>${esc(r.name)}</b>${r.etd ? ` · ${esc(r.etd)}` : ''}</span><b>${inr(r.rate)}</b></label>`).join('')}
+        <label class="field"><span class="field-label">Rider's name (optional)</span>
+          <input class="input" data-rider="name" data-id="${esc(o.id)}" maxlength="60" value="${esc(f.name)}" autocomplete="off"></label>
+        <label class="field"><span class="field-label">Rider's mobile (optional)</span>
+          <input class="input" data-rider="phone" data-id="${esc(o.id)}" inputmode="tel" maxlength="14" value="${esc(f.phone)}" autocomplete="off"></label>
+        <p class="muted small">The customer sees the name and can call this number.</p>
         <div class="actions-row">
-          ${btn(o, 'unquote', 'Not now')}
-          ${btn(o, 'book', 'Book rider', 'btn-primary')}
+          ${btn(o, 'unsend', 'Not now')}
+          ${btn(o, 'send', 'Send out', 'btn-primary')}
         </div>
       </div>${economics(o)}`;
   }
-  return `<h3>Delivery</h3><p class="muted">Not dispatched yet.</p>${economics(o)}`;
+  return `<h3>Delivery</h3><p class="muted">Not sent out yet.</p>${economics(o)}`;
 }
 
 /** What the customer asked for at the door: drop-off, a note for the rider, change for a cash note. */
@@ -245,7 +244,6 @@ function detail(o) {
   const a = o.address;
   const more = [];
   if (o.status === 'placed') more.push(btn(o, 'pack', 'Mark packed'));
-  if (['dispatched', 'rider_assigned', 'picked_up', 'issue'].includes(o.status)) more.push(btn(o, 'delivered', 'Mark delivered'));
   if (o.payment.status === 'cod_due' && o.status === 'picked_up') more.push(btn(o, 'cash', 'Cash collected'));
   return `
     <div class="odetail">
@@ -316,10 +314,11 @@ async function orderAction(act, id, data = {}) {
   if (act === 'delivered' && !window.confirm(`Mark ${id} as delivered?`)) return;
   let reason = null;
   if (act === 'cancel') {
-    reason = window.prompt(`Cancel order ${id}? Give a reason (any rider booking is cancelled too):`, 'Out of stock');
+    reason = window.prompt(`Cancel order ${id}? Give a reason:`, 'Out of stock');
     if (reason === null) return;
   }
-  if (act === 'unquote') { delete quotes[id]; return renderOrders(); }
+  if (act === 'unsend') { sending.delete(id); return renderOrders(); }
+  if (act === 'out') { sending.set(id, sending.get(id) || { name: '', phone: '' }); expanded.add(id); return renderOrders(); }
   busy.add(id);
   renderOrders();
   try {
@@ -328,14 +327,12 @@ async function orderAction(act, id, data = {}) {
       const { order } = await run('items', { id: data.item, qty: Number(data.q) });
       toast(`${id}: new total ${inr(order.total)}`);
     }
-    if (act === 'quote') { quotes[id] = await run('courier-quote'); expanded.add(id); }
-    if (act === 'book') {
-      const picked = $(`input[name="rider-${CSS.escape(id)}"]:checked`);
-      const { order } = await run('dispatch', { courierId: picked ? picked.value : undefined });
-      delete quotes[id];
-      toast(`${id} booked with ${order.courier.courierName}, AWB ${order.courier.awb}`);
+    if (act === 'send') {
+      const f = sending.get(id) || {};
+      await run('out-for-delivery', { riderName: f.name, riderPhone: f.phone });
+      sending.delete(id);
+      toast(`${id} is out for delivery${f.name ? ` with ${f.name}` : ''}`);
     }
-    if (act === 'track') { const { order } = await run('track'); toast(`${id}: ${order.statusLabel}`); }
     if (act === 'delivered') await run('delivered');
     if (act === 'cash') { await run('cash-collected'); toast(`Cash for ${id} recorded`); }
     if (act === 'cancel') { await run('cancel', { reason }); toast(`${id} cancelled`); }
@@ -345,6 +342,13 @@ async function orderAction(act, id, data = {}) {
   busy.delete(id);
   await loadOrders();
 }
+
+// Keep what is typed in the rider form across the list's automatic refresh.
+$('#orderList').addEventListener('input', e => {
+  const el = e.target.closest('[data-rider]');
+  const f = el && sending.get(el.dataset.id);
+  if (f) f[el.dataset.rider] = el.value;
+});
 
 $('#orderList').addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
@@ -1256,11 +1260,10 @@ if (PORTAL === 'admin') {
         method: 'PUT',
         body: {
           pricing: { freeDeliveryThreshold: val('setFree'), storeFee: val('setStoreFee'), ratePerKm: val('setRate'), courierMinimum: val('setMin') },
-          liveQuotes: $('#setLive').checked,
           sellerFee: val('setSellerFee'),
           pickup: {
             name: val('pkName'), phone: val('pkPhone'), address: val('pkAddress'), pin: val('pkPin'), email: val('pkEmail'),
-            lat: val('pkLat'), lon: val('pkLon'), shiprocketLocation: val('pkSrLoc'),
+            lat: val('pkLat'), lon: val('pkLon'),
           },
         },
       });
@@ -1295,12 +1298,11 @@ if (PORTAL === 'admin') {
 
 async function loadSettings() {
   try {
-    const { settings: s, courier, payments } = await api('/api/staff/settings');
+    const { settings: s, payments } = await api('/api/staff/settings');
     $('#setFree').value = s.pricing.freeDeliveryThreshold ?? '';
     $('#setStoreFee').value = s.pricing.storeFee ?? '';
     $('#setRate').value = s.pricing.ratePerKm ?? '';
     $('#setMin').value = s.pricing.courierMinimum ?? '';
-    $('#setLive').checked = Boolean(s.liveQuotes);
     $('#setSellerFee').value = Number.isInteger(s.sellerFee) ? s.sellerFee : 1000;
     $('#pkName').value = s.pickup.name || '';
     $('#pkPhone').value = s.pickup.phone || '';
@@ -1309,8 +1311,7 @@ async function loadSettings() {
     $('#pkEmail').value = s.pickup.email || '';
     $('#pkLat').value = s.pickup.lat ?? '';
     $('#pkLon').value = s.pickup.lon ?? '';
-    $('#pkSrLoc').value = s.pickup.shiprocketLocation || '';
-    $('#providerInfo').textContent = `Courier: ${courier === 'shiprocket' ? 'Shiprocket Quick (live)' : 'test courier'}. Online payments: ${
+    $('#providerInfo').textContent = `Delivery: your own riders. Online payments: ${
       { razorpay: 'Razorpay (live)', mock: 'test gateway', none: 'off (cash on delivery only)' }[payments]}.`;
   } catch (e) {
     toast(e.message);
@@ -1325,8 +1326,8 @@ async function loadReport() {
       stat('Orders', r.orders.toLocaleString('en-IN')),
       stat('Item sales', inr(r.sales)),
       stat('Delivery charges', inr(r.deliveryCharges), `${r.freeDeliveries} free deliveries`),
-      stat('Courier costs', inr(r.courierCosts), 'Shiprocket fares, or estimates before dispatch'),
-      stat('Delivery margin', inr(r.deliveryContribution), 'Delivery charges minus courier costs'),
+      stat('Delivery costs', inr(r.deliveryCosts), 'From your per-km delivery cost setting'),
+      stat('Delivery margin', inr(r.deliveryContribution), 'Delivery charges minus delivery costs'),
       stat('Rider tips', inr(r.tips)),
       stat('Cash still to collect', inr(r.cashToCollect)),
     ].join('');

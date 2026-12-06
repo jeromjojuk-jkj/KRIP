@@ -1,6 +1,6 @@
 // KRIP — quick-commerce storefront for Kripfresh.
 // Delivery charges, orders, payment and tracking come from the KRIP server (server/). The browser never sees the
-// store fee or courier costs. Customer login is still simulated (the OTP is shown on screen; no SMS is sent).
+// store fee or delivery costs. Customer login is still simulated (the OTP is shown on screen; no SMS is sent).
 // Visual 3D motion lives in motion.js; this file tells it what happened through 'krip:*' events.
 
 // The catalogue is built from the store's spreadsheets by tools/build_products.py (data/products.js).
@@ -97,7 +97,7 @@ let cartOrder = store.get('krip.cartOrder', []); // product ids in the order the
                                                  // like numbers are always listed in numeric order, not insertion order)
 let area = areaById.get(store.get('krip.area', null)) || null;          // chosen Chennai locality
 let addrLine = store.get('krip.addrLine', store.get('krip.addr', ''));  // house / street (older versions kept one free-text address)
-let addrPin = store.get('krip.addrPin', '');                            // 6-digit PIN code (the courier needs it)
+let addrPin = store.get('krip.addrPin', '');                            // 6-digit PIN code (for the rider)
 let addrGeo = store.get('krip.addrGeo', null);                          // { lat, lon } when the customer let us detect it
 let payMethod = store.get('krip.payMethod', 'online');                  // online | cod
 let myOrders = store.get('krip.myOrders', []);                          // [{ id, token }] orders placed on this device
@@ -665,7 +665,7 @@ function totals() {
   const count = items.reduce((s, x) => s + (x.p.kg ? 1 : x.qty), 0); // a loose item counts once, whatever it weighs
   const subtotal = round2(items.reduce((s, x) => s + lineTotal(x.p, x.qty), 0));
   const mrp = round2(items.reduce((s, x) => s + lineTotal(x.p, x.qty, x.p.mrp), 0));
-  // One delivery charge, worked out by the server (courier cost + store fee, or ₹0 with free delivery).
+  // One delivery charge, worked out by the server (delivery cost + store fee, or ₹0 with free delivery).
   const q = count && area && quote && quote.key === quoteKeyFor(subtotal) ? quote : null;
   const delivery = q ? q.deliveryCharge : 0;
   const tipAmt = count ? tip : 0;
@@ -1048,9 +1048,9 @@ async function payOnline(orderId, payment) {
 
 // ---------- Tracking ----------
 const STEPS = [
-  ['placed', 'Order placed'], ['packed', 'Packed'], ['dispatched', 'Rider booked'],
-  ['rider_assigned', 'Rider on the way to the shop'], ['picked_up', 'On the way to you'], ['delivered', 'Delivered'],
+  ['placed', 'Order placed'], ['packed', 'Packed'], ['picked_up', 'On the way to you'], ['delivered', 'Delivered'],
 ];
+const STEP_OF = { dispatched: 'picked_up', rider_assigned: 'picked_up' }; // older orders, from courier deliveries
 let trackTimer;
 
 function showTracking(id) {
@@ -1063,14 +1063,14 @@ const PAY_NOTE = { paid: 'Paid online', pending: 'Online payment pending', cod_d
 
 function trackingHtml(o) {
   const reached = new Map(o.timeline.map(t => [t.status, t.at]));
-  const rank = STEPS.findIndex(([s]) => s === o.status);
+  const rank = STEPS.findIndex(([s]) => s === (STEP_OF[o.status] || o.status));
   const head = {
     awaiting_payment: ['Waiting for payment', 'Pay to confirm your order.', ''],
     cancelled: ['Order cancelled', o.payment.status === 'refund_due' ? 'Your payment will be refunded to the original method.' : 'This order will not be delivered.', 'bad'],
     issue: ['Delivery problem', 'The shop will call you shortly.', 'bad'],
     delivered: ['Delivered', `Delivered on ${fmtTime(reached.get('delivered'))}`, 'good'],
   }[o.status] || [o.statusLabel, area ? `Arriving in about ${fmtEta(etaMins())}` : '', ''];
-  const c = o.courier;
+  const r = o.rider;
   const showSteps = !['cancelled', 'awaiting_payment'].includes(o.status);
   return `
     <section class="sec">
@@ -1081,13 +1081,11 @@ function trackingHtml(o) {
           <span class="t-text"><span>${label}</span>${reached.has(s) ? `<time>${fmtTime(reached.get(s))}</time>` : ''}</span>
         </li>`).join('')}</ol>` : ''}
     </section>
-    ${c ? `
+    ${r && o.status !== 'delivered' && o.status !== 'cancelled' ? `
       <section class="sec partner">
-        <h3 class="sec-title">Delivery partner</h3>
-        <div class="row">${icon('scooter')}<span>${esc(c.name || 'Shiprocket Quick')}${c.awb ? ` · AWB ${esc(c.awb)}` : ''}</span></div>
-        ${c.rider?.name ? `<div class="row">${icon('user')}<span>Rider: ${esc(c.rider.name)}</span>
-          ${c.rider.phone ? `<a href="tel:${esc(c.rider.phone)}" class="track-link">${icon('phone', 'ic-sm')}Call</a>` : ''}</div>` : ''}
-        ${c.trackUrl ? `<a class="track-link" href="${esc(c.trackUrl)}" target="_blank" rel="noopener">${icon('external', 'ic-sm')}Live tracking map</a>` : ''}
+        <h3 class="sec-title">Your rider</h3>
+        <div class="row">${icon('scooter')}<span>${esc(r.name || 'Our delivery rider')}</span>
+          ${r.phone ? `<a href="tel:+91${esc(r.phone)}" class="track-link">${icon('phone', 'ic-sm')}Call</a>` : ''}</div>
       </section>` : ''}
     <section class="sec bill">
       <h3 class="sec-title">Order ${esc(o.id)} · ${fmtTime(o.createdAt)}</h3>

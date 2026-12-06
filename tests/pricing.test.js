@@ -72,19 +72,12 @@ test(`all ${expected.wards.length} ward reference points match the sheet`, () =>
   });
 });
 
-test("sheet's worked example: ₹135 live quote, ₹600 threshold, ₹600 basket pays ₹600 in total", () => {
-  const q = P.deliveryQuote({ km: 10, liveCourierQuote: 135, merchandise: 600 }, { freeDeliveryThreshold: 600 });
-  assert.equal(q.source, 'live');
+test("sheet's worked example: ₹135 delivery cost, ₹600 threshold, ₹600 basket pays ₹600 in total", () => {
+  const q = P.deliveryQuote({ km: 13.5, merchandise: 600 }, { freeDeliveryThreshold: 600 });
   assert.equal(q.courierCost, 135);
   assert.equal(q.deliveryCharge, 0);
   assert.equal(600 + q.deliveryCharge, 600);
   assert.equal(q.contribution, -135);
-});
-
-test('a live courier quote replaces the distance estimate', () => {
-  const q = P.deliveryQuote({ km: 10, liveCourierQuote: 87.456, merchandise: 300 }, {});
-  assert.equal(q.courierCost, 87.46);
-  assert.equal(q.deliveryCharge, 107.46);
 });
 
 test('free-delivery threshold: exact match qualifies, ₹1 short does not', () => {

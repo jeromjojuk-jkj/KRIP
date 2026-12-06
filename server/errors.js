@@ -9,7 +9,7 @@ class HttpError extends Error {
   }
 }
 
-/** A courier, payment or map service failed or refused. */
+/** A payment or map service failed or refused. */
 class ProviderError extends Error {
   constructor(message, { status = 502, details } = {}) {
     super(message);

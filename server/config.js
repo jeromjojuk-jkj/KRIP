@@ -42,15 +42,13 @@ const FIX = {
     + '(region Mumbai) → Connect it to this project. Then redeploy.',
   otherRedis: 'A Redis connection string was found, but not the Upstash REST details (KV_REST_API_URL and KV_REST_API_TOKEN). '
     + 'Use "Upstash for Redis" from Vercel → Storage and connect it to this project, then redeploy.',
-  courier: 'Choose test mode or live delivery: to try the shop first add KRIP_TEST_MODE = 1; for live deliveries add '
-    + 'COURIER_PROVIDER = shiprocket, SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD (a Shiprocket API user).',
   payments: 'Test payments cannot run on a live site: add KRIP_TEST_MODE = 1 to try the shop, or PAYMENT_PROVIDER = razorpay '
     + 'with RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET, or PAYMENT_PROVIDER = none for cash on delivery only.',
 };
 
 function loadConfig(env = process.env) {
-  // Vercel's production deployments count as production too. KRIP_TEST_MODE=1 keeps the test payment gateway and
-  // test rider anyway, so a new deployment can be tried before the Razorpay and Shiprocket keys are in.
+  // Vercel's production deployments count as production too. KRIP_TEST_MODE=1 keeps the test payment gateway
+  // anyway, so a new deployment can be tried before the Razorpay keys are in.
   const production = (env.NODE_ENV === 'production' || env.VERCEL_ENV === 'production') && env.KRIP_TEST_MODE !== '1';
   const vercel = Boolean(env.VERCEL);
   const redis = findRedis(env);
@@ -91,21 +89,12 @@ function loadConfig(env = process.env) {
       razorpayWebhookSecret: env.RAZORPAY_WEBHOOK_SECRET || '',
       razorpayBaseUrl: env.RAZORPAY_BASE_URL || 'https://api.razorpay.com',
     },
-    courier: {
-      // shiprocket = live Shiprocket Quick, mock = simulated rider (development/tests)
-      provider: pick(env.COURIER_PROVIDER, ['shiprocket', 'mock'], 'mock'),
-      shiprocketEmail: env.SHIPROCKET_EMAIL || '',
-      shiprocketPassword: env.SHIPROCKET_PASSWORD || '',
-      shiprocketBaseUrl: env.SHIPROCKET_BASE_URL || 'https://apiv2.shiprocket.in',
-      webhookToken: env.SHIPROCKET_WEBHOOK_TOKEN || '',
-      webhookHeader: (env.SHIPROCKET_WEBHOOK_HEADER || 'x-api-key').toLowerCase(),
-    },
     geocoder: {
       provider: pick(env.GEOCODER, ['nominatim', 'mock', 'none'], 'nominatim'),
       nominatimUrl: env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org',
       contactEmail: env.NOMINATIM_EMAIL || '', // Nominatim asks heavy users to identify themselves
     },
-    // Test-only endpoints (simulate a payment or a rider's progress). Never on in production.
+    // Test-only endpoints (simulate a payment). Never on in production.
     mockControls: !production && env.KRIP_MOCK_CONTROLS !== '0',
   };
 
@@ -113,11 +102,7 @@ function loadConfig(env = process.env) {
   if (config.payments.provider === 'razorpay' && !(config.payments.razorpayKeyId && config.payments.razorpayKeySecret)) {
     problems.push('PAYMENT_PROVIDER=razorpay needs RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET');
   }
-  if (config.courier.provider === 'shiprocket' && !(config.courier.shiprocketEmail && config.courier.shiprocketPassword)) {
-    problems.push('COURIER_PROVIDER=shiprocket needs SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD (an API user)');
-  }
   if (production && config.payments.provider === 'mock') problems.push(`Simulated payments are switched on. ${FIX.payments}`);
-  if (production && config.courier.provider === 'mock') problems.push(`No courier is set up for a live site (the simulated courier only runs in test mode). ${FIX.courier}`);
   if (vercel && config.store.kind !== 'redis') {
     problems.push(`No database is connected, so orders and accounts could not be saved. ${hasOtherRedis(env) ? FIX.otherRedis : FIX.database}`);
   }

@@ -6,9 +6,9 @@ A quick-commerce shop for Kripfresh in Chennai. It is three websites, each on it
 | --- | --- | --- |
 | **Shop** | customers | browse, cart, checkout, online payment or cash on delivery, live tracking |
 | **Admin portal** | the owner | everything: orders, stock, vendor accounts and the links to share, prices and delivery settings, delivery report |
-| **Seller portal** | sellers (one-time registration fee) and the shop staff | sellers: their products and their part of each order; staff: orders (pack, dispatch with Shiprocket Quick, track, cash collected) and stock |
+| **Seller portal** | sellers (one-time registration fee) and the shop staff | sellers: their products and their part of each order; staff: orders (pack, send out with a rider, delivered, cash collected) and stock |
 
-The server handles delivery charges, orders, online payment (Razorpay), Shiprocket Quick dispatch and tracking. See [Deploy](#deploy) for putting the three links online.
+The server handles delivery charges, orders, online payment (Razorpay) and delivery tracking. The shop delivers with its own riders. See [Deploy](#deploy) for putting the three links online.
 
 There are no npm dependencies and no build step. The storefront is green and white and follows the quick-commerce home-screen pattern: a delivery-time header, section tabs, featured tiles, picture grids for every category, product rows, a free-delivery bar and a bottom navigation bar on phones. Light 3D motion (see [Design rules](#design-rules)) is switched off for people whose device asks for reduced motion.
 
@@ -41,7 +41,7 @@ There are no npm dependencies and no build step. The storefront is green and whi
 - **Cart:** one combined **Delivery charge** line (see below), worked out by the server, plus a savings banner, an optional delivery-partner tip and a bill summary
 - **Payment:** online (UPI, cards, net banking through Razorpay) or **cash on delivery**. A failed or cancelled online payment can be retried from the order.
 - **Login:** phone number → 4-digit OTP → name (first time only), then an account menu with My Orders, Saved Address and Log Out
-- **Live tracking:** order placed → packed → rider booked → rider on the way to the shop → on the way to you → delivered, with the rider's name and phone and Shiprocket's tracking link when available
+- **Order tracking:** order placed → packed → on the way to you → delivered, with the rider's name and a Call button once the staff send the order out
 - **My Orders:** orders placed on this device, with **Track** and one-click **Reorder**
 - **Out of stock:** items the shop marks out of stock show "Out of stock" instead of ADD, and orders with them are refused with a clear message
 - **Delivery instructions and change for cash:** at checkout the customer can choose "Call when you arrive", "Leave at the door", "Leave with security" or "Don't ring the bell", add a short note for the rider, and (cash on delivery) say which note they will pay with. The portals show it on the order, including how much change the rider should carry.
@@ -75,7 +75,7 @@ The owner sets the fee in **Settings → Sellers** (0 makes registration free). 
 - **Products:** every product in the shop (demo, the shop's own and the sellers'), with search. **Add** products sold by Kripfresh, and **Edit** any product's photo, name, category, price, MRP, size and stock quantity, whoever listed it. Delete, or mark out of stock.
 - **Sellers:** every seller with their contact and shop details, registration fee status, products, orders, earned, paid out and balance due, and where to pay them (UPI or bank). **Record payout** after paying a seller (it shows in their Earnings). **Mark fee paid** or **Waive fee** for a seller who paid another way. **Remove** signs them out and takes all their products off the shop.
 - **Stock:** search any product (by name or seller) to mark it out of stock or **Remove** it from the shop.
-- **Orders:** each line shows which seller it comes from and whether they marked it ready. The shop's own staff pack, dispatch and deliver the whole order as before.
+- **Orders:** each line shows which seller it comes from and whether they marked it ready. The shop's own staff pack, send out and deliver the whole order as before.
 
 ### Categories
 
@@ -92,19 +92,19 @@ The names, short names and sections are in `data/products.js` (`groups` and `dep
 
 ## Delivery pricing
 
-Pricing follows `data/Chennai_Delivery_Estimates.xlsx`, and is implemented in `pricing.js`. It runs **on the server**, so customers' browsers never receive the store fee or courier costs:
+Pricing follows `data/Chennai_Delivery_Estimates.xlsx`, and is implemented in `pricing.js`. It runs **on the server**, so customers' browsers never receive the store fee or delivery costs:
 
 | Part | Rule |
 |---|---|
-| Courier cost | road km from the shop × **₹10/km** (Shiprocket Quick bike rate), or a known courier minimum if higher |
+| Delivery cost | road km from the shop × **₹10/km** (set in Settings), or the minimum delivery cost if higher: what a delivery costs the shop |
 | Store fee | **₹20** per paid delivery |
-| **Delivery charge (what the customer sees)** | courier cost + store fee, shown as **one line**. The store fee is never shown separately. |
+| **Delivery charge (what the customer sees)** | delivery cost + store fee, shown as **one line**. The store fee is never shown separately. |
 | Free delivery | off by default. The owner sets a threshold in **Settings**. When the item total reaches it (exact match counts), the delivery charge is ₹0, store fee included. |
-| Delivery time | about 10 min packing + 3 min per road km, rounded up to 5 min (an assumption, not a courier promise) |
+| Delivery time | about 10 min packing + 3 min per road km, rounded up to 5 min (an assumption, not a promise) |
 
 Example: Porur is 4.31 road km away, so ₹43.10 + ₹20 = **₹63.10** delivery charge.
 
-The area distances are **planning estimates**. As the spreadsheet notes, the final charge should come from a live Shiprocket Quick quote. Switch that on in **Settings**, and the live fare replaces the distance estimate (see [Shiprocket Quick](#shiprocket-quick)).
+The area distances are **planning estimates**. Change the ₹/km and the minimum in **Settings** to match what your riders cost.
 
 ### Updating areas or prices
 
@@ -116,7 +116,7 @@ python3 tools/build_areas.py
 
 ## Running the shop
 
-Needs Node.js 20 or later. With no settings, the server runs in **test mode**: online payments use a test gateway (no money moves) and a simulated rider moves through the delivery stages.
+Needs Node.js 20 or later. With no settings, the server runs in **test mode**: online payments use a test gateway (no money moves).
 
 ```bash
 npm start
@@ -143,10 +143,10 @@ Two separate websites with separate sign-ins. Each portal accepts only its own a
 | Portal | Who | Can |
 |---|---|---|
 | **Seller portal** (green): sellers | Anyone with a shop: registers and pays the one-time fee | **Home**, **Products** (add with a photo, edit price, size and stock, delete), **Orders** (their own items, **Mark my items ready**), **Earnings** and payouts, **Account** (shop profile, payout details, password). Nothing else: no customers' details, other sellers or settings. |
-| **Seller portal** (green): shop staff | The shop's packers and riders, one account each, added by the owner | **Orders:** new orders refreshed every 15 s, **Mark packed**, **Dispatch with Shiprocket Quick** (choose from live rider quotes, cheapest first), refresh tracking, **Mark delivered**, **Cash collected**, cancel (which also cancels the rider booking). **Stock:** search any product and mark it out of stock or back in stock. |
-| **Admin portal** (dark) | The owner | Everything the shop staff can do, plus:<br>• **Products:** add products and change the price, MRP, size and stock of any product (demo, the shop's own or a seller's)<br>• **Sellers:** every seller (remove one to take their products off the shop), the links to share, and shop staff accounts: add, reset passwords, remove (that signs them out at once)<br>• **Stock:** also **Remove** any product from the shop<br>• **Settings:** free-delivery threshold, store fee, ₹/km, courier minimum, live Shiprocket quotes at checkout, pickup address and Shiprocket pickup-location name, and your own password<br>• **Report:** sales, delivery charges, courier costs, delivery margin and cash still to collect<br>Each order shows the delivery economics (store fee, courier cost, margin); the seller portal never sees them. |
+| **Seller portal** (green): shop staff | The shop's packers and riders, one account each, added by the owner | **Orders:** new orders refreshed every 15 s, **Mark packed**, **Out for delivery** (with the rider's name and mobile, both optional; the customer sees them), **Mark delivered**, **Cash collected**, cancel. **Stock:** search any product and mark it out of stock or back in stock. |
+| **Admin portal** (dark) | The owner | Everything the shop staff can do, plus:<br>• **Products:** add products and change the price, MRP, size and stock of any product (demo, the shop's own or a seller's)<br>• **Sellers:** every seller (remove one to take their products off the shop), the links to share, and shop staff accounts: add, reset passwords, remove (that signs them out at once)<br>• **Stock:** also **Remove** any product from the shop<br>• **Settings:** free-delivery threshold, store fee, ₹/km delivery cost, minimum delivery cost, pickup address, and your own password<br>• **Report:** sales, delivery charges, delivery costs, delivery margin and cash still to collect<br>Each order shows the delivery economics (store fee, delivery cost, margin); the seller portal never sees them. |
 
-Online orders can only be dispatched once the payment is confirmed.
+Online orders can only be sent out once the payment is confirmed.
 
 ## Deploy
 
@@ -167,9 +167,8 @@ On Vercel the server runs as one Vercel Function ([api/index.js](api/index.js), 
    | --- | --- |
    | `SHOP_HOST`, `ADMIN_HOST`, `VENDOR_HOST` | the three addresses from step 3, without `https://` |
    | `KRIP_OWNER_PASSWORD`, `KRIP_SHOP_PASSWORD` | the first admin and vendor passwords (8+ characters) |
-   | `KRIP_TEST_MODE` | `1` while you try it out: test payments and a test rider. Remove it when the keys below are in. |
+   | `KRIP_TEST_MODE` | `1` while you try it out: test payments. Remove it when the keys below are in. |
    | `PAYMENT_PROVIDER`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | for live online payments (see [Payments](#payments)) |
-   | `COURIER_PROVIDER`, `SHIPROCKET_EMAIL`, `SHIPROCKET_PASSWORD`, `SHIPROCKET_WEBHOOK_TOKEN` | for live Shiprocket Quick (see [Shiprocket Quick](#shiprocket-quick)) |
    | `NOMINATIM_EMAIL` | the shop's email, for address lookup |
 
 5. **Redeploy** (Deployments → ⋯ → Redeploy) so the new settings take effect.
@@ -178,11 +177,10 @@ On Vercel the server runs as one Vercel Function ([api/index.js](api/index.js), 
 **If the site shows "Almost there: finish setting up the shop"**, it is running but a setting is missing. The page lists each step as done, needed or recommended, and says where to click. The usual causes:
 
 - the Upstash database is not connected, or was connected after the last deployment
-- neither `KRIP_TEST_MODE=1` nor live Shiprocket settings are set
 
 After changing settings, **redeploy**: Vercel applies new settings only to new deployments.
 
-Webhooks go to the shop address: `https://<SHOP_HOST>/api/webhooks/razorpay` and `https://<SHOP_HOST>/api/webhooks/shiprocket`. Production deployments on Vercel run in production mode. Without `KRIP_TEST_MODE=1` the shop does not start until the real Razorpay (or cash only: `PAYMENT_PROVIDER=none`) and Shiprocket settings are in, so customers can never meet the test gateway by accident. If something is missing, the page says what. Preview deployments of other branches run in test mode by themselves.
+The Razorpay webhook goes to the shop address: `https://<SHOP_HOST>/api/webhooks/razorpay`. Production deployments on Vercel run in production mode: without `KRIP_TEST_MODE=1` and without Razorpay keys the shop takes cash on delivery only, so customers can never meet the test gateway by accident. If something is missing, the page says what. Preview deployments of other branches run in test mode by themselves.
 
 The Vercel copy never includes `private/`, the spreadsheets, `.env` or the tests ([.vercelignore](.vercelignore)). Only `robots.txt` is served as a plain file; everything else goes through the server's own allowlist, so server code and delivery pricing are never downloadable.
 
@@ -192,7 +190,7 @@ The Vercel copy never includes `private/`, the spreadsheets, `.env` or the tests
 2. Copy `.env.example` to `.env` and set:
    - `SHOP_HOST`, `ADMIN_HOST` and `VENDOR_HOST`
    - `KRIP_OWNER_PASSWORD` and `KRIP_SHOP_PASSWORD`
-   - your Razorpay and Shiprocket keys
+   - your Razorpay keys
 3. Start it:
 
    ```bash
@@ -217,34 +215,7 @@ The server then serves all three websites on its one port and tells them apart b
 
 ### Separate ports instead of addresses
 
-Without the `*_HOST` settings, the websites are on `PORT`, `ADMIN_PORT` and `VENDOR_PORT` (8080, 8081, 8082). That suits a local network or a reverse proxy you configure yourself. Webhooks (Razorpay, Shiprocket) always go to the shop's address.
-
-## Shiprocket Quick
-
-Dispatch books a bike rider through Shiprocket's API:
-1. Sign in as the API user.
-2. Ask for hyperlocal serviceability using the shop's and the customer's coordinates.
-3. Create the order.
-4. Assign the chosen rider (AWB).
-5. Request pickup.
-
-Tracking polls by AWB, and Shiprocket's webhook can push updates. All Shiprocket-specific fields live in `server/couriers.js`.
-
-> **Before going live, verify the API details.** Shiprocket's API docs couldn't be reached while this was built, so the request and response fields follow Shiprocket's standard external API as mirrored by the open-source `shiprocket-gosdk`. The code is tested against a fake Shiprocket server built to those shapes, not against Shiprocket itself. Run the check below with your API user, then book one real test delivery.
-
-```bash
-SHIPROCKET_EMAIL=api-user@example.com SHIPROCKET_PASSWORD=... npm run check:shiprocket
-```
-
-The check signs in and lists the riders and fares for a test address. It never books anything.
-
-Then set:
-- `COURIER_PROVIDER=shiprocket`
-- `SHIPROCKET_EMAIL` and `SHIPROCKET_PASSWORD`
-- `SHIPROCKET_WEBHOOK_TOKEN`: set the same token on Shiprocket's webhook pointing to `/api/webhooks/shiprocket`
-- the **pickup-location name** in Settings, exactly as it appears in your Shiprocket account
-
-The customer's delivery charge uses the spreadsheet estimate unless the owner switches on **live Shiprocket fares at checkout**. The live fare then replaces the estimate; the ₹20 store fee is still added, and the free-delivery rule still applies.
+Without the `*_HOST` settings, the websites are on `PORT`, `ADMIN_PORT` and `VENDOR_PORT` (8080, 8081, 8082). That suits a local network or a reverse proxy you configure yourself. The Razorpay webhook always goes to the shop's address.
 
 ## Payments
 
@@ -257,10 +228,10 @@ The customer's delivery charge uses the spreadsheet estimate unless the owner sw
 
 ## Going live checklist
 
-1. Set `NODE_ENV=production`. The server then refuses test payments and test couriers, turns off test controls and uses secure cookies.
+1. Set `NODE_ENV=production`. The server then refuses test payments, turns off test controls and uses secure cookies.
 2. Serve all three websites over **HTTPS** (see [Deploy](#deploy)). Behind a proxy, set `TRUST_PROXY=1` so rate limits apply per customer. Share the seller portal link with sellers and staff, and keep the admin portal link to yourself.
-3. Set the Razorpay keys and webhook, check Shiprocket with `npm run check:shiprocket`, and set the Shiprocket settings above.
-4. Set the admin and vendor passwords, the shop phone and email, and the pickup-location name in the admin portal, and add one vendor account per staff member. Decide on the **courier minimum**: the spreadsheet's ₹10/km estimate makes very short trips cost less than a real rider.
+3. Set the Razorpay keys and webhook (or `PAYMENT_PROVIDER=none` for cash on delivery only).
+4. Set the admin and vendor passwords, the shop phone and email, and the pickup address in the admin portal, and add one vendor account per staff member. Set the **₹/km** and **minimum delivery cost** to what your riders actually cost.
 5. Set `NOMINATIM_EMAIL`. OpenStreetMap's free address lookup allows about one request per second; for heavy traffic, switch to a paid geocoder.
 6. **Customer login is still simulated:** the OTP is shown on screen. Add an SMS provider (e.g. MSG91 or Twilio) before launch. Orders are protected by a secret per-order link stored on the customer's device.
 7. Replace product images that point to other shops' websites.
@@ -274,8 +245,8 @@ npm test
 `npm test` needs only Node and covers:
 - **Checkout:** the store fee is never sent to customers, prices are checked on the server, the owner's free-delivery setting works, and bad input is rejected.
 - **Payments:** Razorpay signatures and webhooks, retrying a payment, and cash on delivery.
-- **Dispatch and tracking:** staff roles, booking a Shiprocket Quick rider, the rider's progress, Shiprocket webhooks, cancellation and the owner's report.
-- **Live connections:** the real Shiprocket, Razorpay and OpenStreetMap code, run against local fake services.
+- **Delivery and tracking:** staff roles, packing, sending an order out with a rider, what the customer sees, delivered, cancellation and the owner's report.
+- **Live connections:** the real Razorpay and OpenStreetMap code, run against local fake services.
 - **Security:**
   - private files
   - each website serving only its own pages and API
@@ -283,10 +254,10 @@ npm test
   - vendor accounts
   - refusing staff changes sent from other websites
 - **Data:** the catalogue, and delivery pricing checked against all 637 localities and 200 wards in the spreadsheet.
-- **Vercel:** the server API tests run twice: once with the file database and once with a local stand-in for Upstash Redis (`npm run test:redis` runs only the second). Further tests run two copies of the server on one Redis, as on Vercel, and check that orders, sign-ins, stock, the test rider and sign-in limits are shared.
+- **Vercel:** the server API tests run twice: once with the file database and once with a local stand-in for Upstash Redis (`npm run test:redis` runs only the second). Further tests run two copies of the server on one Redis, as on Vercel, and check that orders, sign-ins, stock and sign-in limits are shared.
 
 Browser tests run the whole journey against the server:
-- address detection, a cash-on-delivery order, the shopkeeper's dispatch and tracking to the door
+- address detection, a cash-on-delivery order, the shopkeeper sending it out with a rider, and tracking to the door
 - online payment, including a cancelled payment paid later
 - the owner's free-delivery setting reaching the cart
 - the admin portal adding a vendor account, and that vendor marking stock that the shop then follows

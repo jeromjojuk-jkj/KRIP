@@ -9,7 +9,7 @@ const { createApp } = require('../../server/app');
 const { startFakeUpstash } = require('./fake-upstash');
 
 const PASSWORDS = { owner: 'owner-pass-1', shop: 'shop-pass-1' };
-const MUGALIVAKKAM = 'node/294073614'; // 1.09 road km from the shop → ₹10.90 courier + ₹20 store fee = ₹30.90
+const MUGALIVAKKAM = 'node/294073614'; // 1.09 road km from the shop → ₹10.90 delivery cost + ₹20 store fee = ₹30.90
 const PICKLE = { id: '9779', price: 34 }; // "E-Pickle Powder 100g"
 
 // The shop starts with no products: sellers list them. Tests start with a few listed by one seller.
@@ -120,6 +120,6 @@ async function fakeService(routes) {
 }
 
 /** JSON keys that must never reach a customer's browser. */
-const PRIVATE_KEYS = /"(storeFee|courierCost|courierEstimate|courierActual|contribution|fare|economics|ratePerKm)"/;
+const PRIVATE_KEYS = /"(storeFee|courierCost|deliveryCost|courierEstimate|contribution|economics|ratePerKm|outBy)"/;
 
 module.exports = { SEED, startServer, orderBody, fakeService, MUGALIVAKKAM, PICKLE, PASSWORDS, PRIVATE_KEYS };

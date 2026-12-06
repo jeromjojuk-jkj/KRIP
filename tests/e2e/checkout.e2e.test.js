@@ -1,4 +1,4 @@
-// End-to-end tests in a real browser against the KRIP server (test payment gateway and test courier).
+// End-to-end tests in a real browser against the KRIP server (test payment gateway).
 // Needs Playwright with Chromium:  npm i -D playwright && npx playwright install chromium
 // Run:  npm run test:e2e
 const test = require('node:test');
@@ -74,7 +74,7 @@ async function staffDashboard(user = 'shop', password = user === 'owner' ? 'owne
   return { page, errors };
 }
 
-test('checkout (cash on delivery): address detected, one delivery charge, staff dispatch, tracking to the door', { skip }, async () => {
+test('checkout (cash on delivery): address detected, one delivery charge, sent out with a rider, tracking to the door', { skip }, async () => {
   const { page, errors } = await newPage();
   await page.goto(server.base + '/');
   await acceptDetectedAddress(page);
@@ -94,7 +94,7 @@ test('checkout (cash on delivery): address detected, one delivery charge, staff 
   assert.equal(await page.textContent(`#grid [data-ctl="${loose.id}"] .stepper span`), '500 g');
 
   const items = round2(pack.price * 2 + loose.price * 0.5);
-  const total = round2(items + 30.9); // Mugalivakkam: ₹10.90 courier + ₹20 store fee, shown as one charge
+  const total = round2(items + 30.9); // Mugalivakkam: ₹10.90 delivery cost + ₹20 store fee, shown as one charge
   await page.click('#cartBtn');
   await page.waitForFunction(() => /Delivery charge\s+₹30\.90/.test(document.querySelector('.bill').innerText));
   assert.match(await page.innerText('.bill'), rx(`Grand total\n${inr(total)}`));
@@ -119,23 +119,27 @@ test('checkout (cash on delivery): address detected, one delivery charge, staff 
   assert.match(await page.innerText('#drawerBody'), /Cash on delivery/);
   const orderId = (await page.textContent('#drawerTitle')).replace('Order ', '');
 
-  // Shopkeeper dispatches it with Shiprocket Quick from the dashboard.
+  // Shopkeeper sends it out with a rider from the dashboard.
   const staff = await staffDashboard('shop');
   assert.match(await staff.page.innerText('#orderList'), rx(`Change for ${inr(note)}`));
-  await staff.page.click(`[data-act="quote"][data-id="${orderId}"]`);
-  await staff.page.waitForSelector('.riders');
-  await staff.page.click(`[data-act="book"][data-id="${orderId}"]`);
+  await staff.page.click(`[data-act="out"][data-id="${orderId}"]`);
+  await staff.page.fill(`[data-rider="name"][data-id="${orderId}"]`, 'Ravi');
+  await staff.page.fill(`[data-rider="phone"][data-id="${orderId}"]`, '9840012345');
+  await staff.page.click(`[data-act="send"][data-id="${orderId}"]`);
   await staff.page.waitForSelector('.courier-line');
-  const awb = /AWB (\S+)/.exec(await staff.page.innerText('.courier-line'))[1];
+  assert.match(await staff.page.innerText('.courier-line'), /Ravi · 9840012345/);
 
-  // The rider moves; the customer's tracking screen follows.
+  // The customer's tracking screen shows the rider, then delivered.
   const refresh = () => page.evaluate(() => renderTracking());
   await refresh();
-  await page.waitForFunction(() => /Rider booked/.test(document.querySelector('#drawerBody h3').textContent));
-  for (let i = 0; i < 4; i++) await server.post('/api/mock/courier/advance', { awb });
+  await page.waitForFunction(() => /On the way to you/.test(document.querySelector('#drawerBody h3').textContent));
+  assert.match(await page.innerText('#drawerBody'), /Ravi/);
+  assert.equal(await page.getAttribute('#drawerBody .partner a[href^="tel:"]', 'href'), 'tel:+919840012345');
+  staff.page.once('dialog', d => d.accept());
+  await staff.page.click(`[data-act="delivered"][data-id="${orderId}"]`);
+  await staff.page.waitForFunction(id => !document.querySelector(`[data-act="delivered"][data-id="${id}"]`), orderId);
   await refresh();
   await page.waitForFunction(() => /Delivered/.test(document.querySelector('#drawerBody h3').textContent));
-  assert.match(await page.innerText('#drawerBody'), /Rider: Test Rider/);
 
   // Cash collected at the door.
   await staff.page.click('#orderFilter [data-filter="done"]');
@@ -145,7 +149,7 @@ test('checkout (cash on delivery): address detected, one delivery charge, staff 
   assert.deepEqual([...errors, ...staff.errors], []);
 });
 
-test('online payment: test gateway confirms the payment; the shop sees it paid and can dispatch', { skip }, async () => {
+test('online payment: test gateway confirms the payment; the shop sees it paid and can send it out', { skip }, async () => {
   const { page, errors } = await newPage();
   await page.goto(server.base + '/');
   await acceptDetectedAddress(page);
@@ -165,7 +169,7 @@ test('online payment: test gateway confirms the payment; the shop sees it paid a
   const staff = await staffDashboard('shop');
   const card = staff.page.locator('.orow', { hasText: orderId });
   assert.match(await card.innerText(), /Paid online/);
-  assert.equal(await card.locator('[data-act="quote"]').count(), 1, 'a paid order can be dispatched');
+  assert.equal(await card.locator('[data-act="out"]').count(), 1, 'a paid order can be sent out');
   assert.deepEqual([...errors, ...staff.errors], []);
 });
 

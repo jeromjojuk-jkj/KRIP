@@ -3,10 +3,12 @@
 const crypto = require('node:crypto');
 const P = require('../pricing.js');
 const { HttpError } = require('./errors');
-const { stageFor } = require('./couriers');
 
 const TIPS = [0, 10, 20, 30, 50];
+// The shop delivers with its own riders: placed → packed → out for delivery → delivered.
+// (dispatched, rider_assigned and issue only appear on orders from before, when a courier company delivered.)
 const STAGE_RANK = { awaiting_payment: 0, placed: 1, packed: 2, dispatched: 3, rider_assigned: 4, picked_up: 5, delivered: 6 };
+const OUT_FOR_DELIVERY = ['picked_up', 'dispatched', 'rider_assigned', 'issue'];
 const LABELS = {
   awaiting_payment: 'Waiting for payment', placed: 'Order placed', packed: 'Packed', dispatched: 'Rider booked',
   rider_assigned: 'Rider on the way to the shop', picked_up: 'On the way to you', delivered: 'Delivered',
@@ -18,12 +20,8 @@ function defaultSettings(catalog) {
   const s = catalog.store;
   return {
     pricing: { ...catalog.pricingDefaults },
-    liveQuotes: false,
     sellerFee: 1000, // one-time seller registration fee in rupees (0 = free); no commission on sales
-    pickup: {
-      name: s.name, address: s.address, pin: s.pin, lat: s.lat, lon: s.lon, phone: '', email: '',
-      shiprocketLocation: 'Primary', parcel: { length: 30, breadth: 25, height: 20 },
-    },
+    pickup: { name: s.name, address: s.address, pin: s.pin, lat: s.lat, lon: s.lon, phone: '', email: '' },
   };
 }
 
@@ -91,7 +89,7 @@ function setItemQty(item, qty, product) {
   item.weightKg = unitKg * qty;
 }
 
-/** Everything a customer may see about their order (no store fee, courier cost or staff notes). */
+/** Everything a customer may see about their order (no store fee, delivery cost or staff notes). */
 function customerView(o) {
   return {
     id: o.id, createdAt: o.createdAt, status: o.status, statusLabel: LABELS[o.status],
@@ -100,9 +98,7 @@ function customerView(o) {
     merchandise: o.merchandise, deliveryCharge: o.delivery.charge, deliveryFree: o.delivery.free, tip: o.tip, total: o.total,
     payment: { method: o.payment.method, status: o.payment.status, ...(o.payment.refundDue ? { refundDue: o.payment.refundDue } : {}) },
     address: { line: o.address.line, area: o.address.areaName, pin: o.address.pin },
-    courier: o.courier ? {
-      name: o.courier.courierName, awb: o.courier.awb, trackUrl: o.courier.trackUrl || '', rider: o.courier.rider || null,
-    } : null,
+    rider: riderOf(o),
     timeline: o.timeline.map(t => ({ status: t.status, label: LABELS[t.status], at: t.at })),
     prefs: prefsView(o.prefs),
   };
@@ -126,16 +122,15 @@ function staffView(o, role) {
       ordered: i.ordered ?? i.qty, max: i.kg ? 20 : 10, sellerName: i.sellerName || '', ready: Boolean(i.seller && o.ready?.[i.seller]) })),
     edits: o.edits || [],
     weightKg: o.weightKg,
-    courier: o.courier ? { ...o.courier } : null,
+    rider: riderOf(o),
+    outBy: o.outBy || null,
     payment: { ...o.payment },
     notes: o.notes || [],
   };
   if (role === 'owner') {
-    const actual = o.courier?.fare ?? null;
     v.economics = {
-      deliveryCharge: o.delivery.charge, storeFee: o.delivery.storeFee, courierEstimate: o.delivery.courierCost,
-      courierActual: actual, quoteSource: o.delivery.source,
-      contribution: P.round2(o.delivery.charge - (actual ?? o.delivery.courierCost)),
+      deliveryCharge: o.delivery.charge, storeFee: o.delivery.storeFee, deliveryCost: o.delivery.courierCost,
+      contribution: P.round2(o.delivery.charge - o.delivery.courierCost),
     };
   }
   return v;
@@ -148,16 +143,19 @@ function setStatus(o, status, note) {
   return true;
 }
 
-/** Applies a courier's status text (tracking poll or webhook). Never moves an order backwards. */
-function applyCourierStatus(o, raw) {
-  if (!o.courier || ['cancelled', 'delivered'].includes(o.status)) return false;
-  o.courier.rawStatus = raw || o.courier.rawStatus;
-  const stage = stageFor(raw);
-  if (!stage) return false;
-  if (stage === 'cancelled' || stage === 'issue') return setStatus(o, stage, raw);
-  const next = stage === 'booked' ? 'dispatched' : stage;
-  if (STAGE_RANK[next] > (STAGE_RANK[o.status] ?? -1)) return setStatus(o, next, raw);
-  return false;
+/** The rider taking the order: { name, phone } once it is out for delivery (older orders kept the courier's rider). */
+function riderOf(o) {
+  const r = o.rider || o.courier?.rider;
+  return r && (r.name || r.phone) ? { name: r.name || '', phone: r.phone || '' } : null;
+}
+
+/** Rider details typed by the staff: both optional. */
+function validRider(body = {}) {
+  const name = String(body.riderName || '').replace(/\s+/g, ' ').trim();
+  const phone = String(body.riderPhone || '').replace(/\D/g, '').slice(-10);
+  if (name.length > 60) throw new HttpError(400, "Keep the rider's name under 60 characters");
+  if (phone && !/^[6-9]\d{9}$/.test(phone)) throw new HttpError(400, "Enter the rider's 10-digit mobile number, or leave it blank");
+  return { name, phone };
 }
 
 function newToken() {
@@ -200,6 +198,6 @@ function orderIdFor(n) {
 }
 
 module.exports = {
-  TIPS, LABELS, STAGE_RANK, CASH_NOTES, DROP_LABELS, defaultSettings, validCustomer, validAddress, validPrefs, pricedItems, setItemQty, customerView, staffView,
-  setStatus, applyCourierStatus, newToken, orderIdFor, fmtKg,
+  TIPS, LABELS, STAGE_RANK, OUT_FOR_DELIVERY, CASH_NOTES, DROP_LABELS, defaultSettings, validCustomer, validAddress, validPrefs, pricedItems, setItemQty, customerView, staffView,
+  setStatus, validRider, riderOf, newToken, orderIdFor, fmtKg,
 };

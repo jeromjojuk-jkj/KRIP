@@ -7,13 +7,13 @@ let s;
 test.before(async () => { s = await startServer(); });
 test.after(() => s.close());
 
-test('quote gives one delivery charge — never the store fee or courier cost', async () => {
+test('quote gives one delivery charge — never the store fee or delivery cost', async () => {
   const r = await s.post('/api/quote', { areaId: MUGALIVAKKAM, items: [{ id: PICKLE.id, qty: 2 }] });
   assert.equal(r.status, 200);
   assert.deepEqual(Object.keys(r.data).sort(),
-    ['amountToFreeDelivery', 'deliveryCharge', 'etaMinutes', 'free', 'live', 'merchandise', 'paidDelivery']);
+    ['amountToFreeDelivery', 'deliveryCharge', 'etaMinutes', 'free', 'merchandise', 'paidDelivery']);
   assert.equal(r.data.merchandise, 68);
-  assert.equal(r.data.deliveryCharge, 30.9); // ₹10.90 courier + ₹20 store fee, as one charge
+  assert.equal(r.data.deliveryCharge, 30.9); // ₹10.90 delivery cost + ₹20 store fee, as one charge
   assert.equal(r.data.etaMinutes, 15);
   assert.doesNotMatch(r.text, PRIVATE_KEYS);
 });
