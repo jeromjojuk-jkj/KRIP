@@ -77,6 +77,8 @@ function loadConfig(env = process.env) {
     // Behind a reverse proxy or hosting platform every request comes from the proxy's address; set TRUST_PROXY=1
     // there so rate limits use the customer's address from X-Forwarded-For. Never set it when exposed directly.
     trustProxy: env.TRUST_PROXY === '1' || vercel, // Vercel always sits in front of the server
+    // Demo products fill the shop on the first start (data/demo-products.json); KRIP_DEMO_PRODUCTS=0 starts empty.
+    demoProducts: env.KRIP_DEMO_PRODUCTS !== '0',
     staff: {
       ownerPassword: env.KRIP_OWNER_PASSWORD || '',
       shopPassword: env.KRIP_SHOP_PASSWORD || '',

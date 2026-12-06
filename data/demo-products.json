@@ -1,0 +1,1615 @@
+{
+  "note": "Demo products shown until real ones are added. The admin can edit or remove them in the admin portal (Products).",
+  "products": [
+    {
+      "id": "d53",
+      "name": "Banana Leaf",
+      "dept": "veg",
+      "price": 8,
+      "mrp": 8,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/30000424_8-fresho-banana-leaf.jpg"
+    },
+    {
+      "id": "d9012",
+      "name": "Brinjal Green",
+      "dept": "veg",
+      "price": 90,
+      "mrp": 90,
+      "size": "per kg",
+      "kg": true,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/30000437_16-fresho-brinjal-green-round.jpg"
+    },
+    {
+      "id": "d59",
+      "name": "Chilli Bajji",
+      "dept": "veg",
+      "price": 155,
+      "mrp": 155,
+      "size": "per kg",
+      "kg": true,
+      "img": "https://www.bbassets.com/media/uploads/p/xxl/10000337-3_3-fresho-chilli-bajji-mild.jpg"
+    },
+    {
+      "id": "d9032",
+      "name": "Chow Chow",
+      "dept": "veg",
+      "price": 70,
+      "mrp": 70,
+      "size": "per kg",
+      "kg": true,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/10000086_19-fresho-chow-chow.jpg"
+    },
+    {
+      "id": "d28",
+      "name": "Cluster Beans",
+      "dept": "veg",
+      "price": 148,
+      "mrp": 148,
+      "size": "per kg",
+      "kg": true,
+      "img": "https://cdn.grofers.com/cdn-cgi/image/f%3Dauto%2Cfit%3Dscale-down%2Cq%3D85%2Cmetadata%3Dnone%2Cw%3D480%2Ch%3D480/app/assets/products/sliding_images/jpeg/946fe028-974b-4693-8ee3-5b2b4d19ea43.jpg?ts=1714120655"
+    },
+    {
+      "id": "d149",
+      "name": "Coorkan",
+      "dept": "veg",
+      "price": 180,
+      "mrp": 180,
+      "size": "per kg",
+      "kg": true,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/30009434_5-fresho-potato-chinese-koorka.jpg"
+    },
+    {
+      "id": "d135",
+      "name": "Banganapalli mango",
+      "dept": "fruits",
+      "price": 210,
+      "mrp": 210,
+      "size": "per kg",
+      "kg": true,
+      "img": "https://cdn.grofers.com/app/images/products/sliding_image/267649a.jpg?ts=1690814620"
+    },
+    {
+      "id": "d132",
+      "name": "Indian Plum",
+      "dept": "fruits",
+      "price": 70,
+      "mrp": 70,
+      "size": "per kg",
+      "kg": true,
+      "img": "https://cdn.grofers.com/da/cms-assets/cms/product/4bf2e35d-00ee-4173-aba0-10e937919463.jpg"
+    },
+    {
+      "id": "d138",
+      "name": "Kiran Red",
+      "dept": "fruits",
+      "price": 38,
+      "mrp": 38,
+      "size": "per kg",
+      "kg": true,
+      "img": "https://cdn.grofers.com/cdn-cgi/image/f%3Dauto%2Cfit%3Dscale-down%2Cq%3D70%2Cmetadata%3Dnone%2Cw%3D1080/da/cms-assets/cms/product/2e484f1e-18de-4f9c-9441-fda786eb5e14.png"
+    },
+    {
+      "id": "d139",
+      "name": "Kirni (SPL)",
+      "dept": "fruits",
+      "price": 95,
+      "mrp": 95,
+      "size": "per kg",
+      "kg": true,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/10000141-4_2-fresho-muskmelon-netted-small.jpg"
+    },
+    {
+      "id": "d134",
+      "name": "Neelami Mango",
+      "dept": "fruits",
+      "price": 210,
+      "mrp": 210,
+      "size": "per kg",
+      "kg": true,
+      "img": "https://cdn.grofers.com/app/images/products/sliding_image/312203a.jpg?ts=1690813958"
+    },
+    {
+      "id": "d198",
+      "name": "Nendram Banana",
+      "dept": "fruits",
+      "price": 80,
+      "mrp": 80,
+      "size": "per kg",
+      "kg": true,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/10000345_19-fresho-banana-nendran.jpg"
+    },
+    {
+      "id": "d9097",
+      "name": "Fuji Apple",
+      "dept": "exotics",
+      "price": 310,
+      "mrp": 310,
+      "size": "per kg",
+      "kg": true,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40277774_2-fresho-apple-fuji-regular.jpg"
+    },
+    {
+      "id": "d69",
+      "name": "Red Cabbge",
+      "dept": "exotics",
+      "price": 120,
+      "mrp": 120,
+      "size": "per kg",
+      "kg": true,
+      "img": "https://instamart-media-assets.swiggy.com/swiggy/image/upload/fl_lossy%2Cf_auto%2Cq_auto%2Ch_600/NI_CATALOG/IMAGES/ciw/2026/2/11/9cbc0e86-d60b-4772-988a-1ff16a4194b3_NPI-099985_1_20260211_075027.png"
+    },
+    {
+      "id": "d9094",
+      "name": "Washington Apple",
+      "dept": "exotics",
+      "price": 200,
+      "mrp": 200,
+      "size": "per kg",
+      "kg": true,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40319254_1-fresho-apple-washington-regular.jpg"
+    },
+    {
+      "id": "d94",
+      "name": "Washingtone Apple",
+      "dept": "exotics",
+      "price": 240,
+      "mrp": 240,
+      "size": "per kg",
+      "kg": true,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40319254_1-fresho-apple-washington-regular.jpg"
+    },
+    {
+      "id": "d7778",
+      "name": "Aavin Butter",
+      "dept": "dairy",
+      "price": 249,
+      "mrp": 250,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40119804_1-aavin-butter-cooking-pasteurised.jpg"
+    },
+    {
+      "id": "d9775",
+      "name": "Kim's EGG",
+      "dept": "dairy",
+      "price": 63,
+      "mrp": 65,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40187719_3-kims-egg-hakka-noodles.jpg"
+    },
+    {
+      "id": "d7158",
+      "name": "KLF Coconat Milk 180ml",
+      "dept": "dairy",
+      "price": 69,
+      "mrp": 70,
+      "size": "180 ml",
+      "kg": false,
+      "img": "https://cdn.grofers.com/app/images/products/sliding_image/479781a.jpg?ts=1687951089"
+    },
+    {
+      "id": "d6377",
+      "name": "Man Coco Milk",
+      "dept": "dairy",
+      "price": 79,
+      "mrp": 80,
+      "size": "",
+      "kg": false,
+      "img": "https://cdn.grofers.com/app/images/products/sliding_image/444355a.jpg?ts=1690814535"
+    },
+    {
+      "id": "d5425",
+      "name": "MCHEF MM 50g",
+      "dept": "dairy",
+      "price": 30,
+      "mrp": 32,
+      "size": "50 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40093989_1-itc-master-chef-turmeric-powder.jpg"
+    },
+    {
+      "id": "d6676",
+      "name": "MM(FCR)500m",
+      "dept": "dairy",
+      "price": 88.5,
+      "mrp": 89,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40006065_9-mr-muscles-floor-cleaner-floral-perfection.jpg"
+    },
+    {
+      "id": "d5408",
+      "name": "Aash GJ 200g",
+      "dept": "staples",
+      "price": 143,
+      "mrp": 145,
+      "size": "200 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40048250_11-aashirvaad-svasti-cow-ghee.jpg"
+    },
+    {
+      "id": "d5145",
+      "name": "Aashir Gram Flour 200gm",
+      "dept": "staples",
+      "price": 39,
+      "mrp": 40,
+      "size": "200 g",
+      "kg": false,
+      "img": "https://cdn.grofers.com/da/cms-assets/cms/product/d6abff2f-9db7-4ba7-b490-d8af94f07a9f.jpg"
+    },
+    {
+      "id": "d7732",
+      "name": "Aashirvaad Ghee",
+      "dept": "staples",
+      "price": 98,
+      "mrp": 100,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40210356_2-aashirvaad-svasti-svasti-pure-cow-ghee-squeeze-it.jpg"
+    },
+    {
+      "id": "d9840",
+      "name": "Aavin Ghee 100ml",
+      "dept": "staples",
+      "price": 74,
+      "mrp": 75,
+      "size": "100 ml",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40119811_1-aavin-ghee.jpg"
+    },
+    {
+      "id": "d4271",
+      "name": "Cardia Gingelly Oil 500Ltr",
+      "dept": "staples",
+      "price": 200,
+      "mrp": 202,
+      "size": "500 L",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40342527_1-cardia-cardia-gingelly-oil.jpg"
+    },
+    {
+      "id": "d6358",
+      "name": "Concord 200g",
+      "dept": "staples",
+      "price": 54,
+      "mrp": 55,
+      "size": "200 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/30005038_3-concord-rice-sevai-pure.jpg"
+    },
+    {
+      "id": "d5294",
+      "name": "AA MSP 50g",
+      "dept": "masala",
+      "price": 24,
+      "mrp": 25,
+      "size": "50 g",
+      "kg": false,
+      "img": "https://instamart-media-assets.swiggy.com/swiggy/image/upload/fl_lossy%2Cf_auto%2Cq_auto%2Ch_600/NI_CATALOG/IMAGES/ciw/2025/12/18/bfc704a4-e28c-4c17-b2f0-f10b6ab60860_X2N1X71J44_MN_18122025.png"
+    },
+    {
+      "id": "d6984",
+      "name": "Aachi chilli chicken masalsa 50gm",
+      "dept": "masala",
+      "price": 33,
+      "mrp": 34,
+      "size": "50 g",
+      "kg": false,
+      "img": "https://cdn.grofers.com/cdn-cgi/image/f%3Dauto%2Cfit%3Dscale-down%2Cq%3D85%2Cmetadata%3Dnone%2Cw%3D480%2Ch%3D480/app/images/products/full_screen/pro_64060.jpg?ts=1695444948"
+    },
+    {
+      "id": "d9813",
+      "name": "Annai Black Dates 500gm",
+      "dept": "masala",
+      "price": 293,
+      "mrp": 295,
+      "size": "500 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/60000153_2-annai-dates-premium-black-desert-queen.jpg"
+    },
+    {
+      "id": "d9414",
+      "name": "Del Monte Prunes",
+      "dept": "masala",
+      "price": 265,
+      "mrp": 270,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40102150_8-del-monte-prunes.jpg"
+    },
+    {
+      "id": "d5853",
+      "name": "Dry Amla 200g",
+      "dept": "masala",
+      "price": 98,
+      "mrp": 100,
+      "size": "200 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40243549_1-add-me-seedless-dry-amla-murabba-goodness-of-probiotics-handmade-boosts-immunity.jpg"
+    },
+    {
+      "id": "d8290",
+      "name": "E-Kebab masala",
+      "dept": "masala",
+      "price": 37,
+      "mrp": 38,
+      "size": "",
+      "kg": false,
+      "img": "https://instamart-media-assets.swiggy.com/swiggy/image/upload/fl_lossy%2Cf_auto%2Cq_auto/NI_CATALOG/IMAGES/ciw/2025/12/18/7d6d7d48-243c-4bd6-856e-965b10f98a9e_B2SSMQ6CPO_MN_18122025.png"
+    },
+    {
+      "id": "d7636",
+      "name": "Del Mint Mayo",
+      "dept": "breakfast",
+      "price": 83,
+      "mrp": 85,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40295203_4-del-monte-mint-mayo.jpg"
+    },
+    {
+      "id": "d6806",
+      "name": "DH Easy Appam 500g",
+      "dept": "breakfast",
+      "price": 73,
+      "mrp": 74,
+      "size": "500 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/30004883_4-double-horse-easy-mix-palappam.jpg"
+    },
+    {
+      "id": "d9779",
+      "name": "E-Pickle Powder 100g",
+      "dept": "breakfast",
+      "price": 34,
+      "mrp": 35,
+      "size": "100 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40031638_2-eastern-pickle-ready-mix.jpg"
+    },
+    {
+      "id": "d8382",
+      "name": "Esrn Puttu PODI 500G",
+      "dept": "breakfast",
+      "price": 56,
+      "mrp": 57,
+      "size": "500 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xxl/40001238_5-eastern-podi-puttu.jpg"
+    },
+    {
+      "id": "d5675",
+      "name": "Kellggo's Chocos 375g",
+      "dept": "breakfast",
+      "price": 162,
+      "mrp": 170,
+      "size": "375 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/122650_24-kelloggs-chocos.jpg"
+    },
+    {
+      "id": "d5706",
+      "name": "Kellogg's CF Kesar Pista Badam 140g",
+      "dept": "breakfast",
+      "price": 64,
+      "mrp": 65,
+      "size": "140 g",
+      "kg": false,
+      "img": "https://cdn.grofers.com/da/cms-assets/cms/product/059c2efd-83ea-485d-b4fd-dbdb9b021b42.jpg"
+    },
+    {
+      "id": "d8022",
+      "name": "Bindu 200gm",
+      "dept": "packaged",
+      "price": 131,
+      "mrp": 133,
+      "size": "200 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/60000447_3-bindu-papad-for-daily-dinner.jpg"
+    },
+    {
+      "id": "d9172",
+      "name": "Cherry Fruit 185Gm",
+      "dept": "packaged",
+      "price": 34,
+      "mrp": 35,
+      "size": "185 g",
+      "kg": false,
+      "img": "https://cdn.grofers.com/da/cms-assets/cms/product/rc-upload-1779447440666-21.jpg"
+    },
+    {
+      "id": "d4803",
+      "name": "CMF Choco Vanilla",
+      "dept": "packaged",
+      "price": 99,
+      "mrp": 100,
+      "size": "",
+      "kg": false,
+      "img": "https://cdn.grofers.com/cdn-cgi/image/f%3Dauto%2Cfit%3Dscale-down%2Cq%3D70%2Cmetadata%3Dnone%2Cw%3D1080/da/cms-assets/cms/product/537bdb8d-a6b9-4857-aa50-377dd544e0a9.png?bg_token=color.background.quaternary"
+    },
+    {
+      "id": "d6039",
+      "name": "Dabur BT 50m",
+      "dept": "packaged",
+      "price": 172,
+      "mrp": 175,
+      "size": "",
+      "kg": false,
+      "img": "https://cdn.grofers.com/app/assets/products/sliding_images/jpeg/bcce78b6-f8ca-4f63-a782-dc7f50fac179.jpg?ts=1708588719"
+    },
+    {
+      "id": "d8302",
+      "name": "Del prunes",
+      "dept": "packaged",
+      "price": 170,
+      "mrp": 175,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40102150_8-del-monte-prunes.jpg"
+    },
+    {
+      "id": "d6802",
+      "name": "DH Palada Mix 300g",
+      "dept": "packaged",
+      "price": 85,
+      "mrp": 89,
+      "size": "300 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/30004898_5-double-horse-payasam-mix-rice-palada.jpg"
+    },
+    {
+      "id": "d4378",
+      "name": "3R Top Star 100gm",
+      "dept": "tea",
+      "price": 89,
+      "mrp": 90,
+      "size": "100 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/281595-6_2-3-roses-topstar-tea-dust.jpg"
+    },
+    {
+      "id": "d7085",
+      "name": "AVT Coffee 200gm",
+      "dept": "tea",
+      "price": 118,
+      "mrp": 120,
+      "size": "200 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/60000311-2_1-avt-coffee-premium.jpg"
+    },
+    {
+      "id": "d5487",
+      "name": "Bournvita A&H 500g",
+      "dept": "tea",
+      "price": 273,
+      "mrp": 275,
+      "size": "500 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/20005975_13-bournvita-pro-health-drink-lil-champs-chocolate.jpg"
+    },
+    {
+      "id": "d7444",
+      "name": "Chakra Gold Elachi 100gm",
+      "dept": "tea",
+      "price": 94,
+      "mrp": 95,
+      "size": "100 g",
+      "kg": false,
+      "img": "https://instamart-media-assets.swiggy.com/swiggy/image/upload/fl_lossy%2Cf_auto%2Cq_auto/NI_CATALOG/IMAGES/ciw/2026/2/18/3687a54d-4e4d-4222-ab81-b50a8dd3c4a7_81KKLCU2X0_MN_18022026.png"
+    },
+    {
+      "id": "d7301",
+      "name": "Coffee Day 200g",
+      "dept": "tea",
+      "price": 71.5,
+      "mrp": 72,
+      "size": "200 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40341744_1-caf-coffee-day-filta-fresh-classic-chicory-blended-coffee-powder-with-10-chicory.jpg"
+    },
+    {
+      "id": "d4241",
+      "name": "Comp NG Cho 400gm",
+      "dept": "tea",
+      "price": 280,
+      "mrp": 285,
+      "size": "400 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xxl/280867-2_6-complan-nutrigro-growth-drink-for-toddlers-delicious-chocolate-flavour-2-6-years.jpg"
+    },
+    {
+      "id": "d6299",
+      "name": "Apple With Ice Cream",
+      "dept": "icecream",
+      "price": 80,
+      "mrp": 80,
+      "size": "",
+      "kg": false,
+      "img": "https://cdn.grofers.com/da/cms-assets/cms/product/82bf41fd-8f64-4473-8321-581ed91449e2.jpg"
+    },
+    {
+      "id": "d6115",
+      "name": "Arun Butterscotch Tube 250ml",
+      "dept": "icecream",
+      "price": 95,
+      "mrp": 95,
+      "size": "250 ml",
+      "kg": false,
+      "img": "https://cdn.grofers.com/da/cms-assets/cms/product/2b82e590-df36-48e0-a464-6b9f46d0b6d2.jpg"
+    },
+    {
+      "id": "d6307",
+      "name": "Banana With Ice Cream",
+      "dept": "icecream",
+      "price": 70,
+      "mrp": 70,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40220774_1-baskin-robbins-sundae-ice-cream-banana-split-has-rich-creamy-texture.jpg"
+    },
+    {
+      "id": "d6306",
+      "name": "Butter With Ice Cream",
+      "dept": "icecream",
+      "price": 110,
+      "mrp": 110,
+      "size": "",
+      "kg": false,
+      "img": "https://cdn.grofers.com/cdn-cgi/image/f%3Dauto%2Cfit%3Dscale-down%2Cq%3D70%2Cmetadata%3Dnone%2Cw%3D1080/da/cms-assets/cms/product/rc-upload-1771077457557-51.png"
+    },
+    {
+      "id": "d6088",
+      "name": "Fig With Ice Cream",
+      "dept": "icecream",
+      "price": 80,
+      "mrp": 80,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40256970_1-cream-bell-ice-cream-fig-honey-rich-creamy-delightful-flavour.jpg"
+    },
+    {
+      "id": "d9343",
+      "name": "Kw Kesar Pista",
+      "dept": "icecream",
+      "price": 165,
+      "mrp": 165,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40304766_1-kwality-walls-majestic-kesar-pista-frozen-dessert.jpg"
+    },
+    {
+      "id": "d6935",
+      "name": "Manna Lime 300g",
+      "dept": "drinks",
+      "price": 84,
+      "mrp": 85,
+      "size": "300 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40041672_4-manna-lime-pickle-in-olive-oil.jpg"
+    },
+    {
+      "id": "d4577",
+      "name": "Real Tomato 1Ltr",
+      "dept": "drinks",
+      "price": 129,
+      "mrp": 130,
+      "size": "1 L",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/229926_5-real-fruit-power-juice-tomato.jpg"
+    },
+    {
+      "id": "d6583",
+      "name": "Tang 250g",
+      "dept": "drinks",
+      "price": 69,
+      "mrp": 70,
+      "size": "250 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40161154_1-tang-orange-instant-drink-mix.jpg"
+    },
+    {
+      "id": "d6930",
+      "name": "Tro Pineapple 1lt",
+      "dept": "drinks",
+      "price": 98,
+      "mrp": 99,
+      "size": "1 L",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/229788_16-tropicana-delight-fruit-juice-pineapple.jpg"
+    },
+    {
+      "id": "d8138",
+      "name": "Tw juice apple",
+      "dept": "drinks",
+      "price": 24,
+      "mrp": 25,
+      "size": "",
+      "kg": false,
+      "img": "https://instamart-media-assets.swiggy.com/swiggy/image/upload/fl_lossy%2Cf_auto%2Cq_auto/NI_CATALOG/IMAGES/CIW/2026/1/20/29f873fa-bba5-4cd1-aa28-334d1ea054a6_343_1.png"
+    },
+    {
+      "id": "d8503",
+      "name": "Bisleri 10Ltr",
+      "dept": "drinks",
+      "price": 110,
+      "mrp": 110,
+      "size": "10 L",
+      "kg": false,
+      "img": "https://instamart-media-assets.swiggy.com/swiggy/image/upload/fl_lossy%2Cf_auto%2Cq_auto%2Cw_1200%2Ch_630/NI_CATALOG/IMAGES/ciw/2026/2/11/653f9524-f4c6-4a31-88af-af806ef45ed4_NDW7PFYWLQ_MN_11022026.png"
+    },
+    {
+      "id": "d8092",
+      "name": "Egg Burger",
+      "dept": "freshjuice",
+      "price": 50,
+      "mrp": 50,
+      "size": "",
+      "kg": false,
+      "img": "https://cdn.grofers.com/da/cms-assets/cms/product/5887b792-a8ef-4418-a58f-3cece7a7ee85.jpg"
+    },
+    {
+      "id": "d6310",
+      "name": "Falooda Mini",
+      "dept": "freshjuice",
+      "price": 90,
+      "mrp": 90,
+      "size": "",
+      "kg": false,
+      "img": "https://cdn.grofers.com/da/cms-assets/cms/product/4c9cc907-0362-4b92-8505-5633919ad357.jpg"
+    },
+    {
+      "id": "d5985",
+      "name": "Peanut Bread Omlet",
+      "dept": "freshjuice",
+      "price": 50,
+      "mrp": 50,
+      "size": "",
+      "kg": false,
+      "img": "https://cdn.grofers.com/da/cms-assets/cms/product/434bd1fb-80a7-4c73-84ab-9b76fb15d271.jpg"
+    },
+    {
+      "id": "d6365",
+      "name": "Veg Patty Burger",
+      "dept": "freshjuice",
+      "price": 200,
+      "mrp": 200,
+      "size": "",
+      "kg": false,
+      "img": "https://cdn.grofers.com/app/assets/products/sliding_images/jpeg/3a629665-b32f-4d80-9a23-e5f6b0387400.jpg?ts=1719074773"
+    },
+    {
+      "id": "d9258",
+      "name": "Royal Pani Puri MasalA 50g",
+      "dept": "munchies",
+      "price": 29,
+      "mrp": 30,
+      "size": "50 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40188041_1-bb-royal-pani-puri-masala.jpg"
+    },
+    {
+      "id": "d5895",
+      "name": "Act 2 Popcorn 25Rs",
+      "dept": "munchies",
+      "price": 25,
+      "mrp": 25,
+      "size": "",
+      "kg": false,
+      "img": "https://cdn.grofers.com/da/cms-assets/cms/product/7e4fed13-76bb-4f45-9aca-0356ae28d1dd.jpg"
+    },
+    {
+      "id": "d5975",
+      "name": "Balaji 1k",
+      "dept": "munchies",
+      "price": 55,
+      "mrp": 55,
+      "size": "",
+      "kg": false,
+      "img": "https://cdn.grofers.com/app/assets/products/sliding_images/jpeg/26af3491-5840-4335-a166-3730b5469ff7.jpg?ts=1721124946"
+    },
+    {
+      "id": "d9800",
+      "name": "NK Bitter Gourd Chips",
+      "dept": "munchies",
+      "price": 55,
+      "mrp": 55,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40220390-8_1-tasties-origins-namkeen-masala-bittergourd-chips.jpg"
+    },
+    {
+      "id": "d7819",
+      "name": "Peanut Roll 42rs",
+      "dept": "munchies",
+      "price": 50,
+      "mrp": 50,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40020468_1-durga-roll-peanut.jpg"
+    },
+    {
+      "id": "d5286",
+      "name": "Rc Pani Puri",
+      "dept": "munchies",
+      "price": 30,
+      "mrp": 30,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40100634_2-rcl-pani-puri.jpg"
+    },
+    {
+      "id": "d5327",
+      "name": "Bri Gobbles Butter 15Rs",
+      "dept": "biscuits",
+      "price": 15,
+      "mrp": 15,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/259993_9-britannia-butter-cake.jpg"
+    },
+    {
+      "id": "d4281",
+      "name": "Brit Potazos 10Rs",
+      "dept": "biscuits",
+      "price": 10,
+      "mrp": 10,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40232486_1-britannia-50-50-potazos-spicy-flavoured-crips-masti-masala.jpg"
+    },
+    {
+      "id": "d7887",
+      "name": "Britanna Marie Gold",
+      "dept": "biscuits",
+      "price": 10,
+      "mrp": 10,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/264601_14-britannia-vita-marie-gold-biscuits.jpg"
+    },
+    {
+      "id": "d9391",
+      "name": "Britannia C B fruit n nut",
+      "dept": "biscuits",
+      "price": 30,
+      "mrp": 30,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/900457799_7-britannia-good-day-fruit-nut-cookies.jpg"
+    },
+    {
+      "id": "d7772",
+      "name": "Choco Nut Cookies",
+      "dept": "biscuits",
+      "price": 45,
+      "mrp": 45,
+      "size": "",
+      "kg": false,
+      "img": "https://cdn.grofers.com/cdn-cgi/image/f%3Dauto%2Cfit%3Dscale-down%2Cq%3D85%2Cmetadata%3Dnone%2Cw%3D480%2Ch%3D480/da/cms-assets/cms/product/eb8984640d7c4b628daddcfb60c67113.jpeg"
+    },
+    {
+      "id": "d9589",
+      "name": "Elite Choco Bar Cake 40g",
+      "dept": "biscuits",
+      "price": 10,
+      "mrp": 10,
+      "size": "40 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/30007643_6-elite-bar-cake-chocolate.jpg"
+    },
+    {
+      "id": "d9934",
+      "name": "CDM DM SALTED",
+      "dept": "sweets",
+      "price": 98,
+      "mrp": 99,
+      "size": "",
+      "kg": false,
+      "img": "https://instamart-media-assets.swiggy.com/swiggy/image/upload/fl_lossy%2Cf_auto%2Cq_auto/NI_CATALOG/IMAGES/CIW/2025/11/11/c25e7414-aea9-4037-8950-2ebaa3756d01_13729_1.png"
+    },
+    {
+      "id": "d5189",
+      "name": "choclairs Gold 312gm",
+      "dept": "sweets",
+      "price": 118,
+      "mrp": 120,
+      "size": "312 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40029986_18-cadbury-choclairs-gold-birthday-pack.jpg"
+    },
+    {
+      "id": "d8365",
+      "name": "DM TKETCTUP S&s",
+      "dept": "sweets",
+      "price": 120,
+      "mrp": 125,
+      "size": "",
+      "kg": false,
+      "img": "https://cdn.grofers.com/da/cms-assets/cms/product/rc-upload-1771395208762-1192.jpg"
+    },
+    {
+      "id": "d7657",
+      "name": "PDS Silk 55m",
+      "dept": "sweets",
+      "price": 98,
+      "mrp": 99,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40304913_2-ponds-serum-boost-sunscreen-lightweight-cream-spf-55-pa.jpg"
+    },
+    {
+      "id": "d4265",
+      "name": "Sun Feast Choco Eclairs",
+      "dept": "sweets",
+      "price": 108,
+      "mrp": 110,
+      "size": "",
+      "kg": false,
+      "img": "https://instamart-media-assets.swiggy.com/swiggy/image/upload/fl_lossy%2Cf_auto%2Cq_auto%2Cw_1200%2Ch_630/NI_CATALOG/IMAGES/CIW/2025/9/2/dbaee501-f1b3-4b54-b554-0ecba681b36a_VC_VF3KFZ7A.png"
+    },
+    {
+      "id": "d7718",
+      "name": "5STAR OREO",
+      "dept": "sweets",
+      "price": 35,
+      "mrp": 35,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40207764_5-cadbury-5-star-oreo-chocolate-bar.jpg"
+    },
+    {
+      "id": "d9959",
+      "name": "Chandrika HW 540ml",
+      "dept": "bath",
+      "price": 113,
+      "mrp": 114,
+      "size": "540 ml",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/mm/40162383_1-chandrika-handwash-refil-pack.jpg"
+    },
+    {
+      "id": "d4511",
+      "name": "DET FSC",
+      "dept": "bath",
+      "price": 64,
+      "mrp": 65,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/264747_7-dettol-shaving-cream-fresh.jpg"
+    },
+    {
+      "id": "d4522",
+      "name": "Dettol Original Soap 125gm",
+      "dept": "bath",
+      "price": 54,
+      "mrp": 67,
+      "size": "125 g",
+      "kg": false,
+      "img": "https://cdn.grofers.com/cdn-cgi/image/f%3Dauto%2Cfit%3Dscale-down%2Cq%3D85%2Cmetadata%3Dnone%2Cw%3D480%2Ch%3D480/da/cms-assets/cms/product/9303b8d5-3b0d-4d63-9319-a3f5adee547d.jpg"
+    },
+    {
+      "id": "d4310",
+      "name": "FDW MD(4S)",
+      "dept": "bath",
+      "price": 176,
+      "mrp": 180,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/277539_3-fiama-gel-bathing-bar-peach-avocado.jpg"
+    },
+    {
+      "id": "d7777",
+      "name": "Gokul Sandal(Cool)",
+      "dept": "bath",
+      "price": 118,
+      "mrp": 120,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40110059_1-gokul-santol-cool-talc.jpg"
+    },
+    {
+      "id": "d4679",
+      "name": "LB NAT 900ml",
+      "dept": "bath",
+      "price": 156,
+      "mrp": 160,
+      "size": "900 ml",
+      "kg": false,
+      "img": "https://instamart-media-assets.swiggy.com/swiggy/image/upload/fl_lossy%2Cf_auto%2Cq_auto%2Cw_1200%2Ch_630/hu1fkkp0uot5qqngm6zf"
+    },
+    {
+      "id": "d10140",
+      "name": "BRYLCREAM",
+      "dept": "hair",
+      "price": 78,
+      "mrp": 80,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/mm/40077767_2-brylcreem-shine-protect-hair-styling-gel.jpg"
+    },
+    {
+      "id": "d9548",
+      "name": "CLP S&T 175ML",
+      "dept": "hair",
+      "price": 73,
+      "mrp": 75,
+      "size": "175 ml",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40068861_9-clinic-plus-strong-extra-thick-shampoo.jpg"
+    },
+    {
+      "id": "d4182",
+      "name": "H And S Anti-harifall 360ml",
+      "dept": "hair",
+      "price": 246,
+      "mrp": 250,
+      "size": "360 ml",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/307917_8-head-shoulders-anti-dandruff-shampoo-anti-hairfall.jpg"
+    },
+    {
+      "id": "d4016",
+      "name": "H&S CN AH 80ml",
+      "dept": "hair",
+      "price": 64,
+      "mrp": 65,
+      "size": "80 ml",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/mm/20004726_1-head-shoulders-anti-dandruff-conditioner-anti-hairfall.jpg"
+    },
+    {
+      "id": "d7290",
+      "name": "Loreal Shampoo 75ml",
+      "dept": "hair",
+      "price": 54,
+      "mrp": 55,
+      "size": "75 ml",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40007417_4-loreal-paris-6-oil-nourish-shampoo.jpg"
+    },
+    {
+      "id": "d7406",
+      "name": "PA Style Gel",
+      "dept": "hair",
+      "price": 78,
+      "mrp": 80,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40061443_5-park-avenue-hair-styling-gel-wet-look.jpg"
+    },
+    {
+      "id": "d7257",
+      "name": "FAL AVC 50G",
+      "dept": "skin",
+      "price": 118,
+      "mrp": 120,
+      "size": "50 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/286713_10-glow-lovely-insta-glow-multivitamins-face-wash-for-bright-skin.jpg"
+    },
+    {
+      "id": "d8098",
+      "name": "G SUPER SCRUB",
+      "dept": "skin",
+      "price": 34,
+      "mrp": 35,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40094627_7-gala-super-scrub.jpg"
+    },
+    {
+      "id": "d4930",
+      "name": "NIV EW 200m",
+      "dept": "skin",
+      "price": 240,
+      "mrp": 249,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40006478_11-nivea-extra-whitening-cell-repair-body-lotion-spf-15-50x-vitamin-c.jpg"
+    },
+    {
+      "id": "d9820",
+      "name": "PDS DF 50G",
+      "dept": "skin",
+      "price": 44,
+      "mrp": 49,
+      "size": "50 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/306126_3-ponds-dreamflower-fragrant-talc.jpg"
+    },
+    {
+      "id": "d7432",
+      "name": "Ponds APC 23gm",
+      "dept": "skin",
+      "price": 74,
+      "mrp": 75,
+      "size": "23 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40181349_4-ponds-anti-pollution-creme.jpg"
+    },
+    {
+      "id": "d8354",
+      "name": "SB SCRUB SP",
+      "dept": "skin",
+      "price": 19,
+      "mrp": 20,
+      "size": "",
+      "kg": false,
+      "img": "https://cdn.grofers.com/cdn-cgi/image/f%3Dauto%2Cfit%3Dscale-down%2Cq%3D70%2Cmetadata%3Dnone%2Cw%3D1080/da/cms-assets/cms/product/29e8a12f-3845-4cbd-9cc8-7c9aeff4ee24.png?bg_token=color.background.quaternary"
+    },
+    {
+      "id": "d6321",
+      "name": "Closeup Paste 80gm",
+      "dept": "oral",
+      "price": 59,
+      "mrp": 60,
+      "size": "80 g",
+      "kg": false,
+      "img": "https://cdn.grofers.com/da/cms-assets/cms/product/4fbb4443-fed9-41eb-b2c9-2b0c3e2bba51.jpg?ts=1750415221"
+    },
+    {
+      "id": "d4769",
+      "name": "CLUP FF 150g",
+      "dept": "oral",
+      "price": 100,
+      "mrp": 102,
+      "size": "150 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40121427_1-closeup-toothpaste-fresh-attraction-nature-rush-gel.jpg"
+    },
+    {
+      "id": "d4476",
+      "name": "Col 400ml",
+      "dept": "oral",
+      "price": 76,
+      "mrp": 77,
+      "size": "400 ml",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40007915_5-colin-power-cleaner.jpg"
+    },
+    {
+      "id": "d8566",
+      "name": "Colgate Peppermint Ice",
+      "dept": "oral",
+      "price": 94,
+      "mrp": 95,
+      "size": "",
+      "kg": false,
+      "img": "https://instamart-media-assets.swiggy.com/swiggy/image/upload/fl_lossy%2Cf_auto%2Cq_auto/NI_CATALOG/IMAGES/CIW/2026/3/16/fc2f0d16-8166-4a79-a55c-6464fec33a08_2355_1.png"
+    },
+    {
+      "id": "d4127",
+      "name": "Oral-B Sensitive",
+      "dept": "oral",
+      "price": 108,
+      "mrp": 110,
+      "size": "",
+      "kg": false,
+      "img": "https://cdn.grofers.com/cdn-cgi/image/f%3Dauto%2Cfit%3Dscale-down%2Cq%3D70%2Cmetadata%3Dnone%2Cw%3D1080/da/cms-assets/cms/product/6a47103c-0fc1-4f87-b152-b6ac6b5f709b.png"
+    },
+    {
+      "id": "d4830",
+      "name": "PEP 2in1 80g",
+      "dept": "oral",
+      "price": 51,
+      "mrp": 52,
+      "size": "80 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40002036_4-pepsodent-germicheck-2-in-1-toothpaste.jpg"
+    },
+    {
+      "id": "d6392",
+      "name": "Charlie(NC)150m",
+      "dept": "fragrance",
+      "price": 184,
+      "mrp": 190,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40040650_2-charlie-charlie-neon-chic-perfumed-body-spray.jpg"
+    },
+    {
+      "id": "d4300",
+      "name": "Engage M1 120ml",
+      "dept": "fragrance",
+      "price": 195,
+      "mrp": 200,
+      "size": "120 ml",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40049911_5-engage-m1-perfume-spray-for-men.jpg"
+    },
+    {
+      "id": "d4962",
+      "name": "EVA DEW 125m",
+      "dept": "fragrance",
+      "price": 126,
+      "mrp": 130,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/100435196_7-eva-deodorant-body-spray-dew-floral-mist.jpg"
+    },
+    {
+      "id": "d5381",
+      "name": "LS Heaven",
+      "dept": "fragrance",
+      "price": 215,
+      "mrp": 225,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40136451_4-layerr-wottagirl-perfume-spray-heaven-classic.jpg"
+    },
+    {
+      "id": "d7806",
+      "name": "Nivea(Deo)150m",
+      "dept": "fragrance",
+      "price": 195,
+      "mrp": 199,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40195316_4-nivea-deo-milk-elixir-women-deodorant-dry-skin.jpg"
+    },
+    {
+      "id": "d4611",
+      "name": "np GKS 120ml",
+      "dept": "fragrance",
+      "price": 198,
+      "mrp": 199,
+      "size": "120 ml",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40203402_1-nature-protect-germ-kill-spray.jpg"
+    },
+    {
+      "id": "d4076",
+      "name": "7 O'Clock CRT 5",
+      "dept": "grooming",
+      "price": 173,
+      "mrp": 175,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/mm/100028081_2-gillette-7-o-clock-cartridges-p-ii-with-chromium-enriched-edges.jpg"
+    },
+    {
+      "id": "d4078",
+      "name": "Gill Fusion 8",
+      "dept": "grooming",
+      "price": 1380,
+      "mrp": 1475,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/307907_11-gillette-fusion-manual-shaving-razor-blades-cartridge.jpg"
+    },
+    {
+      "id": "d7809",
+      "name": "Gill(Breeze)3",
+      "dept": "grooming",
+      "price": 288,
+      "mrp": 299,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40112201_6-gillette-venus-aloe-vera-razor-blades-for-women.jpg"
+    },
+    {
+      "id": "d6260",
+      "name": "Gillette 7O\" Clock",
+      "dept": "grooming",
+      "price": 198,
+      "mrp": 200,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/20004823_2-gillette-7-o-clock-razor-pii.jpg"
+    },
+    {
+      "id": "d4118",
+      "name": "OS Original 150ml",
+      "dept": "grooming",
+      "price": 208,
+      "mrp": 215,
+      "size": "150 ml",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/mm/267811_5-old-spice-deodorant-body-spray-musk.jpg"
+    },
+    {
+      "id": "d7227",
+      "name": "Super Max 4+1 511",
+      "dept": "grooming",
+      "price": 59,
+      "mrp": 60,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/mm/292117_3-supermax-s11-razor-cartridge-pack.jpg"
+    },
+    {
+      "id": "d4284",
+      "name": "John Baby Wipe 20n",
+      "dept": "baby",
+      "price": 68,
+      "mrp": 70,
+      "size": "20 pcs",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/262267_16-johnsons-baby-skin-care-wipes.jpg"
+    },
+    {
+      "id": "d4369",
+      "name": "MPP XXXL7",
+      "dept": "baby",
+      "price": 289,
+      "mrp": 299,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40023128_5-mamypoko-diaper-pants-xxxl-18-35-kg-babies.jpg"
+    },
+    {
+      "id": "d4293",
+      "name": "John Set(Rose)",
+      "dept": "health",
+      "price": 123,
+      "mrp": 125,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40092184_2-johnsons-baby-baby-care-collection-with-organic-cotton-bib.jpg"
+    },
+    {
+      "id": "d4566",
+      "name": "Moov 15gm",
+      "dept": "health",
+      "price": 84,
+      "mrp": 85,
+      "size": "15 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40324374_7-moov-cool-spray.jpg"
+    },
+    {
+      "id": "d9742",
+      "name": "Neem Oil 50ml",
+      "dept": "health",
+      "price": 29,
+      "mrp": 30,
+      "size": "50 ml",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40294420_1-herbal-strategi-neem-essential-oil-pure.jpg"
+    },
+    {
+      "id": "d5999",
+      "name": "Omum Water 100gm",
+      "dept": "health",
+      "price": 30,
+      "mrp": 32,
+      "size": "100 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/60000587_3-bison-omum-water.jpg"
+    },
+    {
+      "id": "d9972",
+      "name": "Savlon Mask",
+      "dept": "health",
+      "price": 94,
+      "mrp": 95,
+      "size": "",
+      "kg": false,
+      "img": "https://instamart-media-assets.swiggy.com/swiggy/image/upload/fl_lossy%2Cf_auto%2Cq_auto/NI_CATALOG/IMAGES/CIW/2025/12/22/801647de-0a71-4269-b9e1-a58d162dd1a7_501057_4.png"
+    },
+    {
+      "id": "d9792",
+      "name": "Tiger Balm",
+      "dept": "health",
+      "price": 37,
+      "mrp": 38,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/302771_2-tiger-balm-pain-relief-balm-white.jpg"
+    },
+    {
+      "id": "d7160",
+      "name": "555 Grass Broom",
+      "dept": "cleaning",
+      "price": 140,
+      "mrp": 145,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xxl/40276079_6-monkey-555-international-grass-broom-sleek-steel-handle-comfortable-grip-extra-long.jpg"
+    },
+    {
+      "id": "d7101",
+      "name": "Broom 555 Deck Mop",
+      "dept": "cleaning",
+      "price": 270,
+      "mrp": 290,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40276082-3_1-monkey-555-plastic-deck-mop-popular-round-super-absorbent-cotton-threads-durable.jpg"
+    },
+    {
+      "id": "d4469",
+      "name": "CHB AC Shine",
+      "dept": "cleaning",
+      "price": 66,
+      "mrp": 67,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40136092_9-cherry-blossom-shoe-shiner-sponge-neutral-handy-shine.jpg"
+    },
+    {
+      "id": "d7647",
+      "name": "Deck(Mop)",
+      "dept": "cleaning",
+      "price": 135,
+      "mrp": 149,
+      "size": "",
+      "kg": false,
+      "img": "https://instamart-media-assets.swiggy.com/swiggy/image/upload/fl_lossy%2Cf_auto%2Cq_auto/NI_CATALOG/IMAGES/ciw/2026/2/20/520efebb-d2e6-4a6a-9e99-aa6c1cd4bdd2_P41ZOTKAGB_MN_19022026.png"
+    },
+    {
+      "id": "d7589",
+      "name": "Del Ori 215ml",
+      "dept": "cleaning",
+      "price": 77,
+      "mrp": 78,
+      "size": "215 ml",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xxl/40295208-6_3-del-monte-fruit-drink-pineapple-orange.jpg"
+    },
+    {
+      "id": "d6497",
+      "name": "Domex 750ml",
+      "dept": "cleaning",
+      "price": 134,
+      "mrp": 135,
+      "size": "750 ml",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/325738_6-domex-toilet-cleaner-lemon-zero-stain.jpg"
+    },
+    {
+      "id": "d4184",
+      "name": "Ariel Color 1kg",
+      "dept": "laundry",
+      "price": 268,
+      "mrp": 270,
+      "size": "1 kg",
+      "kg": false,
+      "img": "https://cdn.grofers.com/app/images/products/sliding_image/123686a.jpg"
+    },
+    {
+      "id": "d6277",
+      "name": "Comport Morning Fresh 1.6 L",
+      "dept": "laundry",
+      "price": 383,
+      "mrp": 385,
+      "size": "1.6 L",
+      "kg": false,
+      "img": "https://cdn.grofers.com/cdn-cgi/image/f%3Dauto%2Cfit%3Dscale-down%2Cq%3D70%2Cmetadata%3Dnone%2Cw%3D1080/da/cms-assets/cms/product/93a215d5-b8b1-420a-9193-4872c6240540.png?bg_token=color.background.quaternary"
+    },
+    {
+      "id": "d9277",
+      "name": "Henko 3in1 Bar Set",
+      "dept": "laundry",
+      "price": 69,
+      "mrp": 70,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/100004330_4-henko-detergent-bar-stain-care.jpg"
+    },
+    {
+      "id": "d6839",
+      "name": "Henko(WW)500g",
+      "dept": "laundry",
+      "price": 96,
+      "mrp": 98,
+      "size": "500 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/302601_11-henko-detergent-powder-stain-care.jpg"
+    },
+    {
+      "id": "d7139",
+      "name": "Rin Matic 1kg",
+      "dept": "laundry",
+      "price": 114,
+      "mrp": 120,
+      "size": "1 kg",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/266988_9-rin-rin-matic-detergent-powder.jpg"
+    },
+    {
+      "id": "d9121",
+      "name": "Surf excel matic FL 1ltr",
+      "dept": "laundry",
+      "price": 248,
+      "mrp": 250,
+      "size": "1 L",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40077762_15-surf-excel-matic-liquid-front-load.jpg"
+    },
+    {
+      "id": "d9790",
+      "name": "All Out CIK 250ML",
+      "dept": "fresheners",
+      "price": 92,
+      "mrp": 94,
+      "size": "250 ml",
+      "kg": false,
+      "img": "https://cdn.grofers.com/da/cms-assets/cms/product/a03996b0-598f-4f4a-afad-c2d91d69cc8a.jpg"
+    },
+    {
+      "id": "d6661",
+      "name": "AllOut(60N)",
+      "dept": "fresheners",
+      "price": 85,
+      "mrp": 89,
+      "size": "60 pcs",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/mm/140480_14-all-out-super-mosquito-repellant-60-nights-refill-bedtime-protection.jpg"
+    },
+    {
+      "id": "d7610",
+      "name": "Glade Gel 70g",
+      "dept": "fresheners",
+      "price": 74,
+      "mrp": 75,
+      "size": "70 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40118940_1-glade-air-freshner-gel-matcha-garden.jpg"
+    },
+    {
+      "id": "d6673",
+      "name": "Glade(Flo)R",
+      "dept": "fresheners",
+      "price": 74,
+      "mrp": 75,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40006083_10-glade-touch-n-fresh-floral-perfection-refill.jpg"
+    },
+    {
+      "id": "d6671",
+      "name": "Glade(Lav)R",
+      "dept": "fresheners",
+      "price": 73,
+      "mrp": 75,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40006084_8-glade-touch-n-fresh-wild-lavender-refill.jpg"
+    },
+    {
+      "id": "d6672",
+      "name": "Glade(Lem)R",
+      "dept": "fresheners",
+      "price": 74,
+      "mrp": 75,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/100264308_5-glade-touch-n-fresh-lemon-refill.jpg"
+    },
+    {
+      "id": "d7419",
+      "name": "AM SAMBRANI POWDER",
+      "dept": "pooja",
+      "price": 24,
+      "mrp": 25,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40340645_5-svasti-sambrani-powder.jpg"
+    },
+    {
+      "id": "d9597",
+      "name": "Olee Deepam Oil 500ml",
+      "dept": "pooja",
+      "price": 66,
+      "mrp": 67,
+      "size": "500 ml",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40092011_5-olee-olee-oil-deepam.jpg"
+    },
+    {
+      "id": "d9898",
+      "name": "POOJA OIL 200gm",
+      "dept": "pooja",
+      "price": 49,
+      "mrp": 50,
+      "size": "200 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/20004108_1-varlakshmi-pooja-oil.jpg"
+    },
+    {
+      "id": "d7091",
+      "name": "candle Big size",
+      "dept": "pooja",
+      "price": 20,
+      "mrp": 20,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40272045_2-star-one-household-candle-40-a-sturdy-white-colour.jpg"
+    },
+    {
+      "id": "d6171",
+      "name": "MS Dhoop",
+      "dept": "pooja",
+      "price": 25,
+      "mrp": 25,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40020190_1-mysore-sandal-dhoop-cones.jpg"
+    },
+    {
+      "id": "d9291",
+      "name": "PM Kumkum 40gm",
+      "dept": "pooja",
+      "price": 12,
+      "mrp": 12,
+      "size": "40 g",
+      "kg": false,
+      "img": "https://instamart-media-assets.swiggy.com/swiggy/image/upload/fl_lossy%2Cf_auto%2Cq_auto%2Ch_600/NI_CATALOG/IMAGES/ciw/2025/8/26/2a7ead8b-3d91-42e2-9e60-fef84c233b64_NPI-022027_1_20250813_035401.png"
+    },
+    {
+      "id": "d8145",
+      "name": "Hand Tissue",
+      "dept": "kitchen",
+      "price": 57,
+      "mrp": 60,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/l/40050938_3-j-son-hand-tissue.jpg"
+    },
+    {
+      "id": "d6794",
+      "name": "J-Son Garbage (L)",
+      "dept": "kitchen",
+      "price": 97,
+      "mrp": 100,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40273559_1-j_son-bio-compostable-garbage-bags-large-used-for-dry-wet-waste.jpg"
+    },
+    {
+      "id": "d6313",
+      "name": "Kitchen Roll",
+      "dept": "kitchen",
+      "price": 220,
+      "mrp": 224,
+      "size": "",
+      "kg": false,
+      "img": "https://cdn.grofers.com/da/cms-assets/cms/product/a69570cd-a563-4799-9513-2f2a6ec14629.jpg"
+    },
+    {
+      "id": "d8149",
+      "name": "Clas Crayons Jumpo",
+      "dept": "kids",
+      "price": 44,
+      "mrp": 45,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/mm/40005707_4-classmate-crayons-wax-colour-75x8mm.jpg"
+    },
+    {
+      "id": "d8153",
+      "name": "Oil Pastels 15+2",
+      "dept": "kids",
+      "price": 54,
+      "mrp": 55,
+      "size": "",
+      "kg": false,
+      "img": "https://instamart-media-assets.swiggy.com/swiggy/image/upload/fl_lossy%2Cf_auto%2Cq_auto%2Cw_1200%2Ch_630/NI_CATALOG/IMAGES/CIW/2026/4/6/41cffb7a-7e07-4be8-9e97-9a35c7107112_30165.jpg"
+    },
+    {
+      "id": "d8179",
+      "name": "class GEL PEN",
+      "dept": "kids",
+      "price": 20,
+      "mrp": 20,
+      "size": "",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/xl/40156040_4-classmate-b-first-joy-gel-pen.jpg"
+    },
+    {
+      "id": "d9971",
+      "name": "Liberty Stick 100g",
+      "dept": "kids",
+      "price": 60,
+      "mrp": 60,
+      "size": "100 g",
+      "kg": false,
+      "img": "https://www.bbassets.com/media/uploads/p/mm/40198295_1-liberty-black-incense-sticks-economy-pack.jpg"
+    }
+  ]
+}

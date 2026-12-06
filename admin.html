@@ -20,6 +20,7 @@
       </a>
       <nav class="staff-nav" id="staffNav" aria-label="Admin sections" hidden>
         <button type="button" class="tab on" data-view="orders">Orders</button>
+        <button type="button" class="tab" data-view="products">Products</button>
         <button type="button" class="tab" data-view="stock">Stock</button>
         <button type="button" class="tab" data-view="vendors">Sellers</button>
         <button type="button" class="tab" data-view="settings">Settings</button>
@@ -68,6 +69,18 @@
         </button>
       </div>
       <div class="orders" id="orderList" role="list"></div>
+    </section>
+
+    <!-- Products: every product in the shop (demo, the shop's own and the sellers'). Change price, size, stock. -->
+    <section id="productsView" hidden>
+      <div class="toolbar">
+        <h1 class="view-title">Products <span class="count-pill" id="myCount">0</span></h1>
+        <input type="search" id="mpSearch" class="input mp-search" placeholder="Search by name, category or seller" aria-label="Search products">
+        <button type="button" class="btn btn-primary" id="addProduct">+ Add product</button>
+      </div>
+      <p class="muted small">Change the price, MRP, size or stock of any product, including sellers' products. Products you add are sold by Eageto.</p>
+      <div class="my-products" id="myProducts"></div>
+      <div class="more-wrap" id="mpMore" hidden><button type="button" class="btn btn-secondary">Show more</button></div>
     </section>
 
     <!-- Stock -->

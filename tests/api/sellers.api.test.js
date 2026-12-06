@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
-const { startServer, orderBody, PICKLE } = require('./helpers');
+const { startServer, orderBody, PICKLE, SEED } = require('./helpers');
 
 const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 '), Buffer.alloc(40, 7)]).toString('base64');
 const signup = over => ({ shopName: 'Ravi Stores', name: 'Ravi Kumar', phone: '98765 43210', username: 'ravi', password: 'ravi-pass-1', ...over });
@@ -96,4 +96,58 @@ test('a seller sees only their own lines of an order, never the customer; the sh
   assert.equal((await s.del('/api/staff/users/ravi', { as: 'owner' })).status, 200);
   assert.equal((await shopCatalog(s)).some(p => p[0] === id), false);
   assert.equal((await s.get('/api/seller/orders', { as: 'ravi' })).status, 401, 'signed out');
+});
+
+test('stock quantity: orders take it off, cancelling puts it back, and nobody can buy more than is left', async t => {
+  const s = await startServer();
+  t.after(() => s.close());
+  await s.call('POST', '/api/seller/signup', signup(), { as: 'ravi' });
+  const { id } = (await s.post('/api/seller/products', oil({ stock: 3 }), { as: 'ravi' })).data.product;
+  assert.equal((await shopCatalog(s)).find(p => p[0] === id)[9], 3, 'the shop knows how many are left');
+
+  const tooMany = await s.post('/api/orders', orderBody({ items: [{ id, qty: 4 }] }));
+  assert.equal(tooMany.status, 409);
+  assert.match(tooMany.data.error, /only 3 of Groundnut Oil 1L left/);
+  const order = await s.post('/api/orders', orderBody({ items: [{ id, qty: 3 }] }));
+  assert.equal(order.status, 201, JSON.stringify(order.data));
+  assert.equal((await s.get('/api/seller/products', { as: 'ravi' })).data.products[0].stock, 0);
+  assert.ok((await s.get('/api/stock')).data.outOfStock.includes(id), 'sold out');
+
+  const cancel = await s.post(`/api/orders/${order.data.order.id}/cancel`, { token: order.data.token });
+  assert.equal(cancel.status, 200);
+  assert.equal((await s.get('/api/seller/products', { as: 'ravi' })).data.products[0].stock, 3, 'back in stock');
+  assert.equal((await s.put(`/api/seller/products/${id}`, { stock: '' }, { as: 'ravi' })).data.product.stock, null, 'empty = not counted');
+  assert.equal((await s.put(`/api/seller/products/${id}`, { stock: -1 }, { as: 'ravi' })).status, 400);
+});
+
+test("the admin adds shop products and can change any seller's price, size and stock", async t => {
+  const s = await startServer();
+  t.after(() => s.close());
+  await s.call('POST', '/api/seller/signup', signup(), { as: 'ravi' });
+  const { id } = (await s.post('/api/seller/products', oil(), { as: 'ravi' })).data.product;
+  await s.login('owner');
+  const r = await s.put(`/api/staff/products/${id}`, { price: 175, mrp: 199, size: '1 litre', stock: 12 }, { as: 'owner' });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.deepEqual([r.data.product.price, r.data.product.mrp, r.data.product.size, r.data.product.stock, r.data.product.seller], [175, 199, '1 litre', 12, 'ravi']);
+  assert.equal((await s.get('/api/seller/products', { as: 'ravi' })).data.products[0].price, 175, 'the seller sees the change');
+
+  const own = await s.post('/api/staff/products', oil({ name: 'Eageto Ghee 500ml', dept: 'dairy', price: 320, mrp: 350 }), { as: 'owner' });
+  assert.equal(own.status, 201, JSON.stringify(own.data));
+  assert.equal(own.data.product.sellerName, 'Eageto');
+  assert.equal((await s.put(`/api/staff/products/${id}`, { price: 1 }, { as: 'ravi' })).status, 404, 'admin route is not on the seller portal');
+  assert.equal((await s.put(`/api/seller/products/${own.data.product.id}`, { price: 1 }, { as: 'ravi' })).status, 404, "a seller can't change others' products");
+  assert.equal((await s.get('/api/staff/products', { as: 'owner' })).data.products.length, SEED.length + 2, 'seeded + 2 new');
+});
+
+test('a new shop starts with the demo products, once', async t => {
+  const s = await startServer({ KRIP_DEMO_PRODUCTS: '1' });
+  t.after(() => s.close());
+  const list = await shopCatalog(s);
+  const demo = require('../../data/demo-products.json').products;
+  assert.equal(list.length, demo.length + SEED.length); // + the test seller's products
+  const first = list.find(p => p[0] === demo[0].id);
+  assert.deepEqual([first[1], first[6], first[8]], [demo[0].name, demo[0].img, 'Eageto']);
+  await s.login('owner');
+  assert.equal((await s.del(`/api/staff/products/${demo[0].id}`, { as: 'owner' })).status, 200);
+  assert.equal((await shopCatalog(s)).some(p => p[0] === demo[0].id), false, 'the admin can remove a demo product');
 });

@@ -36,7 +36,7 @@ const SEED = [
 async function startServer(env = {}) {
   const redis = process.env.KRIP_TEST_STORE === 'redis' ? await startFakeUpstash() : null;
   const config = loadConfig({
-    KRIP_DB_FILE: ':memory:', KRIP_OWNER_PASSWORD: PASSWORDS.owner, KRIP_SHOP_PASSWORD: PASSWORDS.shop,
+    KRIP_DB_FILE: ':memory:', KRIP_DEMO_PRODUCTS: '0', KRIP_OWNER_PASSWORD: PASSWORDS.owner, KRIP_SHOP_PASSWORD: PASSWORDS.shop,
     GEOCODER: 'mock', ...(redis ? { UPSTASH_REDIS_REST_URL: redis.url, UPSTASH_REDIS_REST_TOKEN: redis.token } : {}), ...env,
   });
   const logs = [];

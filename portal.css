@@ -274,3 +274,10 @@ dialog.photo-dlg { width: min(520px, calc(100% - 24px)); }
   .mp-actions .btn { flex-basis: 100%; }
   .seller-row { grid-template-columns: 1fr; }
 }
+
+/* Stock left on product cards; admin product search */
+.mp-left { margin-left: 6px; font-size: 12px; font-weight: 600; color: var(--green-700, #1a7f37); background: var(--green-50, #eef8f0); padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
+.mp-left.low { color: #8a5a00; background: #fff6e0; }
+.mp-left.out { color: #b42318; background: #fdecea; }
+.mp-search { flex: 1 1 220px; max-width: 360px; }
+.more-wrap { display: flex; justify-content: center; margin: 16px 0; }

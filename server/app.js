@@ -6,11 +6,13 @@
 // Each site answers only its own pages and API routes. Data lives in the store (server/store.js): a JSON file for
 // one long-running server, or Upstash Redis when many short-lived copies run at once (Vercel).
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const P = require('../pricing.js');
 const { send, RawReply, readBody, parseCookies, cookie, serveStatic } = require('./http');
 const { HttpError, ProviderError } = require('./errors');
 const { createStore } = require('./store');
-const { loadCatalog } = require('./catalog');
+const { loadCatalog, imageOf } = require('./catalog');
 const { ensureStaff, createSessions, createLimits, checkPassword, hashPassword, ROLES } = require('./auth');
 const { createQuoter, customerView: quoteForCustomer } = require('./quote');
 const { createPayments } = require('./payments');
@@ -26,6 +28,7 @@ const SETTINGS_FRESH_MS = 5000; // each copy of the server re-reads the owner's 
 // The vendor portal is for the shop's staff (who pack and deliver every order) and for sellers (who sign up free,
 // list their own products and see only their part of each order).
 const PORTALS = { admin: { roles: [ROLES.owner], cookie: 'krip_admin' }, vendor: { roles: [ROLES.shop, ROLES.seller], cookie: 'krip_vendor' } };
+const SHOP_SELLER = 'eageto'; // products the shop itself lists (the demo products and anything the admin adds)
 const SHOP_NAME = /^[\p{L}\p{N} &'.,()-]{2,60}$/u;
 const USERNAME = /^[a-z0-9][a-z0-9._-]{2,29}$/;
 
@@ -53,6 +56,26 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
 
   // Seller products live in the database; every copy of the server re-reads them at least this often.
   let productsAt = 0;
+  /** Products customers cannot order: marked out of stock, or a stock count that has run out. */
+  async function outIds() {
+    const ids = new Set(Object.keys(await store.outOfStock()));
+    for (const p of catalog.products.values()) if (p.stock !== null && p.stock !== undefined && p.stock <= 0) ids.add(p.id);
+    return [...ids];
+  }
+
+  /** Takes ordered items off counted stock (sign -1), or puts a cancelled order's items back (+1). */
+  async function moveStock(items, sign) {
+    let changed = false;
+    for (const i of items) {
+      const p = await store.getProduct(i.id);
+      if (!p || p.stock === null || p.stock === undefined || !i.qty) continue;
+      p.stock = Math.max(0, P.round2(p.stock + sign * i.qty * (i.step || 1)));
+      await store.putProduct(p);
+      changed = true;
+    }
+    if (changed) await freshProducts(true);
+  }
+
   async function freshProducts(force = false) {
     if (!force && Date.now() - productsAt < SETTINGS_FRESH_MS) return;
     catalog.setProducts(await store.listProducts());
@@ -63,6 +86,16 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   const ready = (async () => {
     await store.setSettingsIfMissing(O.defaultSettings(catalog));
     await ensureStaff(store, config.staff, log);
+    if (config.demoProducts && !await store.getFlag('demoProducts')) {
+      const demo = JSON.parse(fs.readFileSync(path.join(config.root, 'data/demo-products.json'), 'utf8')).products;
+      const start = Date.now();
+      for (const [i, p] of demo.entries()) {
+        const at = new Date(start - i * 1000).toISOString(); // keeps the file's order (newest first)
+        await store.putProduct({ ...p, seller: SHOP_SELLER, sellerName: 'Eageto', stock: null, demo: true, createdAt: at, updatedAt: at });
+      }
+      await store.setFlag('demoProducts', true);
+      log(`[krip] Added ${demo.length} demo products (edit or remove them in the admin portal)`);
+    }
   })();
   ready.catch(e => log(`[krip] could not start: ${e.message}`));
 
@@ -161,11 +194,11 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       payments: { online: Boolean(payments), provider: payments?.name || null, keyId: payments?.keyId || null },
       courier: courier.name,
       addressLookup: Boolean(geocoder),
-      outOfStock: Object.keys(await store.outOfStock()),
+      outOfStock: await outIds(),
     };
   });
 
-  route('GET', '/api/stock', async () => ({ outOfStock: Object.keys(await store.outOfStock()) }));
+  route('GET', '/api/stock', async () => ({ outOfStock: await outIds() }));
 
   route('POST', '/api/quote', async ({ body, ip }) => {
     if (!await limits.hit('quote', ip)) throw new HttpError(429, 'Too many requests, please slow down');
@@ -182,12 +215,18 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const customer = O.validCustomer(body.customer);
     const address = O.validAddress(body.address, catalog);
     const items = O.pricedItems(body.items, catalog);
-    const out = await store.outOfStock();
-    const gone = items.filter(i => out[i.id]);
+    const out = new Set(await outIds());
+    const gone = items.filter(i => out.has(i.id));
     if (gone.length) {
       throw new HttpError(409, gone.length === 1
         ? `Sorry, ${gone[0].name} is out of stock. Please remove it to continue.`
         : `Sorry, ${gone.length} items in your cart are out of stock. Please remove them to continue.`, { outOfStock: gone.map(i => i.id) });
+    }
+    for (const i of items) { // counted stock: never sell more than is left
+      const left = catalog.products.get(i.id).stock;
+      if (left !== null && left !== undefined && i.qty * i.step > left) {
+        throw new HttpError(409, `Sorry, only ${i.kg ? `${left} kg` : left} of ${i.name} left. Please change the quantity.`, { stockLeft: { [i.id]: left } });
+      }
     }
     const tip = body.tip === undefined ? 0 : body.tip;
     if (!O.TIPS.includes(tip)) throw new HttpError(400, 'Choose a valid tip');
@@ -220,6 +259,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     let payment = null;
     if (method === 'online') payment = await startOnlinePayment(o);
     await store.putOrder(o);
+    await moveStock(o.items, -1);
     return [201, { order: O.customerView(o), token: o.token, payment }];
   });
 
@@ -264,6 +304,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     O.setStatus(o, 'cancelled', 'Cancelled by customer');
     if (o.payment.status === 'paid') o.payment.status = 'refund_due';
     await store.putOrder(o);
+    await moveStock(o.items, 1);
     return { order: O.customerView(o) };
   });
 
@@ -384,18 +425,21 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const mrp = body.mrp === undefined || body.mrp === '' || body.mrp === null ? (old.mrp ?? price) : Number(body.mrp);
     const size = String(body.size ?? old.size ?? '').trim().slice(0, 30);
     const kg = Boolean(body.kg ?? old.kg);
+    const rawStock = body.stock === undefined ? old.stock : body.stock;
+    const stock = rawStock === null || rawStock === '' || rawStock === undefined ? null : Number(rawStock);
+    if (stock !== null && !(stock >= 0 && stock <= 100000)) throw new HttpError(400, 'Enter the quantity in stock (0 or more), or leave it empty');
     if (name.length < 2 || name.length > 80) throw new HttpError(400, 'Enter the product name (2 to 80 characters)');
     if (!catalog.deptIndex.has(dept)) throw new HttpError(400, 'Choose a category');
     if (!(price > 0 && price <= 100000)) throw new HttpError(400, 'Enter a selling price in rupees');
     if (!(mrp >= price && mrp <= 100000)) throw new HttpError(400, 'MRP must be at least the selling price');
-    return { name, dept, price: P.round2(price), mrp: P.round2(mrp), size: kg ? 'per kg' : size, kg };
+    return { name, dept, price: P.round2(price), mrp: P.round2(mrp), size: kg ? 'per kg' : size, kg, stock: stock === null ? null : P.round2(stock) };
   }
   async function myProduct(id, staff) {
     const p = await store.getProduct(String(id));
     if (!p || (staff.role === ROLES.seller && p.seller !== staff.user)) throw new HttpError(404, 'No such product');
     return p;
   }
-  const productView = (p, out) => ({ ...p, inStock: !out[p.id], img: p.photo ? `api/photos/${p.id}?v=${p.photo}` : '' });
+  const productView = (p, out) => ({ ...p, inStock: !out[p.id] && !(p.stock !== null && p.stock !== undefined && p.stock <= 0), img: imageOf(p) });
 
   route('GET', '/api/seller/products', async ({ staff }) => {
     const out = await store.outOfStock();
@@ -404,33 +448,42 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { products: list.map(p => productView(p, out)) };
   }, { staff: 'seller' });
 
-  route('POST', '/api/seller/products', async ({ body, staff }) => {
-    const mine = (await store.listProducts()).filter(p => p.seller === staff.user).length;
-    if (mine >= 2000) throw new HttpError(409, 'You can list up to 2,000 products');
+  async function addProduct(body, staff) {
+    const owner = staff.role === ROLES.owner;
+    const seller = owner ? SHOP_SELLER : staff.user;
+    const mine = (await store.listProducts()).filter(p => p.seller === seller).length;
+    if (!owner && mine >= 2000) throw new HttpError(409, 'You can list up to 2,000 products');
     const fields = productFields(body);
     const photo = photoFrom(body);
-    const r = await store.getStaff(staff.user);
+    const r = owner ? null : await store.getStaff(staff.user);
     const now = new Date().toISOString();
-    const p = { id: 'p' + crypto.randomBytes(5).toString('hex'), seller: staff.user, sellerName: r?.shopName || staff.user,
+    const p = { id: 'p' + crypto.randomBytes(5).toString('hex'), seller, sellerName: owner ? 'Eageto' : r?.shopName || staff.user,
       ...fields, photo: photo.v, createdAt: now, updatedAt: now };
     await store.setPhoto(p.id, { v: photo.v, type: photo.type, at: now, by: staff.user }, photo.buf.toString('base64'));
     await store.putProduct(p);
     await freshProducts(true);
     return [201, { product: productView(p, {}) }];
-  }, { staff: 'seller', maxBody: 512 * 1024 });
+  }
 
-  route('PUT', '/api/seller/products/:id', async ({ params, body, staff }) => {
-    const old = await myProduct(params.id, staff);
+  async function editProduct(id, body, staff) {
+    const old = await myProduct(id, staff);
     const p = { ...old, ...productFields(body, old), updatedAt: new Date().toISOString() };
     if (body.image !== undefined) {
       const photo = photoFrom(body);
       await store.setPhoto(p.id, { v: photo.v, type: photo.type, at: p.updatedAt, by: staff.user }, photo.buf.toString('base64'));
       p.photo = photo.v;
     }
+    if (p.photo) delete p.img; // an uploaded photo replaces a demo link
     await store.putProduct(p);
     await freshProducts(true);
     return { product: productView(p, await store.outOfStock()) };
-  }, { staff: 'seller', maxBody: 512 * 1024 });
+  }
+
+  route('POST', '/api/seller/products', ({ body, staff }) => addProduct(body, staff), { staff: 'seller', maxBody: 512 * 1024 });
+  route('PUT', '/api/seller/products/:id', ({ params, body, staff }) => editProduct(params.id, body, staff), { staff: 'seller', maxBody: 512 * 1024 });
+  // The admin can add products for the shop and change any product, whoever listed it.
+  route('POST', '/api/staff/products', ({ body, staff }) => addProduct(body, staff), { staff: 'owner', maxBody: 512 * 1024 });
+  route('PUT', '/api/staff/products/:id', ({ params, body, staff }) => editProduct(params.id, body, staff), { staff: 'owner', maxBody: 512 * 1024 });
 
   route('DELETE', '/api/seller/products/:id', async ({ params, staff }) => {
     const p = await myProduct(params.id, staff);
@@ -585,6 +638,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     O.setStatus(o, 'cancelled', String(body.reason || `Cancelled by ${staff.user}`).slice(0, 200));
     if (o.payment.status === 'paid') o.payment.status = 'refund_due';
     await store.putOrder(o);
+    await moveStock(o.items, 1);
     return { order: O.staffView(o, staff.role) };
   }, { staff: 'any' });
 

@@ -172,7 +172,7 @@ function card(p) {
         <div class="ctl" data-ctl="${esc(p.id)}">${control(p)}</div>
       </div>
       <div class="card-chips">${size ? `<span class="chip-s">${esc(size)}</span>` : ''}<span class="chip-s">${esc(d.short)}</span></div>
-      <h4 class="card-name">${esc(p.name)}</h4>${p.seller ? `<p class="card-seller">by ${esc(p.seller)}</p>` : ''}
+      <h4 class="card-name">${esc(p.name)}</h4>
       ${etaChip()}
       <div class="card-foot">
         <div class="price"><b>${inr(p.price)}${p.kg ? '<small> /kg</small>' : ''}</b>${p.mrp > p.price ? `<s>${inr(p.mrp)}</s>` : ''}</div>
@@ -220,7 +220,6 @@ function openingSoon(scope) {
         <p class="opening-kicker">${scope ? esc(scope) : 'Opening soon'}</p>
         <h2>${scope ? 'No products here yet' : 'Our sellers are stocking the shelves'}</h2>
         <p>Products appear here as soon as sellers add them. Check back soon.</p>
-        <p class="opening-sell">Have a shop? <a href="/seller#signup">Sell on Eageto: ₹0 registration fee</a></p>
       </div>
     </section>`;
 }
@@ -1548,6 +1547,8 @@ function act(name, el) {
     case 'otp-back': clearInterval(resendTimer); showStep('stepPhone'); $('#phoneInput').focus(); break;
     case 'resend': sendOtp(); otpBoxes[0].focus(); break;
     case 'credits': $('#creditsDialog').showModal(); break;
+    case 'about': $('#aboutDialog').showModal(); break;
+    case 'contact': $('#contactDialog').showModal(); break;
     case 'geo': detectAddress(); break;
     case 'pay-now': payNow(); break;
     case 'cancel-order': cancelOrder(); break;

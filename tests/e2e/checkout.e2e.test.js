@@ -248,7 +248,7 @@ test('catalogue: only categories that sellers stocked are shown; search finds se
   await page.click('#catGrid .tile[data-tab="bath"]');
   assert.equal(await page.textContent('#listTitle'), 'Bath & Body');
   assert.equal(await page.locator('#grid .card').count(), 2);
-  assert.match(await page.locator('#grid .card-seller').first().textContent(), /by Asha Stores/);
+  assert.equal(await page.locator('#grid .card-seller').count(), 0, 'cards do not name the seller');
   await page.fill('#search', 'bru');
   await page.waitForFunction(() => /bru/.test(document.querySelector('#listTitle').textContent));
   assert.match(await page.locator('#grid h4').first().textContent(), /^Bru\b/i);
@@ -364,9 +364,13 @@ test('a seller signs up free from the shop footer, adds a product with a photo, 
   await page.goto(server.base + '/');
   await page.waitForSelector('#locDialog[open]');
   await page.keyboard.press('Escape');
-  assert.match(await page.innerText('.footer-sell'), /₹0 registration fee/);
-  // The footer link goes to the seller portal (its own address); here, straight to the sign-up form.
-  assert.equal(await page.getAttribute('.fs-join', 'href'), '/seller#signup');
+  // Seller links appear only in the footer's "Get to Know Us" column.
+  assert.match(await page.innerText('.footer-know'), /Get to Know Us\s+About Eageto\s+Contact\s+Sell on Eageto\s+Seller sign in/);
+  assert.equal(await page.locator('main a[href^="/seller"]').count(), 0, 'no seller links above the footer');
+  assert.equal(await page.getAttribute('.footer-know a[href="/seller#signup"]', 'href'), '/seller#signup');
+  await page.click('.footer-know [data-act="about"]');
+  await page.waitForSelector('#aboutDialog[open]');
+  await page.keyboard.press('Escape');
   await page.goto(server.vendorBase + '/#signup');
   await page.waitForSelector('#signupView:not([hidden])');
   await page.fill('#suShop', 'Meena Traders');
@@ -395,7 +399,7 @@ test('a seller signs up free from the shop footer, adds a product with a photo, 
   await shop.page.keyboard.press('Escape');
   await shop.page.fill('#search', 'paneer');
   await shop.page.waitForSelector('#grid .card');
-  assert.match(await shop.page.innerText('#grid .card'), /Fresh Paneer 200g[\s\S]*by Meena Traders/);
+  assert.match(await shop.page.innerText('#grid .card'), /Fresh Paneer 200g[\s\S]*₹90/);
   assert.ok(await shop.page.$eval('#grid .card img', i => i.complete && i.naturalWidth > 0), 'the cleaned photo loads');
   assert.deepEqual([...errors, ...shop.errors], []);
 });

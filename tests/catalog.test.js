@@ -11,8 +11,22 @@ const root = path.join(__dirname, '..');
 const read = text => { const sandbox = { window: {} }; vm.runInNewContext(text, sandbox); return JSON.parse(JSON.stringify(sandbox.window.KRIP_CATALOG)); };
 const catalog = read(fs.readFileSync(path.join(root, 'data', 'products.js'), 'utf8'));
 
-test('the shop starts empty: no products until sellers list them', () => {
+test('data/products.js holds only the categories; products come from the database', () => {
   assert.deepEqual(catalog.products, []);
+});
+
+test('demo products: every category has some, with a picture, a price and a valid MRP', () => {
+  const demo = JSON.parse(fs.readFileSync(path.join(root, 'data', 'demo-products.json'), 'utf8')).products;
+  const ids = new Set(catalog.departments.map(d => d.id));
+  assert.ok(demo.length >= 100);
+  assert.equal(new Set(demo.map(p => p.id)).size, demo.length, 'unique codes');
+  for (const p of demo) {
+    assert.ok(ids.has(p.dept), `${p.name}: unknown category`);
+    assert.ok(p.price > 0 && p.mrp >= p.price, `${p.name}: price`);
+    assert.match(p.img, /^https:\/\//, `${p.name}: picture`);
+    assert.deepEqual(Object.keys(p).sort(), ['dept', 'id', 'img', 'kg', 'mrp', 'name', 'price', 'size'], 'customer-facing fields only');
+  }
+  for (const id of ids) assert.ok(demo.some(p => p.dept === id), `${id} has demo products`);
 });
 
 test('29 categories in 4 home-page groups, each with a picture', () => {
@@ -39,10 +53,10 @@ test('seller products are served in the shape the shop reads, with customer-faci
   ]);
   const out = read(c.script());
   assert.equal(out.departments.length, 29);
-  assert.equal(out.fields.length, 9);
+  assert.equal(out.fields.length, 10);
   assert.deepEqual(out.products, [ // newest first; unknown categories are left out
-    ['pa2', 'Tomato', out.departments.findIndex(d => d.id === 'veg'), 30, 0, 'per kg', '', 1, 'Ravi Stores'],
-    ['pa1', 'Groundnut Oil 1L', out.departments.findIndex(d => d.id === 'staples'), 180, 200, '1 L', 'api/photos/pa1?v=abcd1234', 0, 'Ravi Stores'],
+    ['pa2', 'Tomato', out.departments.findIndex(d => d.id === 'veg'), 30, 0, 'per kg', '', 1, 'Ravi Stores', null],
+    ['pa1', 'Groundnut Oil 1L', out.departments.findIndex(d => d.id === 'staples'), 180, 200, '1 L', 'api/photos/pa1?v=abcd1234', 0, 'Ravi Stores', null],
   ]);
   assert.equal(c.products.get('pa2').step, 0.25, 'loose items sell 250 g at a time');
 });

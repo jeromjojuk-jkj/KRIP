@@ -553,32 +553,46 @@ function deptOptions(selected) {
 }
 const deptName = id => window.KRIP_CATALOG?.departments.find(d => d.id === id)?.name || '';
 
+// Sellers manage their own products; the admin manages every product in the shop.
+const PRODUCTS_API = PORTAL === 'admin' ? '/api/staff/products' : '/api/seller/products';
+const MP_PAGE = 60;
+let mpShown = MP_PAGE;
+
 async function loadMyProducts() {
   try {
     await loadCatalogue().catch(() => {}); // for the category names
-    myProducts = (await api('/api/seller/products')).products;
+    myProducts = (await api(PRODUCTS_API)).products;
     renderMyProducts();
   } catch (e) {
     toast(e.message);
   }
 }
 
+const stockText = p => (p.stock === null || p.stock === undefined ? ''
+  : p.stock <= 0 ? '<span class="mp-left out">Out of stock</span>'
+  : `<span class="mp-left${p.stock <= 5 ? ' low' : ''}">${p.stock}${p.kg ? ' kg' : ''} left</span>`);
+
 function renderMyProducts() {
-  $('#myCount').textContent = myProducts.length;
-  $('#myProducts').innerHTML = myProducts.length ? myProducts.map(p => `
+  const q = ($('#mpSearch')?.value || '').trim().toLowerCase();
+  const list = q ? myProducts.filter(p => `${p.name} ${deptName(p.dept)} ${p.sellerName || ''}`.toLowerCase().includes(q)) : myProducts;
+  $('#myCount').textContent = list.length;
+  if ($('#mpMore')) $('#mpMore').hidden = list.length <= mpShown;
+  const admin = PORTAL === 'admin';
+  $('#myProducts').innerHTML = list.length ? list.slice(0, admin ? mpShown : list.length).map(p => `
     <article class="mp-card${p.inStock ? '' : ' is-out'}">
       <span class="mp-photo">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` : icon('box')}</span>
       <div class="mp-info">
         <b>${esc(p.name)}</b>
         <span class="cell-sub">${esc([deptName(p.dept), p.size].filter(Boolean).join(' · '))}</span>
-        <span class="mp-price">${inr(p.price)}${p.mrp > p.price ? ` <s>${inr(p.mrp)}</s>` : ''}${p.kg ? ' <small>/kg</small>' : ''}</span>
+        <span class="mp-price">${inr(p.price)}${p.mrp > p.price ? ` <s>${inr(p.mrp)}</s>` : ''}${p.kg ? ' <small>/kg</small>' : ''} ${stockText(p)}</span>
+        ${admin ? `<span class="cell-sub">${p.demo ? 'Demo product' : `Sold by ${esc(p.sellerName || p.seller)}`}</span>` : ''}
       </div>
       <div class="mp-actions">
-        <button type="button" class="btn btn-sm ${p.inStock ? 'btn-secondary' : 'btn-tint'}" data-mp="stock" data-id="${esc(p.id)}">${p.inStock ? 'Mark out of stock' : 'Back in stock'}</button>
+        <button type="button" class="btn btn-sm ${p.inStock ? 'btn-secondary' : 'btn-tint'}" data-mp="stock" ${p.stock !== null && p.stock !== undefined && p.stock <= 0 ? 'hidden' : ''} data-id="${esc(p.id)}">${p.inStock ? 'Mark out of stock' : 'Back in stock'}</button>
         <button type="button" class="btn btn-sm btn-secondary" data-mp="edit" data-id="${esc(p.id)}">Edit</button>
         <button type="button" class="btn btn-sm btn-danger" data-mp="delete" data-id="${esc(p.id)}">Delete</button>
       </div>
-    </article>`).join('') : `
+    </article>`).join('') : q ? '<p class="empty-state">No products match your search.</p>' : `
     <div class="mp-empty">
       <span class="mp-empty-ic">${icon('box')}</span>
       <h2>Add your first product</h2>
@@ -624,6 +638,9 @@ function productDialog() {
         <label class="check"><input type="checkbox" id="pdKg"> Sold loose by weight (price per kg)</label>
         <label class="field" id="pdSizeField"><span class="field-label">Pack size</span>
           <input id="pdSize" class="input" maxlength="30" placeholder="e.g. 500 g, 1 L, 6 pcs" /></label>
+        <label class="field"><span class="field-label">Stock quantity (optional)</span>
+          <input id="pdStock" class="input" type="number" inputmode="decimal" min="0" step="any" placeholder="Leave empty if you don't count stock" />
+          <span class="muted small">Goes down with each order. At 0 the product shows as out of stock.</span></label>
         <p class="field-err" id="pdErr" role="alert"></p>
         <div class="ph-actions">
           <button type="button" class="btn btn-secondary" data-pd="close">Cancel</button>
@@ -675,6 +692,7 @@ function openProduct(p = null) {
   $('#pdKg').checked = Boolean(p?.kg);
   $('#pdSize').value = p && !p.kg ? p.size || '' : '';
   $('#pdSizeField').hidden = Boolean(p?.kg);
+  $('#pdStock').value = p?.stock ?? '';
   $('#pdErr').textContent = '';
   $('#pdNotes').hidden = true;
   setPhotoTile(p?.img || '');
@@ -695,13 +713,14 @@ async function saveProduct(e) {
   const body = {
     name: val('pdName'), dept: $('#pdDept').value, price: Number($('#pdPrice').value),
     mrp: $('#pdMrp').value ? Number($('#pdMrp').value) : '', kg: $('#pdKg').checked, size: val('pdSize'),
+    stock: $('#pdStock').value === '' ? null : Number($('#pdStock').value),
   };
   if (body.mrp === '') body.mrp = body.price;
   $('#pdSave').disabled = true;
   try {
     if (newPhoto) Object.assign(body, { image: await blobBase64(newPhoto.blob), type: newPhoto.type });
-    if (editing.id) await api(`/api/seller/products/${encodeURIComponent(editing.id)}`, { method: 'PUT', body });
-    else await api('/api/seller/products', { method: 'POST', body });
+    if (editing.id) await api(`${PRODUCTS_API}/${encodeURIComponent(editing.id)}`, { method: 'PUT', body });
+    else await api(PRODUCTS_API, { method: 'POST', body });
     $('#productDlg').close();
     toast(editing.id ? 'Product updated' : 'Product added. It is in the shop now.');
     await loadMyProducts();
@@ -714,6 +733,8 @@ async function saveProduct(e) {
 
 if ($('#productsView')) {
   $('#addProduct').addEventListener('click', () => openProduct());
+  $('#mpSearch')?.addEventListener('input', () => { mpShown = MP_PAGE; renderMyProducts(); });
+  $('#mpMore')?.addEventListener('click', () => { mpShown += MP_PAGE; renderMyProducts(); });
   $('#productsView').addEventListener('click', async e => {
     const b = e.target.closest('[data-mp]');
     if (!b || b.disabled) return;
@@ -724,7 +745,7 @@ if ($('#productsView')) {
     b.disabled = true;
     try {
       if (b.dataset.mp === 'delete') {
-        await api(`/api/seller/products/${encodeURIComponent(p.id)}`, { method: 'DELETE' });
+        await api(`${PRODUCTS_API}/${encodeURIComponent(p.id)}`, { method: 'DELETE' });
         toast('Product deleted');
       } else {
         await api('/api/staff/stock', { method: 'PUT', body: { id: p.id, inStock: !p.inStock } });

@@ -7,6 +7,9 @@ const vm = require('node:vm');
 
 const KG_STEP = 0.25; // loose items are sold 250 g at a time (same rule as the storefront)
 
+/** A product's picture: an uploaded photo (served by the shop) or, for demo products, a link. */
+const imageOf = p => (p.photo ? `api/photos/${p.id}?v=${p.photo}` : p.img || '');
+
 function loadCatalog(root) {
   const sandbox = { window: {} };
   vm.runInNewContext(fs.readFileSync(path.join(root, 'data/products.js'), 'utf8'), sandbox);
@@ -33,9 +36,9 @@ function loadCatalog(root) {
       const list = [...products.values()].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
       const out = {
         ...raw, generated: new Date().toISOString().slice(0, 10), source: ['sellers'],
-        fields: ['code', 'name', 'department', 'price', 'mrp (0 = none)', 'size', 'image', 'soldByKg', 'seller'],
+        fields: ['code', 'name', 'department', 'price', 'mrp (0 = none)', 'size', 'image', 'soldByKg', 'seller', 'stock left (null = not counted)'],
         products: list.map(p => [p.id, p.name, deptIndex.get(p.dept), p.price, p.mrp === p.price ? 0 : p.mrp, p.size || '',
-          p.photo ? `api/photos/${p.id}?v=${p.photo}` : '', p.kg ? 1 : 0, p.sellerName || '']),
+          imageOf(p), p.kg ? 1 : 0, p.sellerName || '', p.stock ?? null]),
       };
       return `// Products listed by the sellers. Built by the server on each request.\nwindow.KRIP_CATALOG = ${JSON.stringify(out)};\n`;
     },
@@ -43,4 +46,4 @@ function loadCatalog(root) {
   return catalog;
 }
 
-module.exports = { loadCatalog, KG_STEP };
+module.exports = { loadCatalog, imageOf, KG_STEP };
