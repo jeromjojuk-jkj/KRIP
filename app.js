@@ -1442,7 +1442,7 @@ function renderHeader() {
     eta.classList.add('roll');
   }
   eta.classList.toggle('no-eta', !mins);
-  $('#locKicker').textContent = mins ? 'Kripfresh in' : 'Kripfresh';
+  $('#locKicker').textContent = mins ? 'Delivery in' : 'Delivery to';
   $('#addrArea').textContent = area ? area.name : 'Chennai';
   $('#address').textContent = area ? addrLine : '';
   $('#locationBtn').setAttribute('aria-label', area ? `Delivery in ${fmtEtaLong(mins)} to ${fullAddress()}. Change address` : 'Set your delivery address');
