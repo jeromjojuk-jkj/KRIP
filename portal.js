@@ -23,6 +23,14 @@ const ALL_VIEWS = $$('#staffNav [data-view]').map(b => b.dataset.view);
 let VIEWS = ALL_VIEWS; // the views this account may open (sellers and shop staff see different tabs)
 
 let me = null;
+let commInfo = null; // the commission the admin set: { none, range, rule }
+const commShort = () => (!commInfo || commInfo.none ? '0% commission' : `${commInfo.range} commission`);
+/** Elements with data-comm-alt get that text (with {range} and {rule} filled in) when there is a commission. */
+function applyCommission(c) {
+  commInfo = c || commInfo;
+  if (!commInfo || commInfo.none) return;
+  $$('[data-comm-alt]').forEach(el => { el.innerHTML = el.dataset.commAlt.replace(/\{range\}/g, esc(commInfo.range)).replace(/\{rule\}/g, esc(commInfo.rule)); });
+}
 // Browser history: each tab is a step and each open dialog is a step, so Back stays inside the portal.
 let currentView = '';
 let overlayDepth = 0;   // dialog steps added on top of the current tab
@@ -603,7 +611,7 @@ function renderMyProducts() {
   if ($('#mpMore')) $('#mpMore').hidden = list.length <= mpShown;
   const admin = PORTAL === 'admin';
   const due = !admin && me?.fee && !feeOk(me.fee);
-  $('#myProducts').innerHTML = (due ? feeBanner() : '') + (list.length ? list.slice(0, admin ? mpShown : list.length).map(p => `
+  $('#myProducts').innerHTML = (admin ? '' : statusBanner()) + (due ? feeBanner() : '') + (list.length ? list.slice(0, admin ? mpShown : list.length).map(p => `
     <article class="mp-card${p.inStock ? '' : ' is-out'}">
       <span class="mp-photo">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` : icon('box')}</span>
       <div class="mp-info">
@@ -611,6 +619,8 @@ function renderMyProducts() {
         <span class="cell-sub">${esc([deptName(p.dept), p.size].filter(Boolean).join(' · '))}</span>
         <span class="mp-price">${inr(p.price)}${p.mrp > p.price ? ` <s>${inr(p.mrp)}</s>` : ''}${p.kg ? ' <small>/kg</small>' : ''} ${stockText(p)}</span>
         ${admin ? `<span class="cell-sub">${p.demo ? 'Demo product' : `Sold by ${esc(p.sellerName || p.seller)}`}</span>` : ''}
+        ${p.review === 'pending' ? '<span class="tag warn">In review: not in the shop yet</span>'
+          : p.review === 'rejected' ? `<span class="tag bad">Not approved${p.reviewNote ? `: ${esc(p.reviewNote)}` : ''}. Edit it to send it again.</span>` : ''}
       </div>
       <div class="mp-actions">
         <button type="button" class="btn btn-sm ${p.inStock ? 'btn-secondary' : 'btn-tint'}" data-mp="stock" ${p.stock !== null && p.stock !== undefined && p.stock <= 0 ? 'hidden' : ''} data-id="${esc(p.id)}">${p.inStock ? 'Mark out of stock' : 'Back in stock'}</button>
@@ -621,7 +631,7 @@ function renderMyProducts() {
     <div class="mp-empty">
       <span class="mp-empty-ic">${icon('box')}</span>
       <h2>Add your first product</h2>
-      <p class="muted">Take a photo with your phone, set the price, and it appears in the shop straight away. No commission on your sales.</p>
+      <p class="muted">Take a photo with your phone, set the price, and send it for a quick check by Kripfresh. ${commInfo && !commInfo.none ? `Kripfresh keeps ${esc(commInfo.rule)}.` : 'No commission on your sales.'}</p>
       <button type="button" class="btn btn-primary" data-mp="add">+ Add product</button>
     </div>`);
 }
@@ -774,7 +784,8 @@ async function saveProduct(e) {
     if (editing.id) await api(`${PRODUCTS_API}/${encodeURIComponent(editing.id)}`, { method: 'PUT', body });
     else await api(PRODUCTS_API, { method: 'POST', body });
     $('#productDlg').close();
-    toast(editing.id ? 'Product updated' : 'Product added. It is in the shop now.');
+    toast(me?.role === 'seller' ? (editing.id ? 'Saved. Changes to the name, photo or details are checked by Kripfresh before they show.' : 'Product added. It shows in the shop once Kripfresh approves it.')
+      : editing.id ? 'Product updated' : 'Product added. It is in the shop now.');
     await loadMyProducts();
   } catch (err) {
     $('#pdErr').textContent = err.message;
@@ -864,10 +875,20 @@ if ($('#productsView')) {
 // ---------- Sellers: registration fee, home, earnings, account ----------
 const feeOk = fee => ['paid', 'waived'].includes(fee?.status);
 const feeText = fee => inr(fee?.amount ?? 1000);
+/** Waiting for approval, or not approved: shown to the seller on Home and in My products. */
+function statusBanner() {
+  if (!me || me.role !== 'seller' || !me.status || me.status === 'approved') return '';
+  if (me.status === 'pending') {
+    return `<div class="status-card wait"><div><h2>Your account is being reviewed</h2>
+      <p>Kripfresh checks every new seller. You can add products now: they appear in the shop once your account and each product are approved.</p></div></div>`;
+  }
+  return `<div class="status-card no"><div><h2>Your seller application was not approved</h2>
+    <p>${me.statusNote ? `Reason: “${esc(me.statusNote)}”. ` : ''}Please contact Kripfresh if you have questions.</p></div></div>`;
+}
 function feeBanner() {
   return `<div class="fee-card">
       <div><h2>Complete your registration</h2>
-        <p>Pay the one-time registration fee of <b>${feeText(me.fee)}</b> to start listing products. No monthly charges, 0% commission.</p></div>
+        <p>Pay the one-time registration fee of <b>${feeText(me.fee)}</b> to start listing products. No monthly charges, ${commShort()}.</p></div>
       <button type="button" class="btn btn-primary" data-pay-fee>Pay ${feeText(me.fee)} now</button>
     </div>`;
 }
@@ -950,7 +971,7 @@ async function loadSellerHome() {
     const s = d.stats;
     const first = (d.account.name || '').split(' ')[0];
     $('#shHello').textContent = `Hello${first ? ', ' + first : ''}`;
-    $('#shFee').innerHTML = feeOk(d.fee) ? '' : feeBanner() + (d.onlinePayment ? '' : '<p class="muted small">Online payment is not switched on yet: pay at the shop and the admin will activate your account.</p>');
+    $('#shFee').innerHTML = statusBanner() + (feeOk(d.fee) ? '' : feeBanner()) + (d.onlinePayment ? '' : '<p class="muted small">Online payment is not switched on yet: pay at the shop and the admin will activate your account.</p>');
     $('#shStats').innerHTML = [
       stat('To prepare', s.toPrepare, 'orders waiting for you', s.toPrepare ? 'hot' : ''),
       stat('Orders today', s.ordersToday),
@@ -1015,7 +1036,7 @@ async function loadAccount() {
     const f = d.fee;
     $('#acFee').innerHTML = f.status === 'paid' ? `<p class="pay-ok">${icon('check', 'ic-xs')} Registration fee paid: <b>${inr(f.amount)}</b></p>
         <p class="muted small">${f.paidAt ? `Paid on ${fmtTime(f.paidAt)}` : ''}${f.paymentId && f.via !== 'admin' ? ` · Payment ID ${esc(f.paymentId)}` : ''}${f.via === 'admin' ? ' · Recorded by the shop' : ''}</p>
-        <p class="muted small">Seller since ${fmtTime(a.createdAt)} · 0% commission</p>`
+        <p class="muted small">Seller since ${fmtTime(a.createdAt)} · ${commShort()}</p>`
       : f.status === 'waived' ? `<p class="pay-ok">${icon('check', 'ic-xs')} Registration fee waived</p><p class="muted small">Seller since ${fmtTime(a.createdAt)}</p>`
       : `<p class="pay-bad">Registration fee not paid yet: <b>${inr(f.amount)}</b></p><button type="button" class="btn btn-primary" data-pay-fee>Pay ${inr(f.amount)} now</button>`;
   } catch (err) {
@@ -1053,11 +1074,12 @@ if ($('#accountView')) {
   });
 }
 
-// Fee shown on the sign-in and registration panels (the admin can change it).
+// Fee and commission shown on the sign-in and registration panels and in the portal (the admin can change them).
 if ($('#signupView')) {
   fetch('/api/seller/info').then(r => (r.ok ? r.json() : null)).then(info => {
     if (!info || !Number.isFinite(info.fee)) return;
     $$('[data-fee]').forEach(el => { el.textContent = inr(info.fee); });
+    applyCommission(info.commission);
   }).catch(() => {});
 }
 
@@ -1126,49 +1148,93 @@ const val = id => $('#' + id).value.trim();
 
 async function loadVendors() {
   try {
-    const [{ users }, links] = await Promise.all([api('/api/staff/users'), api('/api/staff/links')]);
+    const [{ users, commission, review }, links] = await Promise.all([api('/api/staff/users'), api('/api/staff/links')]);
     const missing = name => `Not set yet: add ${name} in your hosting settings`;
     $('#vendorLink').textContent = links.vendor || (links.shop ? `${links.shop}/seller/portal/` : missing('VENDOR_HOST'));
     $('#shopLink').textContent = links.shop || missing('SHOP_HOST');
     $('#adminLink').textContent = links.admin || missing('ADMIN_HOST');
-    renderUsers(users);
+    renderUsers(users, { commission, review });
   } catch (e) {
     toast(e.message);
   }
 }
 
-function renderUsers(users) {
-  const sellers = users.filter(u => u.seller);
-  $('#sellerCount').textContent = sellers.length;
-  const feeTag = f => (f.status === 'paid' ? `<span class="tag ok">Fee paid ${inr(f.amount)}</span>`
-    : f.status === 'waived' ? '<span class="tag ok">Fee waived</span>' : `<span class="tag bad">Fee due ${inr(f.amount)}</span>`);
-  $('#sellerList').innerHTML = sellers.length ? sellers.map(u => {
+let sellersAll = [];
+let sellerFilter = 'all';
+const openSellers = new Set();
+const SELLER_STATUS = { pending: ['Needs review', 'warn'], approved: ['Approved', 'ok'], rejected: ['Rejected', 'bad'], suspended: ['Suspended', 'bad'] };
+const sellerMatches = (u, f) => f === 'all' || (f === 'feedue' ? u.fee.status === 'due' : u.status === f);
+
+function renderSellers() {
+  const counts = {};
+  for (const b of $$('#sellerFilter [data-sf]')) {
+    counts[b.dataset.sf] = sellersAll.filter(u => sellerMatches(u, b.dataset.sf)).length;
+    b.querySelector('b').textContent = counts[b.dataset.sf];
+    b.classList.toggle('on', b.dataset.sf === sellerFilter);
+    b.setAttribute('aria-selected', String(b.dataset.sf === sellerFilter));
+  }
+  const list = sellersAll.filter(u => sellerMatches(u, sellerFilter));
+  const plan = f => (f.status === 'paid' ? `${inr(f.amount)} paid${f.test ? ' (test)' : ''}` : f.status === 'waived' ? 'Fee waived' : `<span class="due-text">${inr(f.amount)} due</span>`);
+  const row = u => {
+    const [label, tone] = SELLER_STATUS[u.status] || SELLER_STATUS.approved;
     const p = u.payout || {};
     const payTo = [p.upi && `UPI ${esc(p.upi)}`, p.account && `${esc(p.bank)} ••••${esc(p.account.slice(-4))} · ${esc(p.ifsc)} · ${esc(p.holder)}`].filter(Boolean).join('<br>');
+    const act = (a, text, cls = 'btn-secondary') => `<button type="button" class="btn btn-sm ${cls}" data-user="${esc(u.user)}" data-uact="${a}">${text}</button>`;
+    const open = openSellers.has(u.user);
     return `
-      <div class="seller-card">
-        <div class="sc-top">
-          <div class="stock-name"><b>${esc(u.shopName)}</b><span class="cell-sub">${esc(u.name)} · ${esc(u.phone)} · @${esc(u.user)}${u.email ? ' · ' + esc(u.email) : ''}</span>
-            <span class="cell-sub">${esc([u.address, u.pin].filter(Boolean).join(', ') || 'No address yet')}${u.gstin ? ' · GSTIN ' + esc(u.gstin) : ''}${u.fssai ? ' · FSSAI ' + esc(u.fssai) : ''}</span></div>
-          ${feeTag(u.fee)}
+      <div class="sl-row ${open ? 'open' : ''}">
+        <div class="sl-cell sl-seller"><button type="button" class="sl-name" data-sopen="${esc(u.user)}" aria-expanded="${open}">${esc(u.shopName)}</button>
+          <span class="cell-sub">@${esc(u.user)}${u.address || u.pin ? ' · ' + esc([u.address, u.pin].filter(Boolean).join(', ')) : ''}</span></div>
+        <div class="sl-cell" data-label="Plan">Registration<span class="cell-sub">${plan(u.fee)}</span></div>
+        <div class="sl-cell" data-label="Status"><span class="tag ${tone}">${label}</span>${u.fee.status === 'due' ? '<span class="tag warn">Fee due</span>' : ''}</div>
+        <div class="sl-cell" data-label="Products">${u.listings.live} live${u.listings.review ? `<span class="cell-sub">${u.listings.review} in review</span>` : ''}${u.listings.rejected ? `<span class="cell-sub">${u.listings.rejected} rejected</span>` : ''}</div>
+        <div class="sl-cell" data-label="Sales">${inr(u.money.sales)}<span class="cell-sub">${u.money.units} units · ${inr(u.money.commission)} commission</span></div>
+        <div class="sl-cell" data-label="Wallet"><b class="${u.money.balance > 0 ? 'due-amt' : ''}">${inr(u.money.balance)}</b></div>
+        <div class="sl-cell" data-label="Joined">${u.createdAt ? new Date(u.createdAt).toLocaleDateString('en-IN') : '–'}</div>
+      </div>
+      ${open ? `
+      <div class="sl-detail">
+        <div class="sl-detail-grid">
+          <p><b>${esc(u.name)}</b> · <a href="tel:${esc(u.phone)}">${esc(u.phone)}</a>${u.email ? ' · ' + esc(u.email) : ''}<br>
+            ${u.gstin ? 'GSTIN ' + esc(u.gstin) + ' · ' : ''}${u.fssai ? 'FSSAI ' + esc(u.fssai) : 'No FSSAI number yet'}</p>
+          <p>Orders ${u.money.orders} · Earned ${inr(u.money.earned)} · On the way ${inr(u.money.pending)} · Paid out ${inr(u.money.paidOut)}<br>
+            ${payTo ? `Pay to: ${payTo}` : 'No payout details yet'}</p>
+          ${u.statusNote ? `<p class="sl-reason">Reason given: “${esc(u.statusNote)}”</p>` : ''}
         </div>
-        <div class="sc-money">
-          <span><small>Products</small><b>${u.products}</b></span>
-          <span><small>Orders</small><b>${u.money.orders}</b></span>
-          <span><small>Earned</small><b>${inr(u.money.earned)}</b></span>
-          <span><small>Paid out</small><b>${inr(u.money.paidOut)}</b></span>
-          <span><small>Balance due</small><b class="${u.money.balance > 0 ? 'due' : ''}">${inr(u.money.balance)}</b></span>
-        </div>
-        <p class="muted small sc-pay">${payTo ? `Pay to: ${payTo}` : 'No payout details yet'} · Joined ${fmtTime(u.createdAt)}</p>
         <div class="user-actions">
+          ${u.status !== 'approved' ? act('approve', u.status === 'suspended' ? 'Reactivate' : 'Approve', 'btn-primary') : ''}
+          ${u.status === 'pending' ? act('reject', 'Reject') : ''}
+          ${u.status === 'approved' ? act('suspend', 'Suspend') : ''}
+          ${act('payout', 'Record payout', u.status === 'approved' ? 'btn-tint' : 'btn-secondary').replace('data-uact', `data-balance="${u.money.balance}" data-uact`)}
+          ${u.fee.status === 'due' ? act('feepaid', 'Mark fee paid', 'btn-tint') + act('waive', 'Waive fee') : ''}
           <a class="btn btn-sm btn-secondary" href="tel:${esc(u.phone)}">Call</a>
-          <button type="button" class="btn btn-sm btn-primary" data-user="${esc(u.user)}" data-uact="payout" data-balance="${u.money.balance}">Record payout</button>
-          ${u.fee.status === 'due' ? `<button type="button" class="btn btn-sm btn-tint" data-user="${esc(u.user)}" data-uact="feepaid">Mark fee paid</button>
-            <button type="button" class="btn btn-sm btn-secondary" data-user="${esc(u.user)}" data-uact="waive">Waive fee</button>` : ''}
-          <button type="button" class="btn btn-sm btn-danger" data-user="${esc(u.user)}" data-uact="remove">Remove</button>
+          ${act('remove', 'Remove', 'btn-danger')}
         </div>
-      </div>`;
-  }).join('') : '<p class="empty-state">No sellers yet. Sellers register from the "Sell on Kripfresh" link in the shop footer.</p>';
+      </div>` : ''}`;
+  };
+  $('#sellerList').innerHTML = list.length ? `
+    <div class="sl-row sl-headrow" aria-hidden="true"><span>Seller</span><span>Plan</span><span>Status</span><span>Products</span><span>Sales</span><span>Wallet</span><span>Joined</span></div>
+    ${list.map(row).join('')}`
+    : `<p class="empty-state">${sellersAll.length ? 'No sellers here.' : 'No sellers yet. Sellers register from the "Sell on Kripfresh" link in the shop footer.'}</p>`;
+  const real = sellersAll.filter(u => u.fee.status === 'paid' && !u.fee.test);
+  $('#feesTotal').textContent = inr(real.reduce((s, u) => s + (u.fee.amount || 0), 0));
+  $('#feesBreak').textContent = `${real.length} paid · ${sellersAll.filter(u => u.fee.status === 'waived').length} waived · ${sellersAll.filter(u => u.fee.status === 'due').length} due`;
+}
+
+function renderCommission(c) {
+  if (!c) return;
+  $('#cmLow').value = c.lowPct;
+  $('#cmLimit').value = c.limit;
+  $('#cmHigh').value = c.highPct;
+  $('#commSummary').textContent = c.none ? 'No commission: sellers get 100% of each sale' : `You keep ${c.rule}`;
+  $('#commShort').textContent = c.none ? 'no commission' : `${c.range} commission`;
+}
+
+function renderUsers(users, extra = {}) {
+  sellersAll = users.filter(u => u.seller);
+  if (extra.review !== undefined) $('#reviewCount').textContent = extra.review;
+  renderCommission(extra.commission);
+  renderSellers();
   users = users.filter(u => !u.seller);
   $('#userList').innerHTML = `
     <div class="user-row user-head" aria-hidden="true"><span>Username</span><span>Portal</span><span>Added</span><span></span></div>
@@ -1213,6 +1279,17 @@ if (PORTAL === 'admin') {
         renderUsers(users);
         return toast('Payout recorded. The seller sees it in Earnings.');
       }
+      if (['approve', 'reject', 'suspend'].includes(b.dataset.uact)) {
+        const status = { approve: 'approved', reject: 'rejected', suspend: 'suspended' }[b.dataset.uact];
+        let note = '';
+        if (status !== 'approved') {
+          note = window.prompt(status === 'rejected' ? `Reject "${user}"? Give a reason (the seller sees it):` : `Suspend "${user}"? Their products leave the shop and they cannot sign in. Reason (the seller sees it):`, '');
+          if (note === null) return;
+        }
+        const { users } = await api(`/api/staff/sellers/${encodeURIComponent(user)}/status`, { method: 'POST', body: { status, note } });
+        renderUsers(users);
+        return toast({ approved: `"${user}" approved. Their approved products are now in the shop.`, rejected: `"${user}" rejected`, suspended: `"${user}" suspended` }[status]);
+      }
       if (b.dataset.uact === 'feepaid' || b.dataset.uact === 'waive') {
         const paid = b.dataset.uact === 'feepaid';
         if (!window.confirm(paid ? `Record that "${user}" paid the registration fee (cash or UPI to the shop)?` : `Waive the registration fee for "${user}"?`)) return;
@@ -1238,7 +1315,88 @@ if (PORTAL === 'admin') {
     }
   };
   $('#userList').addEventListener('click', onUserAction);
-  $('#sellerList').addEventListener('click', onUserAction);
+  $('#sellerList').addEventListener('click', e => {
+    const o = e.target.closest('[data-sopen]');
+    if (o) {
+      const u = o.dataset.sopen;
+      if (openSellers.has(u)) openSellers.delete(u); else openSellers.add(u);
+      return renderSellers();
+    }
+    onUserAction(e);
+  });
+  $('#sellerFilter').addEventListener('click', e => {
+    const b = e.target.closest('[data-sf]');
+    if (!b) return;
+    sellerFilter = b.dataset.sf;
+    renderSellers();
+  });
+  $('#commissionForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('#cmErr').textContent = '';
+    try {
+      const { commission } = await api('/api/staff/commission', { method: 'PUT', body: { lowPct: val('cmLow'), limit: val('cmLimit'), highPct: val('cmHigh') } });
+      renderCommission(commission);
+      toast('Commission saved. New orders use it.');
+    } catch (err) {
+      $('#cmErr').textContent = err.message;
+    }
+  });
+
+  // ---------- listing review ----------
+  document.body.insertAdjacentHTML('beforeend', `
+    <dialog id="reviewDlg" class="modal review-dlg" aria-labelledby="rvTitle">
+      <div class="modal-head"><h2 id="rvTitle">Listing review</h2>
+        <button type="button" class="icon-btn" data-rv="close" aria-label="Close">${icon('x')}</button></div>
+      <div class="modal-body" id="rvBody"></div>
+    </dialog>`);
+  const rvDlg = $('#reviewDlg');
+  const detailLine = (k, v) => (v ? `<p><b>${k}:</b> ${esc(v)}</p>` : '');
+  async function loadReview() {
+    $('#rvBody').innerHTML = '<p class="muted">Loading…</p>';
+    try {
+      const { products } = await api('/api/staff/listings/review');
+      $('#reviewCount').textContent = products.length;
+      $('#rvBody').innerHTML = products.length ? products.map(p => `
+        <article class="rv-item">
+          <img src="${esc(p.img)}" alt="" width="96" height="96" loading="lazy" />
+          <div class="rv-info">
+            <b>${esc(p.name)}</b>
+            <span class="cell-sub">${esc(p.shopName)}${p.sellerStatus !== 'approved' ? ` · seller ${esc((SELLER_STATUS[p.sellerStatus] || [p.sellerStatus])[0].toLowerCase())}` : ''} · ${esc(p.deptName)}${p.size ? ' · ' + esc(p.size) : ''}</span>
+            <span>${inr(p.price)}${p.mrp > p.price ? ` <s class="muted">${inr(p.mrp)}</s>` : ''}${p.stock !== null && p.stock !== undefined ? ` · ${esc(String(p.stock))} in stock` : ''}</span>
+            <details class="rv-more"><summary>Details</summary>
+              ${detailLine('Brand', p.brand)}${detailLine('Description', p.description)}${(p.features || []).length ? `<p><b>Key features:</b> ${p.features.map(esc).join(' · ')}</p>` : ''}
+              ${detailLine('Shelf life', p.shelfLife)}${detailLine('Origin', p.origin)}${detailLine('Manufacturer', p.manufacturer)}${detailLine('Ingredients', p.ingredients)}
+            </details>
+          </div>
+          <div class="rv-actions">
+            <button type="button" class="btn btn-sm btn-primary" data-rvid="${esc(p.id)}" data-rvd="approved">Approve</button>
+            <button type="button" class="btn btn-sm btn-secondary" data-rvid="${esc(p.id)}" data-rvd="rejected">Reject</button>
+          </div>
+        </article>`).join('') : '<p class="empty-state">Nothing to review. New seller products and changed listings appear here.</p>';
+    } catch (err) {
+      $('#rvBody').innerHTML = `<p class="empty-state">${esc(err.message)}</p>`;
+    }
+  }
+  $('#reviewBtn').addEventListener('click', () => { rvDlg.showModal(); loadReview(); });
+  rvDlg.addEventListener('click', async e => {
+    if (e.target.closest('[data-rv="close"]')) return rvDlg.close();
+    const b = e.target.closest('[data-rvid]');
+    if (!b) return;
+    let note = '';
+    if (b.dataset.rvd === 'rejected') {
+      note = window.prompt('Why is this listing rejected? (the seller sees it, e.g. "Photo is blurry")', '');
+      if (note === null) return;
+    }
+    b.closest('.rv-item').querySelectorAll('button').forEach(x => { x.disabled = true; });
+    try {
+      await api(`/api/staff/products/${encodeURIComponent(b.dataset.rvid)}/review`, { method: 'POST', body: { decision: b.dataset.rvd, note } });
+      toast(b.dataset.rvd === 'approved' ? 'Approved' : 'Rejected. The seller sees why.');
+      await loadReview();
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+  rvDlg.addEventListener('close', () => loadVendors());
 
   $('#vendorsView').addEventListener('click', async e => {
     const b = e.target.closest('[data-copy]');
@@ -1361,3 +1519,8 @@ api('/api/staff/session').then(s => (s.signedIn ? signedIn(s) : showLogin())).ca
 
 // Installable as an app (Chrome/Edge menu → Install app; iPhone: Share → Add to Home Screen).
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+
+// The seller portal shows the commission the admin set.
+if (PORTAL === 'vendor') {
+  fetch('api/seller/info').then(r => (r.ok ? r.json() : null)).then(info => { if (info) applyCommission(info.commission); }).catch(() => {});
+}

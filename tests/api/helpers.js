@@ -43,6 +43,9 @@ async function startServer(env = {}) {
   const logs = [];
   const app = createApp(config, { log: m => logs.push(m) });
   await app.ready;
+  // The seed products' seller: an approved seller account, as the shop lists only approved sellers' products.
+  await app.store.addStaff('asha-stores', { role: 'seller', shopName: 'Asha Stores', name: 'Asha', phone: '9876500000', salt: 'x', hash: '00',
+    createdAt: '2026-12-01T00:00:00.000Z', status: 'approved', fee: { status: 'waived', amount: 0 }, payouts: [] });
   for (const p of SEED) await app.store.putProduct(p);
   const servers = {};
   const bases = {};

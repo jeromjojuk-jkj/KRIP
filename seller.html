@@ -108,16 +108,16 @@
     <section class="sp-hero" aria-labelledby="spTitle">
       <p class="sp-kicker">Kripfresh marketplace</p>
       <h1 id="spTitle">Sell your products on Kripfresh</h1>
-      <p class="lead">Pay a one-time registration fee of <b class="hl" data-fee>₹1,000</b>, list your products, and we pack and deliver your orders to customers near you. You keep <span class="hl">100% of every sale</span>: no commission.</p>
+      <p class="lead">Pay a one-time registration fee of <b class="hl" data-fee>₹1,000</b>, list your products, and we pack and deliver your orders to customers near you. <span data-comm-alt="Kripfresh keeps {rule}; the rest of every sale is yours.">You keep <span class="hl">100% of every sale</span>: no commission.</span></p>
       <div class="sp-actions">
         <a class="sp-btn primary" href="/seller/portal/#signup">Register as a seller</a>
         <a class="sp-btn ghost" href="/seller/portal/">Seller sign in</a>
       </div>
-      <div class="sp-hero-facts"><span>One-time fee, no monthly charges</span><span>0% commission</span><span>Pay online with UPI or card</span><span>Start listing right after payment</span></div>
+      <div class="sp-hero-facts"><span>One-time fee, no monthly charges</span><span data-comm-alt="{range} commission">0% commission</span><span>Pay online with UPI or card</span><span>Start listing right after payment</span></div>
     </section>
 
     <h2 class="sp-h2">Seller registration</h2>
-    <p class="sp-sub">One-time fee: no monthly charges and no commission on sales.</p>
+    <p class="sp-sub" data-comm-alt="One-time fee, no monthly charges, and {range} commission on sales.">One-time fee: no monthly charges and no commission on sales.</p>
     <div class="sp-plans">
       <article class="sp-plan main">
         <span class="sp-badge">Everything included</span>
@@ -132,14 +132,14 @@
           <li>Orders on your phone: pack and tap “ready”; we deliver</li>
           <li>Earnings page: what you sold, what is paid to you, what is due</li>
           <li>Payouts to your UPI ID or bank account</li>
-          <li><b>0% commission:</b> you keep the full selling price</li>
+          <li data-comm-alt="<b>{range} commission:</b> the rest of the selling price is yours"><b>0% commission:</b> you keep the full selling price</li>
         </ul>
         <a class="sp-btn primary" href="/seller/portal/#signup">Register and pay <span data-fee>₹1,000</span></a>
       </article>
       <article class="sp-plan sp-zero">
-        <p class="big">0%</p>
+        <p class="big" data-comm-alt="{range}">0%</p>
         <h3>commission on sales</h3>
-        <p>Sell a product for ₹100 and the full ₹100 is yours. There is no cut taken from your sales and no monthly fee to keep your products listed.</p>
+        <p data-comm-alt="Kripfresh keeps {rule}. There is no monthly fee to keep your products listed.">Sell a product for ₹100 and the full ₹100 is yours. There is no cut taken from your sales and no monthly fee to keep your products listed.</p>
         <p>The registration fee is paid once, online, when you open your account. You can start adding products straight after.</p>
       </article>
     </div>
@@ -167,7 +167,7 @@
     <h2 class="sp-h2">Questions</h2>
     <div class="sp-faq">
       <details><summary>Is the registration fee paid every month?</summary><p>No. It is paid once, when you open your seller account. There are no monthly charges.</p></details>
-      <details><summary>Does Kripfresh take a commission on my sales?</summary><p>No. There is no commission: you keep the full selling price of every product you sell.</p></details>
+      <details><summary>Does Kripfresh take a commission on my sales?</summary><p data-comm-alt="Yes: {rule}. It is taken from each sale when the order is delivered, and the rest goes to your wallet.">No. There is no commission: you keep the full selling price of every product you sell.</p></details>
       <details><summary>How do I pay the fee?</summary><p>Online, right after you register: UPI, debit or credit card, or net banking. If you would rather pay at the shop, contact us and the admin will activate your account.</p></details>
       <details><summary>Who delivers the orders?</summary><p>Kripfresh does. You pack your items and tap “Mark my items ready” in your account; our team picks up and delivers the order to the customer.</p></details>
       <details><summary>How do I receive my money?</summary><p>Add your UPI ID or bank account in your account. Your earnings for delivered orders are paid to you, and every payout is listed on your Earnings page.</p></details>
@@ -175,7 +175,7 @@
     </div>
 
     <section class="sp-end">
-      <div><h2>Ready to start selling?</h2><p>Register now: <span data-fee>₹1,000</span> one-time, 0% commission.</p></div>
+      <div><h2>Ready to start selling?</h2><p>Register now: <span data-fee>₹1,000</span> one-time, <span data-comm-alt="{range} commission">0% commission</span>.</p></div>
       <a class="sp-btn" href="/seller/portal/#signup">Register as a seller</a>
     </section>
   </div>
@@ -185,6 +185,13 @@
       if (!info || !Number.isFinite(info.fee)) return;
       const text = info.fee > 0 ? '₹' + info.fee.toLocaleString('en-IN') : '₹0';
       document.querySelectorAll('[data-fee]').forEach(el => { el.textContent = text; });
+      const c = info.commission;
+      const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+      if (c && !c.none) {
+        document.querySelectorAll('[data-comm-alt]').forEach(el => {
+          el.innerHTML = el.dataset.commAlt.replace(/\{range\}/g, esc(c.range)).replace(/\{rule\}/g, esc(c.rule));
+        });
+      }
     }).catch(() => {});
   </script>
 </body>

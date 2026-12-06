@@ -408,6 +408,20 @@ test('a seller registers from the shop footer, pays the fee, adds a product with
   await page.click('#pdSave');
   await page.waitForSelector('.mp-card');
   assert.match(await page.innerText('.mp-card'), /Fresh Paneer 200g[\s\S]*₹90/);
+  assert.match(await page.innerText('.mp-card'), /In review/);
+  assert.match(await page.innerText('#productsView'), /Your account is being reviewed/);
+
+  // The admin approves the new seller, then the listing, from the Sellers page.
+  const admin = await staffDashboard('owner');
+  await admin.page.click('[data-view="vendors"]');
+  await admin.page.click('#sellerFilter [data-sf="pending"]');
+  await admin.page.click('.sl-name:has-text("Meena Traders")');
+  await admin.page.click('[data-uact="approve"]');
+  await admin.page.waitForFunction(() => /approved/.test(document.querySelector('#toast').textContent));
+  await admin.page.click('#reviewBtn');
+  await admin.page.click('.rv-item:has-text("Fresh Paneer 200g") [data-rvd="approved"]');
+  await admin.page.waitForSelector('#rvBody .empty-state');
+  assert.deepEqual(admin.errors, []);
 
   const shop = await newPage({ geo: false });
   await shop.page.goto(server.base + '/');

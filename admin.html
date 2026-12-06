@@ -111,9 +111,48 @@
 
     <!-- Vendors -->
     <section id="vendorsView" hidden>
+      <div class="sl-head">
+        <div>
+          <h1 class="sl-title">Sellers</h1>
+          <p class="muted">Marketplace sellers: one-time registration fee, <span id="commShort">no commission</span> on sales, and Kripfresh packs and delivers their orders.</p>
+        </div>
+        <button type="button" class="btn btn-primary sl-review-btn" id="reviewBtn"><span>Listing review (<span id="reviewCount">0</span>)</span></button>
+      </div>
+      <p class="sl-note">Customers pay Kripfresh. Each seller's sale, minus any commission, goes into their wallet when the order is delivered. Sellers ask for their money; you send it and record the payout.</p>
+      <div class="sl-chips" id="sellerFilter" role="tablist" aria-label="Show sellers">
+        <button type="button" class="on" data-sf="all" role="tab">All <b>0</b></button>
+        <button type="button" data-sf="feedue" role="tab">Fee not paid <b>0</b></button>
+        <button type="button" data-sf="pending" role="tab">Needs review <b>0</b></button>
+        <button type="button" data-sf="approved" role="tab">Approved <b>0</b></button>
+        <button type="button" data-sf="rejected" role="tab">Rejected <b>0</b></button>
+        <button type="button" data-sf="suspended" role="tab">Suspended <b>0</b></button>
+      </div>
+      <div class="panel sl-table-panel"><div id="sellerList"></div></div>
+
+      <div class="sl-cards">
+        <div class="panel sl-card">
+          <h2>Plan fees received</h2>
+          <p class="sl-big" id="feesTotal">₹0</p>
+          <p class="muted small">Real payments only (test payments excluded).</p>
+          <p class="muted small" id="feesBreak"></p>
+        </div>
+        <form class="panel sl-card" id="commissionForm" novalidate>
+          <h2>Commission on sellers’ sales</h2>
+          <p class="sl-comm-now" id="commSummary">No commission: sellers get 100% of each sale</p>
+          <div class="sl-comm-grid">
+            <label class="field"><span class="field-label">% for products up to the limit</span><input id="cmLow" class="input" inputmode="decimal" /></label>
+            <label class="field"><span class="field-label">Price limit (₹)</span><input id="cmLimit" class="input" inputmode="decimal" /></label>
+            <label class="field"><span class="field-label">% above the limit</span><input id="cmHigh" class="input" inputmode="decimal" /></label>
+            <button type="submit" class="btn btn-primary">Save</button>
+          </div>
+          <p class="field-err" id="cmErr" role="alert"></p>
+          <p class="muted small">Charged on each product's selling price (per unit). The Sell on Kripfresh page and the seller portal show this automatically. Orders already placed keep the commission they were placed with.</p>
+        </form>
+      </div>
+
       <div class="panel share-panel">
         <div class="set-intro">
-          <h2>Sellers and staff</h2>
+          <h2>Links and shop staff</h2>
           <p class="muted">Sellers register from the seller page (linked in the shop footer), pay the one-time registration fee and list their own products. Shop staff use the same portal with an account you add below: they pack, send out and deliver every order. Neither can see settings, delivery margins or reports.</p>
         </div>
         <div class="links">
@@ -146,12 +185,6 @@
           <button type="submit" class="btn btn-primary">Add account</button>
         </div>
       </form>
-
-      <div class="panel">
-        <div class="panel-head"><h2>Sellers <span class="count-pill" id="sellerCount">0</span></h2></div>
-        <p class="muted small">Removing a seller also removes their products from the shop.</p>
-        <div id="sellerList"></div>
-      </div>
 
       <div class="panel">
         <div class="panel-head"><h2>Admin and shop staff</h2></div>

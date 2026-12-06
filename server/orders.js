@@ -19,7 +19,8 @@ function defaultSettings(catalog) {
   const s = catalog.store;
   return {
     pricing: { ...catalog.pricingDefaults },
-    sellerFee: 1000, // one-time seller registration fee in rupees (0 = free); no commission on sales
+    sellerFee: 1000, // one-time seller registration fee in rupees (0 = free)
+    commission: { lowPct: 0, limit: 100, highPct: 0 }, // % of each seller sale the shop keeps (0 = none)
     pickup: { name: s.name, address: s.address, pin: s.pin, lat: s.lat, lon: s.lon, phone: '', email: '' },
   };
 }

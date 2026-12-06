@@ -76,13 +76,13 @@ test('a new database is set up once: settings and the first sign-ins', async () 
   try {
     await Promise.all([x.app.ready, y.app.ready]);
     const staff = await x.app.store.listStaff();
-    assert.deepEqual(Object.keys(staff).sort(), ['owner', 'shop']);
+    assert.deepEqual(Object.keys(staff).filter(u => u !== 'asha-stores').sort(), ['owner', 'shop']); // + the test seller
     assert.ok(await y.app.store.getSettings());
     await x.login('owner');
     await x.call('DELETE', '/api/staff/users/shop', undefined, { as: 'owner' });
     const z = await startServer(env); // a later cold start must not bring the removed account back
     await z.app.ready;
-    assert.deepEqual(Object.keys(await z.app.store.listStaff()), ['owner']);
+    assert.deepEqual(Object.keys(await z.app.store.listStaff()).filter(u => u !== 'asha-stores'), ['owner']);
     await z.close();
   } finally {
     await x.close();

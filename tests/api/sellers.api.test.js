@@ -21,6 +21,16 @@ async function register(s, over = {}, as = over.username || 'ravi') {
   assert.equal(r.status, 201, JSON.stringify(r.data));
   await payFee(s, as);
 }
+/** The admin approves every waiting seller and listing (new sellers and their products wait for review). */
+async function approveAll(s) {
+  await s.login('owner');
+  for (const u of (await s.get('/api/staff/users', { as: 'owner' })).data.users) {
+    if (u.seller && u.status === 'pending') await s.post(`/api/staff/sellers/${u.user}/status`, { status: 'approved' }, { as: 'owner' });
+  }
+  for (const p of (await s.get('/api/staff/listings/review', { as: 'owner' })).data.products) {
+    await s.post(`/api/staff/products/${p.id}/review`, { decision: 'approved' }, { as: 'owner' });
+  }
+}
 const oil = over => ({ name: 'Groundnut Oil 1L', dept: 'staples', price: 180, mrp: 200, size: '1 L', image: WEBP, type: 'image/webp', ...over });
 const shopCatalog = async s => {
   const sandbox = { window: {} };
@@ -76,6 +86,7 @@ test('a seller registers, pays the ₹1,000 fee, lists a product with a photo an
   assert.equal((await s.post('/api/seller/products', oil({ dept: 'nope' }), { as: 'ravi' })).status, 400);
 
   const made = await s.post('/api/seller/products', oil(), { as: 'ravi' });
+  await approveAll(s);
   assert.equal(made.status, 201, JSON.stringify(made.data));
   const id = made.data.product.id;
   const listed = (await shopCatalog(s)).find(p => p[0] === id);
@@ -101,6 +112,7 @@ test('a seller sees only their own lines of an order, never the customer; the sh
   t.after(() => s.close());
   await register(s);
   const { id } = (await s.post('/api/seller/products', oil(), { as: 'ravi' })).data.product;
+  await approveAll(s);
   const order = await s.post('/api/orders', orderBody({ items: [{ id, qty: 1 }, { id: PICKLE.id, qty: 2 }] }));
   assert.equal(order.status, 201, JSON.stringify(order.data));
 
@@ -139,6 +151,7 @@ test('stock quantity: orders take it off, cancelling puts it back, and nobody ca
   t.after(() => s.close());
   await register(s);
   const { id } = (await s.post('/api/seller/products', oil({ stock: 3 }), { as: 'ravi' })).data.product;
+  await approveAll(s);
   assert.equal((await shopCatalog(s)).find(p => p[0] === id)[9], 3, 'the shop knows how many are left');
 
   const tooMany = await s.post('/api/orders', orderBody({ items: [{ id, qty: 4 }] }));
@@ -161,6 +174,7 @@ test("the admin adds shop products and can change any seller's price, size and s
   t.after(() => s.close());
   await register(s);
   const { id } = (await s.post('/api/seller/products', oil(), { as: 'ravi' })).data.product;
+  await approveAll(s);
   await s.login('owner');
   const r = await s.put(`/api/staff/products/${id}`, { price: 175, mrp: 199, size: '1 litre', stock: 12 }, { as: 'owner' });
   assert.equal(r.status, 200, JSON.stringify(r.data));
@@ -195,7 +209,7 @@ test('the shop carries the seller page and the seller portal, so the footer link
   assert.equal(page.status, 200);
   assert.match(page.text, /Sell your products on Kripfresh/);
   assert.match(page.text, /href="\/seller\/portal\/#signup"/);
-  assert.deepEqual((await s.call('GET', '/api/seller/info', undefined, { site: 'shop' })).data, { fee: 1000, commission: 0, onlinePayment: true });
+  assert.deepEqual((await s.call('GET', '/api/seller/info', undefined, { site: 'shop' })).data, { fee: 1000, commission: { lowPct: 0, limit: 100, highPct: 0, none: true, range: '0%', rule: 'no commission' }, onlinePayment: true });
 
   const redirect = await fetch(s.base + '/seller/portal', { redirect: 'manual' });
   assert.equal(redirect.status, 301);
@@ -230,6 +244,7 @@ test('seller account: dashboard, profile and payout details, earnings with no co
   t.after(() => s.close());
   await register(s);
   const { id } = (await s.post('/api/seller/products', oil({ stock: 4 }), { as: 'ravi' })).data.product;
+  await approveAll(s);
   const o1 = (await s.post('/api/orders', orderBody({ items: [{ id, qty: 2 }, { id: PICKLE.id, qty: 1 }] }))).data.order;
   await s.post('/api/orders', orderBody({ items: [{ id, qty: 1 }] }));
 
@@ -262,7 +277,7 @@ test('seller account: dashboard, profile and payout details, earnings with no co
   delivered.status = 'delivered';
   await s.app.store.putOrder(delivered);
   let e = (await s.get('/api/seller/earnings', { as: 'ravi' })).data;
-  assert.deepEqual(e.money, { earned: 360, pending: 180, orders: 2, paidOut: 0, balance: 360, commission: 0 });
+  assert.deepEqual(e.money, { earned: 360, pending: 180, orders: 2, paidOut: 0, balance: 360, sales: 360, commission: 0, units: 2 });
   assert.equal((await s.post('/api/staff/sellers/ravi/payouts', { amount: 0 }, { as: 'owner' })).status, 400);
   assert.equal((await s.post('/api/staff/sellers/ravi/payouts', { amount: 300, ref: 'UPI 4411' }, { as: 'owner' })).status, 200);
   assert.equal((await s.post('/api/staff/sellers/ravi/payouts', { amount: 300 }, { as: 'ravi' })).status, 404, 'admin only');
@@ -324,6 +339,8 @@ test('product page: every detail the seller gives and stock left, but not who se
   }), { as: 'ravi' });
   assert.equal(made.status, 201, JSON.stringify(made.data));
   const { id } = made.data.product;
+  assert.equal((await s.get(`/api/products/${id}`)).status, 404, 'not shown before the admin approves it');
+  await approveAll(s);
 
   const r = await s.get(`/api/products/${id}`);
   assert.equal(r.status, 200);
@@ -374,4 +391,92 @@ test('deleting several products at once: sellers only their own, the admin any',
   assert.equal((await s.get('/api/staff/products', { as: 'owner' })).data.products.length, SEED.length - 1);
   assert.equal((await shopCatalog(s)).some(p => [b, own, SEED[0].id].includes(String(p[0]))), false, 'gone from the shop');
   assert.equal((await s.post('/api/staff/products/delete', { ids: [a] }, { as: 'ravi' })).status, 404, 'admin route is not on the seller portal');
+});
+
+
+test('new sellers wait for approval; the admin approves, rejects or suspends them', async t => {
+  const s = await startServer();
+  t.after(() => s.close());
+  await register(s);
+  const me = (await s.get('/api/staff/me', { as: 'ravi' })).data;
+  assert.equal(me.status, 'pending');
+  const { id } = (await s.post('/api/seller/products', oil(), { as: 'ravi' })).data.product;
+  await s.login('owner');
+  const review = (await s.get('/api/staff/listings/review', { as: 'owner' })).data.products;
+  assert.deepEqual(review.map(p => [p.id, p.shopName, p.sellerStatus]), [[id, 'Ravi Stores', 'pending']]);
+  // Approving the listing is not enough while the seller is still waiting.
+  await s.post(`/api/staff/products/${id}/review`, { decision: 'approved' }, { as: 'owner' });
+  assert.equal((await shopCatalog(s)).some(p => p[0] === id), false, 'seller not approved yet');
+  const users = (await s.post('/api/staff/sellers/ravi/status', { status: 'approved' }, { as: 'owner' })).data.users;
+  assert.equal(users.find(u => u.user === 'ravi').status, 'approved');
+  assert.deepEqual(users.find(u => u.user === 'ravi').listings, { live: 1, review: 0, rejected: 0 });
+  assert.equal((await shopCatalog(s)).some(p => p[0] === id), true, 'listed once both are approved');
+
+  // Suspended: off the shop, signed out, cannot sign in.
+  await s.post('/api/staff/sellers/ravi/status', { status: 'suspended', note: 'Late orders' }, { as: 'owner' });
+  assert.equal((await shopCatalog(s)).some(p => p[0] === id), false);
+  assert.equal((await s.get('/api/seller/products', { as: 'ravi' })).status, 401, 'signed out');
+  const login = await s.post('/api/staff/login', { username: 'ravi', password: 'ravi-pass-1' }, { site: 'vendor' });
+  assert.equal(login.status, 403);
+  assert.match(login.data.error, /suspended/);
+
+  // Rejected: can sign in to read why, but cannot list.
+  await s.post('/api/staff/sellers/ravi/status', { status: 'rejected', note: 'No FSSAI licence' }, { as: 'owner' });
+  await s.login('ravi', 'ravi-pass-1');
+  const rej = (await s.get('/api/staff/me', { as: 'ravi' })).data;
+  assert.deepEqual([rej.status, rej.statusNote], ['rejected', 'No FSSAI licence']);
+  assert.equal((await s.post('/api/seller/products', oil({ name: 'Sesame Oil' }), { as: 'ravi' })).status, 403);
+  assert.equal((await s.post('/api/staff/sellers/ravi/status', { status: 'nope' }, { as: 'owner' })).status, 400);
+});
+
+test('listing review: new products and content edits wait; price changes do not; a rejection says why', async t => {
+  const s = await startServer();
+  t.after(() => s.close());
+  await register(s);
+  const { id } = (await s.post('/api/seller/products', oil(), { as: 'ravi' })).data.product;
+  await approveAll(s);
+  assert.equal((await shopCatalog(s)).find(p => p[0] === id)[3], 180);
+  await s.put(`/api/seller/products/${id}`, { price: 170 }, { as: 'ravi' });
+  assert.equal((await shopCatalog(s)).find(p => p[0] === id)[3], 170, 'a price change goes live straight away');
+  await s.put(`/api/seller/products/${id}`, { name: 'Best Groundnut Oil 1L' }, { as: 'ravi' });
+  assert.equal((await shopCatalog(s)).some(p => p[0] === id), false, 'a new name waits for review');
+  assert.equal((await s.get('/api/seller/products', { as: 'ravi' })).data.products[0].review, 'pending');
+  const r = await s.post(`/api/staff/products/${id}/review`, { decision: 'rejected', note: 'Blurry photo' }, { as: 'owner' });
+  assert.equal(r.data.review, 'rejected');
+  const mine = (await s.get('/api/seller/products', { as: 'ravi' })).data.products[0];
+  assert.deepEqual([mine.review, mine.reviewNote], ['rejected', 'Blurry photo']);
+  assert.equal((await s.get('/api/staff/listings/review', { as: 'owner' })).data.products.length, 0);
+  // The admin's own products never wait.
+  const own = await s.post('/api/staff/products', oil({ name: 'Shop Rice 1kg' }), { as: 'owner' });
+  assert.equal((await shopCatalog(s)).some(p => p[0] === own.data.product.id), true);
+  assert.equal((await s.post(`/api/staff/products/${own.data.product.id}/review`, { decision: 'rejected' }, { as: 'owner' })).status, 404);
+});
+
+test('commission: one % up to a price limit, another above it; orders keep the rate they were placed with', async t => {
+  const s = await startServer();
+  t.after(() => s.close());
+  await register(s);
+  const cheap = (await s.post('/api/seller/products', oil({ name: 'Salt 1kg', price: 30, mrp: 30 }), { as: 'ravi' })).data.product.id;
+  const dear = (await s.post('/api/seller/products', oil(), { as: 'ravi' })).data.product.id; // ₹180
+  await approveAll(s);
+  const bad = await s.put('/api/staff/commission', { lowPct: 60, limit: 100, highPct: 5 }, { as: 'owner' });
+  assert.equal(bad.status, 400);
+  const set = await s.put('/api/staff/commission', { lowPct: 5, limit: 100, highPct: 10 }, { as: 'owner' });
+  assert.equal(set.status, 200);
+  assert.equal(set.data.commission.rule, '5% of the selling price on products up to ₹100, 10% above ₹100');
+  assert.equal((await s.call('GET', '/api/seller/info', undefined, { site: 'shop' })).data.commission.range, '5%–10%');
+
+  const placed = await s.post('/api/orders', orderBody({ items: [{ id: cheap, qty: 2 }, { id: dear, qty: 1 }, { id: PICKLE.id, qty: 1 }] }));
+  assert.equal(placed.status, 201, JSON.stringify(placed.data));
+  // A later change does not touch orders already placed.
+  await s.put('/api/staff/commission', { lowPct: 0, limit: 100, highPct: 0 }, { as: 'owner' });
+  const oid = placed.data.order.id;
+  await s.login('shop');
+  await s.post(`/api/staff/orders/${oid}/out-for-delivery`, {}, { as: 'shop' });
+  await s.post(`/api/staff/orders/${oid}/delivered`, {}, { as: 'shop' });
+  // 2 × ₹30 at 5% = ₹3, ₹180 at 10% = ₹18: ₹21 commission on ₹240 of sales.
+  const ravi = (await s.get('/api/staff/users', { as: 'owner' })).data.users.find(u => u.user === 'ravi');
+  assert.deepEqual([ravi.money.sales, ravi.money.commission, ravi.money.earned, ravi.money.units, ravi.money.balance], [240, 21, 219, 3, 219]);
+  const order = (await s.get('/api/seller/orders', { as: 'ravi' })).data.orders[0];
+  assert.deepEqual([order.total, order.commission], [240, 21]);
 });

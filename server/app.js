@@ -76,9 +76,41 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
 
   async function freshProducts(force = false) {
     if (!force && Date.now() - productsAt < SETTINGS_FRESH_MS) return;
-    catalog.setProducts(await store.listProducts());
+    const [list, staff] = await Promise.all([store.listProducts(), store.listStaff()]);
+    catalog.setProducts(list.filter(p => listed(p, staff)));
     productsAt = Date.now();
   }
+
+  // ---------- seller approval and listing review ----------
+  // A seller is "pending" until the admin approves them; they can then be suspended (no sign-in, products hidden) or
+  // rejected. Sellers who joined before approval existed count as approved.
+  const sellerStatus = r => r?.status || (r?.suspended ? 'suspended' : 'approved');
+  // A seller's product needs the admin's approval before it shows in the shop (products from before: approved).
+  const reviewOf = p => p.review || 'approved';
+  /** Shown in the shop: the shop's own products, and approved products of approved sellers. */
+  function listed(p, staff) {
+    if (p.seller === SHOP_SELLER) return true;
+    const r = staff[p.seller];
+    return Boolean(r) && sellerStatus(r) === 'approved' && reviewOf(p) === 'approved';
+  }
+
+  // ---------- commission: a % of each seller sale (by the product's selling price per unit) ----------
+  const commissionOf = s => ({ lowPct: 0, limit: 100, highPct: 0, ...(s.commission || {}) });
+  const pctFor = (price, c) => (price <= c.limit ? c.lowPct : c.highPct);
+  const lineCommission = i => P.round2(i.total * (i.commissionPct || 0) / 100);
+  /** Words for the seller page and the seller portal. */
+  function commissionText(c) {
+    const pc = n => `${Number(n.toFixed(2))}%`;
+    const none = !c.lowPct && !c.highPct;
+    const same = c.lowPct === c.highPct;
+    return {
+      ...c, none,
+      range: none ? '0%' : same ? pc(c.lowPct) : `${pc(Math.min(c.lowPct, c.highPct))}–${pc(Math.max(c.lowPct, c.highPct))}`,
+      rule: none ? 'no commission' : same ? `${pc(c.lowPct)} of the selling price`
+        : `${pc(c.lowPct)} of the selling price on products up to ${rupeesOf(c.limit)}, ${pc(c.highPct)} above ${rupeesOf(c.limit)}`,
+    };
+  }
+  const rupeesOf = n => '₹' + Number(n).toLocaleString('en-IN');
 
   // A new database gets the default settings and the first two sign-ins.
   const ready = (async () => {
@@ -206,6 +238,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const customer = O.validCustomer(body.customer);
     const address = O.validAddress(body.address, catalog);
     const items = O.pricedItems(body.items, catalog);
+    const comm = commissionOf(await settings());
+    for (const i of items) if (i.seller && i.seller !== SHOP_SELLER) i.commissionPct = pctFor(i.price, comm);
     const out = new Set(await outIds());
     const gone = items.filter(i => out.has(i.id));
     if (gone.length) {
@@ -333,14 +367,17 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (await limits.blocked('login', ip)) throw new HttpError(429, 'Too many attempts, please wait a minute');
     const user = String(body.username || '').trim().toLowerCase();
     const record = USERNAME.test(user) ? await store.getStaff(user) : null;
-    const ok = checkPassword(String(body.password || ''), record) && PORTALS[site].roles.includes(record.role) && !record.suspended;
+    const ok = checkPassword(String(body.password || ''), record) && PORTALS[site].roles.includes(record.role);
     if (!ok) {
       await limits.hit('login', ip); // only failed attempts count towards the limit
       throw new HttpError(401, 'Wrong username or password');
     }
+    if (record.role === ROLES.seller && sellerStatus(record) === 'suspended') {
+      throw new HttpError(403, 'This seller account is suspended. Please contact Kripfresh.');
+    }
     const token = await sessions.start(user, record.role, site);
     res.setHeader('Set-Cookie', cookie(PORTALS[site].cookie, token, { maxAge: sessions.maxAgeSeconds, secure: config.cookieSecure }));
-    return { user, role: record.role, portal: site };
+    return { user, role: record.role, portal: site, ...(record.role === ROLES.seller ? { status: sellerStatus(record), statusNote: record.statusNote || '' } : {}) };
   }, { sites: ['admin', 'vendor'] });
 
   route('POST', '/api/staff/logout', async ({ req, res, site }) => {
@@ -351,7 +388,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
 
   const whoAmI = async (staff, site) => {
     const r = staff.role === ROLES.seller ? await store.getStaff(staff.user) : null;
-    return { user: staff.user, role: staff.role, portal: site, ...(r ? { shopName: r.shopName, fee: feeView(r, feeOfSettings(await settings())) } : {}) };
+    return { user: staff.user, role: staff.role, portal: site, ...(r ? { shopName: r.shopName, fee: feeView(r, feeOfSettings(await settings())),
+      status: sellerStatus(r), statusNote: r.statusNote || '' } : {}) };
   };
   route('GET', '/api/staff/me', ({ staff, site }) => whoAmI(staff, site), { staff: 'all' });
   // Same, but "not signed in" is a normal answer (200), so opening the sign-in page logs no error.
@@ -365,8 +403,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   const feeSettled = r => ['paid', 'waived'].includes(r?.fee?.status);
   const rupees = n => '₹' + Number(n).toLocaleString('en-IN');
 
-  // What the seller page in the shop shows: the fee, and that there is no commission.
-  route('GET', '/api/seller/info', async () => ({ fee: feeOfSettings(await settings()), commission: 0, onlinePayment: Boolean(payments) }),
+  // What the seller page in the shop shows: the fee and the commission.
+  route('GET', '/api/seller/info', async () => ({ fee: feeOfSettings(await settings()), commission: commissionText(commissionOf(await settings())), onlinePayment: Boolean(payments) }),
     { sites: ['shop', 'vendor'] });
 
   route('POST', '/api/seller/signup', async ({ body, ip, res, site }) => {
@@ -388,14 +426,14 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const amount = feeOfSettings(await settings());
     const now = new Date().toISOString();
     const made = await store.addStaff(user, {
-      role: ROLES.seller, shopName, name, phone, email, ...hashPassword(password), createdAt: now,
+      role: ROLES.seller, shopName, name, phone, email, ...hashPassword(password), createdAt: now, status: 'pending',
       fee: amount > 0 ? { status: 'due', amount } : { status: 'waived', amount: 0, at: now, note: 'Free registration' },
       payouts: [],
     });
     if (!made) throw new HttpError(409, 'That username is already taken');
     const token = await sessions.start(user, ROLES.seller, site);
     res.setHeader('Set-Cookie', cookie(PORTALS[site].cookie, token, { maxAge: sessions.maxAgeSeconds, secure: config.cookieSecure }));
-    return [201, { user, role: ROLES.seller, portal: site, shopName, fee: (await store.getStaff(user)).fee }];
+    return [201, { user, role: ROLES.seller, portal: site, shopName, fee: (await store.getStaff(user)).fee, status: 'pending', statusNote: '' }];
   }, { sites: ['vendor'] });
 
   async function sellerRecord(user) {
@@ -421,7 +459,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
 
   function markFeePaid(r, paymentId, via) {
     if (feeSettled(r)) return false;
-    r.fee = { ...r.fee, status: 'paid', paymentId, paidAt: new Date().toISOString(), via };
+    r.fee = { ...r.fee, status: 'paid', paymentId, paidAt: new Date().toISOString(), via, ...(payments?.name === 'mock' ? { test: true } : {}) };
     return true;
   }
 
@@ -451,6 +489,22 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { users: await accounts() };
   }, { staff: 'owner' });
 
+  route('POST', '/api/staff/sellers/:user/status', async ({ params, body, staff }) => {
+    const r = await sellerRecord(params.user);
+    const status = String(body.status || '');
+    if (!['approved', 'rejected', 'suspended'].includes(status)) throw new HttpError(400, 'Choose approve, reject or suspend');
+    const note = String(body.note || '').trim().slice(0, 200);
+    r.status = status;
+    r.statusNote = status === 'approved' ? '' : note;
+    r.statusAt = new Date().toISOString();
+    r.statusBy = staff.user;
+    delete r.suspended;
+    await store.putStaff(params.user, r);
+    if (status === 'suspended') await sessions.endAllFor(params.user);
+    await freshProducts(true);
+    return { users: await accounts() };
+  }, { staff: 'owner' });
+
   route('POST', '/api/staff/sellers/:user/payouts', async ({ params, body, staff }) => {
     const r = await sellerRecord(params.user);
     const amount = Number(body.amount);
@@ -461,26 +515,38 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { users: await accounts() };
   }, { staff: 'owner' });
 
-  /** Each seller's money: delivered sales (earned), sales still on the way (pending), order count. No commission. */
+  /** Each seller's money: delivered sales after commission (earned), sales still on the way (pending), order count. */
   async function sellerSales() {
     const all = await store.ordersSince('2000-01-01T00:00:00.000Z');
     const by = {};
     for (const o of all) {
       if (o.status === 'awaiting_payment' || o.status === 'cancelled') continue;
       const sums = {};
-      for (const i of o.items) if (i.seller && i.qty > 0) sums[i.seller] = (sums[i.seller] || 0) + i.total;
-      for (const [user, total] of Object.entries(sums)) {
-        const m = (by[user] ||= { earned: 0, pending: 0, orders: 0 });
+      for (const i of o.items) {
+        if (!i.seller || !(i.qty > 0)) continue;
+        const s = (sums[i.seller] ||= { total: 0, commission: 0, units: 0 });
+        s.total += i.total;
+        s.commission += lineCommission(i);
+        s.units += i.kg ? 1 : i.qty;
+      }
+      for (const [user, s] of Object.entries(sums)) {
+        const m = (by[user] ||= { earned: 0, pending: 0, orders: 0, sales: 0, commission: 0, units: 0 });
         m.orders += 1;
-        if (o.status === 'delivered') m.earned += total; else m.pending += total;
+        if (o.status === 'delivered') {
+          m.earned += s.total - s.commission;
+          m.sales += s.total;
+          m.commission += s.commission;
+          m.units += s.units;
+        } else m.pending += s.total - s.commission;
       }
     }
     return by;
   }
   function moneyOf(r, sales) {
-    const m = sales || { earned: 0, pending: 0, orders: 0 };
+    const m = { earned: 0, pending: 0, orders: 0, sales: 0, commission: 0, units: 0, ...sales };
     const paidOut = P.round2((r.payouts || []).reduce((s, p) => s + p.amount, 0));
-    return { earned: P.round2(m.earned), pending: P.round2(m.pending), orders: m.orders, paidOut, balance: P.round2(m.earned - paidOut), commission: 0 };
+    return { earned: P.round2(m.earned), pending: P.round2(m.pending), orders: m.orders, paidOut, balance: P.round2(m.earned - paidOut),
+      sales: P.round2(m.sales), commission: P.round2(m.commission), units: m.units };
   }
 
   const accountView = r => ({
@@ -653,6 +719,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const seller = owner ? SHOP_SELLER : staff.user;
     if (!owner) {
       const rec = await store.getStaff(staff.user);
+      if (['rejected', 'suspended'].includes(sellerStatus(rec))) throw new HttpError(403, 'Your seller account cannot list products. Please contact Kripfresh.');
       if (!feeSettled(rec)) throw new HttpError(402, `Pay the one-time ${rupees(feeOfSettings(await settings()))} registration fee to start listing products`);
     }
     const mine = (await store.listProducts()).filter(p => p.seller === seller).length;
@@ -662,7 +729,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const r = owner ? null : await store.getStaff(staff.user);
     const now = new Date().toISOString();
     const p = { id: 'p' + crypto.randomBytes(5).toString('hex'), seller, sellerName: owner ? 'Kripfresh' : r?.shopName || staff.user,
-      ...fields, photo: photo.v, createdAt: now, updatedAt: now };
+      ...fields, photo: photo.v, createdAt: now, updatedAt: now, ...(owner ? {} : { review: 'pending' }) };
     await store.setPhoto(p.id, { v: photo.v, type: photo.type, at: now, by: staff.user }, photo.buf.toString('base64'));
     await store.putProduct(p);
     await freshProducts(true);
@@ -672,6 +739,11 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   async function editProduct(id, body, staff) {
     const old = await myProduct(id, staff);
     const p = { ...old, ...productFields(body, old), updatedAt: new Date().toISOString() };
+    // A seller changing what the listing says or shows sends it back for review; price and stock changes do not.
+    const CONTENT = ['name', 'dept', 'size', 'kg', 'brand', 'description', 'shelfLife', 'origin', 'manufacturer', 'ingredients'];
+    const contentChanged = body.image !== undefined || CONTENT.some(k => JSON.stringify(p[k] ?? '') !== JSON.stringify(old[k] ?? ''))
+      || JSON.stringify(p.features || []) !== JSON.stringify(old.features || []);
+    if (staff.role === ROLES.seller && contentChanged) { p.review = 'pending'; delete p.reviewNote; }
     if (body.image !== undefined) {
       const photo = photoFrom(body);
       await store.setPhoto(p.id, { v: photo.v, type: photo.type, at: p.updatedAt, by: staff.user }, photo.buf.toString('base64'));
@@ -721,8 +793,9 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const items = o.items.filter(i => i.seller === user && i.qty > 0);
     return {
       id: o.id, createdAt: o.createdAt, status: o.status, statusLabel: O.customerView(o).statusLabel, area: o.address.areaName,
-      items: items.map(i => ({ id: i.id, name: i.name, qty: i.qty, qtyText: i.qtyText, total: i.total })),
-      total: P.round2(items.reduce((s, i) => s + i.total, 0)), ready: o.ready?.[user] || null,
+      items: items.map(i => ({ id: i.id, name: i.name, qty: i.qty, qtyText: i.qtyText, total: i.total, commission: lineCommission(i) })),
+      total: P.round2(items.reduce((s, i) => s + i.total, 0)), commission: P.round2(items.reduce((s, i) => s + lineCommission(i), 0)),
+      ready: o.ready?.[user] || null,
     };
   }
   route('GET', '/api/seller/orders', async ({ staff }) => {
@@ -866,7 +939,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
 
   // ---------- product page: everything a customer may want to know before buying ----------
   route('GET', '/api/products/:id', async ({ params }) => {
-    const p = await store.getProduct(String(params.id));
+    await freshProducts();
+    const p = catalog.products.has(String(params.id)) ? await store.getProduct(String(params.id)) : null;
     if (!p) throw new HttpError(404, 'This product is no longer sold');
     const out = new Set(await outIds());
     return {
@@ -887,6 +961,42 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (!b64) throw new HttpError(404, 'No photo');
     return new RawReply(info.type, Buffer.from(b64, 'base64'), { 'Cache-Control': 'public, max-age=31536000, immutable' });
   }, { sites: ['shop', 'admin', 'vendor'] });
+
+  // ---------- admin: listing review ----------
+  route('GET', '/api/staff/listings/review', async () => {
+    const staffList = await store.listStaff();
+    const list = (await store.listProducts()).filter(p => p.seller !== SHOP_SELLER && reviewOf(p) === 'pending')
+      .sort((a, b) => (a.updatedAt || '').localeCompare(b.updatedAt || ''));
+    return {
+      products: list.map(p => ({ ...productView(p, {}), shopName: staffList[p.seller]?.shopName || p.sellerName || p.seller,
+        sellerStatus: sellerStatus(staffList[p.seller]), deptName: catalog.departments.find(d => d.id === p.dept)?.name || p.dept })),
+    };
+  }, { staff: 'owner' });
+
+  route('POST', '/api/staff/products/:id/review', async ({ params, body, staff }) => {
+    const p = await store.getProduct(String(params.id));
+    if (!p || p.seller === SHOP_SELLER) throw new HttpError(404, 'No such listing');
+    const decision = String(body.decision || '');
+    if (!['approved', 'rejected'].includes(decision)) throw new HttpError(400, 'Approve or reject the listing');
+    p.review = decision;
+    p.reviewNote = decision === 'rejected' ? String(body.note || '').trim().slice(0, 200) : '';
+    p.reviewedAt = new Date().toISOString();
+    p.reviewedBy = staff.user;
+    await store.putProduct(p);
+    await freshProducts(true);
+    return { id: p.id, review: p.review };
+  }, { staff: 'owner' });
+
+  // ---------- admin: commission on sellers' sales ----------
+  route('PUT', '/api/staff/commission', async ({ body }) => {
+    const pct = v => Number(v);
+    const c = { lowPct: pct(body.lowPct), limit: pct(body.limit), highPct: pct(body.highPct) };
+    for (const k of ['lowPct', 'highPct']) if (!(c[k] >= 0 && c[k] <= 50)) throw new HttpError(400, 'Commission must be between 0% and 50%');
+    if (!(c.limit > 0 && c.limit <= 100000)) throw new HttpError(400, 'Enter a price limit in rupees');
+    for (const k of Object.keys(c)) c[k] = P.round2(c[k]);
+    await saveSettings({ ...await settings(), commission: c });
+    return { commission: commissionText(c) };
+  }, { staff: 'owner' });
 
   // ---------- admin: every seller's products ----------
   route('GET', '/api/staff/products', async () => {
@@ -948,20 +1058,28 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
 
   async function accounts() {
     const counts = {};
-    for (const p of await store.listProducts()) counts[p.seller] = (counts[p.seller] || 0) + 1;
+    const listingCounts = {};
     const staffList = await store.listStaff();
+    for (const p of await store.listProducts()) {
+      counts[p.seller] = (counts[p.seller] || 0) + 1;
+      const c = (listingCounts[p.seller] ||= { live: 0, review: 0, rejected: 0 });
+      const rv = reviewOf(p);
+      if (rv === 'pending') c.review += 1; else if (rv === 'rejected') c.rejected += 1; else if (listed(p, staffList)) c.live += 1;
+    }
     const sales = Object.values(staffList).some(r => r.role === ROLES.seller) ? await sellerSales() : {};
     const fee = feeOfSettings(await settings());
     return Object.entries(staffList)
       .map(([user, r]) => ({
         user, portal: r.role === ROLES.owner ? 'admin' : 'vendor', seller: r.role === ROLES.seller, createdAt: r.createdAt || null,
-        ...(r.role === ROLES.seller ? { ...accountView(r), products: counts[user] || 0, fee: feeView(r, fee),
+        ...(r.role === ROLES.seller ? { ...accountView(r), products: counts[user] || 0, listings: listingCounts[user] || { live: 0, review: 0, rejected: 0 },
+          fee: feeView(r, fee), status: sellerStatus(r), statusNote: r.statusNote || '',
           money: moneyOf(r, sales[user]), payouts: (r.payouts || []).slice(0, 10) } : {}),
       }))
       .sort((a, b) => a.portal.localeCompare(b.portal) || a.seller - b.seller || a.user.localeCompare(b.user));
   }
 
-  route('GET', '/api/staff/users', async () => ({ users: await accounts() }), { staff: 'owner' });
+  route('GET', '/api/staff/users', async () => ({ users: await accounts(), commission: commissionText(commissionOf(await settings())),
+    review: (await store.listProducts()).filter(p => p.seller !== SHOP_SELLER && reviewOf(p) === 'pending').length }), { staff: 'owner' });
 
   route('POST', '/api/staff/users', async ({ body, staff }) => {
     const user = String(body.username || '').trim().toLowerCase();

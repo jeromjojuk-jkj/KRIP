@@ -361,3 +361,63 @@ dialog.photo-dlg { width: min(520px, calc(100% - 24px)); }
 .pd-more[open] summary { margin-bottom: 8px; }
 .pd-more textarea.input { height: auto; min-height: 64px; padding-top: 10px; padding-bottom: 10px; resize: vertical; font: inherit; }
 #productDlg .modal-body { max-height: calc(100dvh - 90px); overflow-y: auto; }
+
+/* ---------- Admin: sellers ---------- */
+.sl-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.sl-title { font-size: 26px; font-weight: 800; margin: 0 0 4px; }
+.sl-review-btn { flex: none; }
+.sl-note { background: #eef6ff; color: #154b7a; border-radius: 14px; padding: 14px 18px; margin: 0 0 16px; font-size: 14px; }
+.sl-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.sl-chips button { height: 40px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: #fff; font-weight: 700; font-size: 14px; color: var(--ink); }
+.sl-chips button b { margin-left: 4px; }
+.sl-chips button.on { background: var(--ink, #15191d); color: #fff; border-color: var(--ink, #15191d); }
+.sl-table-panel { padding: 0; overflow: hidden; }
+.sl-row { display: grid; grid-template-columns: minmax(180px, 2.2fr) 1.1fr 1fr 1fr 1.4fr .8fr .9fr; gap: 12px; padding: 14px 18px; border-top: 1px solid var(--line); align-items: start; font-size: 14px; }
+.sl-row:first-child { border-top: 0; }
+.sl-headrow { font-size: 11.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--canvas, #f6faf8); }
+.sl-cell { display: grid; gap: 4px; justify-items: start; min-width: 0; }
+.sl-cell .tag { align-self: auto; }
+.sl-name { font: inherit; font-weight: 800; color: var(--brand); text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.sl-row.open { background: #fbfdfc; }
+.sl-detail { padding: 4px 18px 16px; background: #fbfdfc; display: grid; gap: 10px; font-size: 13.5px; }
+.sl-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; }
+.sl-detail-grid p { margin: 0; }
+.sl-reason { grid-column: 1 / -1; color: #8a1f17; }
+.tag.warn { color: #8a5a00; background: #fff6e0; }
+.tag.bad { color: #8a1f17; background: #fdecea; }
+.due-text, .due-amt { color: #8a5a00; font-weight: 700; }
+.sl-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0; align-items: start; }
+.sl-card { padding: 20px 22px; }
+.sl-card h2 { font-size: 18px; margin: 0 0 10px; }
+.sl-big { font-size: 30px; font-weight: 800; margin: 0; }
+.sl-comm-now { font-weight: 800; font-size: 16px; margin: 0 0 12px; }
+.sl-comm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; align-items: end; }
+.sl-comm-grid .btn { height: 44px; }
+dialog.review-dlg { width: min(720px, calc(100% - 24px)); }
+.review-dlg .modal-body { max-height: 70vh; overflow: auto; display: grid; gap: 12px; }
+.rv-item { display: grid; grid-template-columns: 96px 1fr auto; gap: 14px; align-items: start; border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+.rv-item img { width: 96px; height: 96px; object-fit: contain; border-radius: 10px; background: var(--canvas, #f6faf8); }
+.rv-info { display: grid; gap: 4px; min-width: 0; font-size: 14px; }
+.rv-more summary { cursor: pointer; color: var(--brand); font-weight: 600; font-size: 13px; }
+.rv-more p { margin: 6px 0 0; font-size: 13px; white-space: pre-line; }
+.rv-actions { display: grid; gap: 8px; }
+@media (max-width: 900px) {
+  .sl-headrow { display: none; }
+  .sl-row { grid-template-columns: 1fr 1fr; }
+  .sl-seller { grid-column: 1 / -1; }
+  .sl-cell[data-label]::before { content: attr(data-label); font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .sl-cards, .sl-detail-grid { grid-template-columns: 1fr; }
+  .sl-head { flex-direction: column; }
+}
+@media (max-width: 560px) {
+  .rv-item { grid-template-columns: 72px 1fr; }
+  .rv-item img { width: 72px; height: 72px; }
+  .rv-actions { grid-column: 1 / -1; grid-auto-flow: column; }
+}
+
+.status-card { border-radius: 16px; padding: 14px 18px; margin-bottom: 14px; }
+.status-card h2 { font-size: 16px; margin: 0 0 4px; }
+.status-card p { margin: 0; font-size: 14px; }
+.status-card.wait { background: #fff6e0; color: #6b4600; }
+.status-card.no { background: #fdecea; color: #8a1f17; }
+.mp-info .tag { justify-self: start; white-space: normal; }
