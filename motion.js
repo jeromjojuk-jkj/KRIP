@@ -27,7 +27,7 @@
     };
     el.addEventListener('click', finish);
     addEventListener('keydown', finish, { once: true });
-    setTimeout(finish, 1950);
+    setTimeout(finish, 2300);
   });
 
   // ---------- Tilt toward the pointer (mouse and trackpad) ----------
