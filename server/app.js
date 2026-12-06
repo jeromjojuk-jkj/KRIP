@@ -28,7 +28,7 @@ const SETTINGS_FRESH_MS = 5000; // each copy of the server re-reads the owner's 
 // The vendor portal is for the shop's staff (who pack and deliver every order) and for sellers (who sign up free,
 // list their own products and see only their part of each order).
 const PORTALS = { admin: { roles: [ROLES.owner], cookie: 'krip_admin' }, vendor: { roles: [ROLES.shop, ROLES.seller], cookie: 'krip_vendor' } };
-const SHOP_SELLER = 'eageto'; // products the shop itself lists (the demo products and anything the admin adds)
+const SHOP_SELLER = 'eageto'; // internal id of the shop's own products (demo products and anything the admin adds); kept as is so existing data still matches
 const SHOP_NAME = /^[\p{L}\p{N} &'.,()-]{2,60}$/u;
 const USERNAME = /^[a-z0-9][a-z0-9._-]{2,29}$/;
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i;
@@ -92,10 +92,17 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       const start = Date.now();
       for (const [i, p] of demo.entries()) {
         const at = new Date(start - i * 1000).toISOString(); // keeps the file's order (newest first)
-        await store.putProduct({ ...p, seller: SHOP_SELLER, sellerName: 'Eageto', stock: null, demo: true, createdAt: at, updatedAt: at });
+        await store.putProduct({ ...p, seller: SHOP_SELLER, sellerName: 'Kripfresh', stock: null, demo: true, createdAt: at, updatedAt: at });
       }
       await store.setFlag('demoProducts', true);
       log(`[krip] Added ${demo.length} demo products (edit or remove them in the admin portal)`);
+    }
+    // The shop was renamed from Eageto to Kripfresh: update names saved in an existing database, once.
+    if (!await store.getFlag('renamedKripfresh')) {
+      const s = await store.getSettings();
+      if (s?.pickup?.name === 'Eageto') await store.setSettings({ ...s, pickup: { ...s.pickup, name: 'Kripfresh' } });
+      for (const p of await store.listProducts()) if (p.sellerName === 'Eageto') await store.putProduct({ ...p, sellerName: 'Kripfresh' });
+      await store.setFlag('renamedKripfresh', true);
     }
   })();
   ready.catch(e => log(`[krip] could not start: ${e.message}`));
@@ -675,7 +682,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const photo = photoFrom(body);
     const r = owner ? null : await store.getStaff(staff.user);
     const now = new Date().toISOString();
-    const p = { id: 'p' + crypto.randomBytes(5).toString('hex'), seller, sellerName: owner ? 'Eageto' : r?.shopName || staff.user,
+    const p = { id: 'p' + crypto.randomBytes(5).toString('hex'), seller, sellerName: owner ? 'Kripfresh' : r?.shopName || staff.user,
       ...fields, photo: photo.v, createdAt: now, updatedAt: now };
     await store.setPhoto(p.id, { v: photo.v, type: photo.type, at: now, by: staff.user }, photo.buf.toString('base64'));
     await store.putProduct(p);

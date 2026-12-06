@@ -1,4 +1,4 @@
-/* Eageto storefront (KRIP).
+/* Kripfresh storefront (KRIP).
    Green and white. Layout follows the quick-commerce home screen: delivery time and address on top, a sticky search
    bar and section tabs, featured tiles, picture grids for every category, product rows with ADD on the photo, a
    free-delivery bar and bottom navigation on phones. 3D motion lives in motion.js and is switched off for people who
@@ -819,6 +819,7 @@ body.lock .toast.show { transform: translate(-50%, 0); }
 .intro-word span:nth-child(3) { animation-delay: .85s; } .intro-word span:nth-child(4) { animation-delay: .9s; }
 .intro-word span:nth-child(5) { animation-delay: .95s; } .intro-word span:nth-child(6) { animation-delay: 1s; }
 .intro-word span:nth-child(7) { animation-delay: 1.05s; } .intro-word span:nth-child(8) { animation-delay: 1.1s; }
+.intro-word span:nth-child(9) { animation-delay: 1.15s; }
 @keyframes letterIn { from { transform: rotateX(-95deg) translateY(10px); opacity: 0; } }
 .intro-sub { font-size: 12px; font-weight: 700; letter-spacing: .24em; text-transform: uppercase; opacity: 0; animation: fadeUp .5s 1.25s var(--ease-out) forwards; }
 @keyframes fadeUp { from { transform: translateY(8px); } to { opacity: .9; transform: none; } }

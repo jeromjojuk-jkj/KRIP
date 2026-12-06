@@ -365,7 +365,7 @@ test('a seller registers from the shop footer, pays the fee, adds a product with
   await page.waitForSelector('#locDialog[open]');
   await page.keyboard.press('Escape');
   // Seller links appear only in the footer's "Get to Know Us" column.
-  assert.match(await page.innerText('.footer-know'), /Get to Know Us\s+About Eageto\s+Contact\s+Sell on Eageto\s+Seller sign in/);
+  assert.match(await page.innerText('.footer-know'), /Get to Know Us\s+About Kripfresh\s+Contact\s+Sell on Kripfresh\s+Seller sign in/);
   assert.equal(await page.locator('main a[href^="/seller"]').count(), 0, 'no seller links above the footer');
   await page.click('.footer-know [data-act="about"]');
   await page.waitForSelector('#aboutDialog[open]');
@@ -374,7 +374,7 @@ test('a seller registers from the shop footer, pays the fee, adds a product with
   // The seller page, then registration inside the shop's own address (/seller/portal/).
   await page.click('.footer-know a[href="/seller"]');
   await page.waitForSelector('.sp-hero');
-  assert.match(await page.innerText('.sp-hero'), /Sell your products on Eageto[\s\S]*₹1,000[\s\S]*100% of every sale/);
+  assert.match(await page.innerText('.sp-hero'), /Sell your products on Kripfresh[\s\S]*₹1,000[\s\S]*100% of every sale/);
   await page.click('.sp-hero a[href="/seller/portal/#signup"]');
   await page.waitForSelector('#signupView:not([hidden])');
   await page.fill('#suShop', 'Meena Traders');

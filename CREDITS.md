@@ -10,7 +10,7 @@ Chennai area names and coordinates © [OpenStreetMap contributors](https://www.o
 
 ## Category pictures
 
-The 29 category pictures in `assets/categories` were supplied by Eageto.
+The 29 category pictures in `assets/categories` were supplied by Kripfresh.
 
 ## Typeface
 

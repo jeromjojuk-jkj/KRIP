@@ -167,9 +167,9 @@ test("the admin adds shop products and can change any seller's price, size and s
   assert.deepEqual([r.data.product.price, r.data.product.mrp, r.data.product.size, r.data.product.stock, r.data.product.seller], [175, 199, '1 litre', 12, 'ravi']);
   assert.equal((await s.get('/api/seller/products', { as: 'ravi' })).data.products[0].price, 175, 'the seller sees the change');
 
-  const own = await s.post('/api/staff/products', oil({ name: 'Eageto Ghee 500ml', dept: 'dairy', price: 320, mrp: 350 }), { as: 'owner' });
+  const own = await s.post('/api/staff/products', oil({ name: 'Kripfresh Ghee 500ml', dept: 'dairy', price: 320, mrp: 350 }), { as: 'owner' });
   assert.equal(own.status, 201, JSON.stringify(own.data));
-  assert.equal(own.data.product.sellerName, 'Eageto');
+  assert.equal(own.data.product.sellerName, 'Kripfresh');
   assert.equal((await s.put(`/api/staff/products/${id}`, { price: 1 }, { as: 'ravi' })).status, 404, 'admin route is not on the seller portal');
   assert.equal((await s.put(`/api/seller/products/${own.data.product.id}`, { price: 1 }, { as: 'ravi' })).status, 404, "a seller can't change others' products");
   assert.equal((await s.get('/api/staff/products', { as: 'owner' })).data.products.length, SEED.length + 2, 'seeded + 2 new');
@@ -182,7 +182,7 @@ test('a new shop starts with the demo products, once', async t => {
   const demo = require('../../data/demo-products.json').products;
   assert.equal(list.length, demo.length + SEED.length); // + the test seller's products
   const first = list.find(p => p[0] === demo[0].id);
-  assert.deepEqual([first[1], first[6], first[8]], [demo[0].name, demo[0].img, 'Eageto']);
+  assert.deepEqual([first[1], first[6], first[8]], [demo[0].name, demo[0].img, 'Kripfresh']);
   await s.login('owner');
   assert.equal((await s.del(`/api/staff/products/${demo[0].id}`, { as: 'owner' })).status, 200);
   assert.equal((await shopCatalog(s)).some(p => p[0] === demo[0].id), false, 'the admin can remove a demo product');
@@ -193,7 +193,7 @@ test('the shop carries the seller page and the seller portal, so the footer link
   t.after(() => s.close());
   const page = await s.call('GET', '/seller', undefined, { site: 'shop' });
   assert.equal(page.status, 200);
-  assert.match(page.text, /Sell your products on Eageto/);
+  assert.match(page.text, /Sell your products on Kripfresh/);
   assert.match(page.text, /href="\/seller\/portal\/#signup"/);
   assert.deepEqual((await s.call('GET', '/api/seller/info', undefined, { site: 'shop' })).data, { fee: 1000, commission: 0, onlinePayment: true });
 

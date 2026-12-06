@@ -799,7 +799,7 @@ async function razorpayFee(payment) {
   return new Promise((resolve, reject) => {
     const rzp = new window.Razorpay({
       key: payment.keyId, order_id: payment.orderId, amount: payment.amountPaise, currency: payment.currency || 'INR',
-      name: 'Eageto', description: 'Seller registration fee (one-time)',
+      name: 'Kripfresh', description: 'Seller registration fee (one-time)',
       prefill: { name: payment.name, contact: payment.phone, email: payment.email || undefined },
       theme: { color: '#0a7f3f' }, handler: resolve,
       modal: { ondismiss: () => reject(new Error('dismissed')) },
@@ -1075,7 +1075,7 @@ function renderUsers(users) {
           <button type="button" class="btn btn-sm btn-danger" data-user="${esc(u.user)}" data-uact="remove">Remove</button>
         </div>
       </div>`;
-  }).join('') : '<p class="empty-state">No sellers yet. Sellers register from the "Sell on Eageto" link in the shop footer.</p>';
+  }).join('') : '<p class="empty-state">No sellers yet. Sellers register from the "Sell on Kripfresh" link in the shop footer.</p>';
   users = users.filter(u => !u.seller);
   $('#userList').innerHTML = `
     <div class="user-row user-head" aria-hidden="true"><span>Username</span><span>Portal</span><span>Added</span><span></span></div>

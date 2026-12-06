@@ -148,8 +148,8 @@ test('with their own web addresses, all three sites can share one port', async (
     const on = host => getWithHost(one.base, host);
     assert.match((await on('admin.example.in')).text, /Admin portal/);
     assert.match((await on('vendor.example.in')).text, /Seller portal/);
-    assert.match((await on('shop.example.in')).text, /Eageto/);
-    assert.match((await on('203.0.113.9:8080')).text, /Eageto/, 'unknown addresses get the shop');
+    assert.match((await on('shop.example.in')).text, /Kripfresh/);
+    assert.match((await on('203.0.113.9:8080')).text, /Kripfresh/, 'unknown addresses get the shop');
   } finally {
     await one.close();
   }

@@ -34,7 +34,7 @@ def blank_to_none(v):
 # ---------- Store and pricing inputs ----------
 title = values['Area estimates']['A2'].value  # "Madhuram Super Market  •  Manapakkam Main Road, Chennai 600125"
 store_name, store_address = [s.strip() for s in title.split('•', 1)]
-store_name = 'Eageto'  # the shop's customer-facing name
+store_name = 'Kripfresh'  # the shop's customer-facing name
 pickup_note = next(r[1] for r in values['Sources and method'].iter_rows(values_only=True) if r[0] == 'Shop pickup')
 lat, lon = map(float, re.search(r'origin at (\d+\.\d+),\s*(\d+\.\d+)', pickup_note).groups())
 pin = re.search(r'\b(6\d{5})\b', store_address).group(1)

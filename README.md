@@ -1,6 +1,6 @@
 # KRIP — Quick Commerce
 
-A quick-commerce shop for Eageto in Chennai. It is three websites, each on its own link, run by one small **Node.js server** with one database:
+A quick-commerce shop for Kripfresh in Chennai. It is three websites, each on its own link, run by one small **Node.js server** with one database:
 
 | Website | For | What it does |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ There are no npm dependencies and no build step. The storefront is green and whi
 
 ## Features
 
-- **Header:** "Eageto in 15 minutes" with the delivery area and address, a search box with rotating hints and voice search (where the browser supports it), the account button and, on computers, the cart button. On phones the top part scrolls away and the search bar stays.
+- **Header:** "Kripfresh in 15 minutes" with the delivery area and address, a search box with rotating hints and voice search (where the browser supports it), the account button and, on computers, the cart button. On phones the top part scrolls away and the search bar stays.
 - **Section tabs:** All, Grocery, Snacks & Drinks, Beauty & Care and Household. Each one switches the whole home page to that section.
 - **Home:**
   - featured tiles
@@ -25,7 +25,7 @@ There are no npm dependencies and no build step. The storefront is green and whi
   - a "Top deals" row and one product row per category
 - **Category pages:** a side rail with the pictures of the other categories in the same section, and a grid you can sort by price or discount. Search covers the whole shop.
 - **Products:** the shop opens with **161 demo products** across the **29 categories** (each category has its own picture). The admin and sellers change them from their own portals. Loose items are sold by weight, 250 g at a time.
-- **Sellers:** anyone can register as a seller for a **one-time fee of ₹1,000**, paid online, with **0% commission** on sales. Each seller gets their own account: dashboard, products, orders, earnings and payouts, shop profile. The seller links appear **only in the footer**, in the **Get to Know Us** column (About Eageto, Contact, Sell on Eageto, Seller sign in). The rest of the shop is a normal shop and never names the seller.
+- **Sellers:** anyone can register as a seller for a **one-time fee of ₹1,000**, paid online, with **0% commission** on sales. Each seller gets their own account: dashboard, products, orders, earnings and payouts, shop profile. The seller links appear **only in the footer**, in the **Get to Know Us** column (About Kripfresh, Contact, Sell on Kripfresh, Seller sign in). The rest of the shop is a normal shop and never names the seller.
 - **Price, size and stock:** sellers edit their own products; the admin edits every product. Each product can have a **stock quantity**: it goes down with each order, comes back if the order is cancelled, and at 0 the product shows as out of stock. Customers cannot order more than is left.
 - **Product cards:** an ADD button on the photo that flips into a − qty + counter, pack size and category chips, the delivery time, and price with MRP and discount. Category and search pages show 48 products at a time, with a "Show more" button.
 - **Free-delivery bar:** when the owner sets a free-delivery amount, a bar above the bottom navigation counts down ("Add ₹40 more for FREE delivery"). Tapping it explains the rule.
@@ -50,9 +50,9 @@ There are no npm dependencies and no build step. The storefront is green and whi
 
 Products live in the database. `data/products.js` only names the 29 categories and four home-page sections; the server adds the products when it serves that file, so the shop and the portals always show what is listed right now.
 
-**Demo products.** On the first start the server adds the 161 products in `data/demo-products.json` (up to 6 per category), sold by Eageto, with pictures linked from public grocery image hosts. They are added once: edit or delete them in the admin portal, and replace the pictures with your own photos before going live. Set `KRIP_DEMO_PRODUCTS=0` to start with an empty shop instead.
+**Demo products.** On the first start the server adds the 161 products in `data/demo-products.json` (up to 6 per category), sold by Kripfresh, with pictures linked from public grocery image hosts. They are added once: edit or delete them in the admin portal, and replace the pictures with your own photos before going live. Set `KRIP_DEMO_PRODUCTS=0` to start with an empty shop instead.
 
-**How a seller joins.** In the shop footer, under **Get to Know Us**: **Sell on Eageto** opens the seller page (`/seller`): what selling on Eageto offers, the fee, how it works and common questions. **Register as a seller** and **Seller sign in** open the seller portal, which the shop itself carries at `/seller/portal/`, so these links work on any hosting, with or without a separate `VENDOR_HOST`.
+**How a seller joins.** In the shop footer, under **Get to Know Us**: **Sell on Kripfresh** opens the seller page (`/seller`): what selling on Kripfresh offers, the fee, how it works and common questions. **Register as a seller** and **Seller sign in** open the seller portal, which the shop itself carries at `/seller/portal/`, so these links work on any hosting, with or without a separate `VENDOR_HOST`.
 
 1. **Register:** shop name, the seller's name, mobile number, email (optional), username and password, and a tick to agree to the fee.
 2. **Pay the one-time registration fee (₹1,000)** online through Razorpay: UPI, card or net banking. The account is active as soon as the payment is confirmed (by the payment page, or by Razorpay's webhook if the seller closes the page early). Until then the seller can sign in but cannot list products.
@@ -70,7 +70,7 @@ The owner sets the fee in **Settings → Sellers** (0 makes registration free). 
 **Photos.** The seller's photo is cleaned up in the browser before upload: a plain background becomes pure white and the product is centred on a white square with the same margin as every other product, so the shop looks like one tidy catalogue. If the background is busy, the seller is told how to take a better one. Tips are shown in the form: a full, sealed pack on a white sheet, daylight, label facing the camera, product filling most of the frame. Photos are stored in the database (up to 300 KB each, JPEG or WebP) and served by the shop.
 
 **What the owner controls** (admin portal):
-- **Products:** every product in the shop (demo, the shop's own and the sellers'), with search. **Add** products sold by Eageto, and **Edit** any product's photo, name, category, price, MRP, size and stock quantity, whoever listed it. Delete, or mark out of stock.
+- **Products:** every product in the shop (demo, the shop's own and the sellers'), with search. **Add** products sold by Kripfresh, and **Edit** any product's photo, name, category, price, MRP, size and stock quantity, whoever listed it. Delete, or mark out of stock.
 - **Sellers:** every seller with their contact and shop details, registration fee status, products, orders, earned, paid out and balance due, and where to pay them (UPI or bank). **Record payout** after paying a seller (it shows in their Earnings). **Mark fee paid** or **Waive fee** for a seller who paid another way. **Remove** signs them out and takes all their products off the shop.
 - **Stock:** search any product (by name or seller) to mark it out of stock or **Remove** it from the shop.
 - **Orders:** each line shows which seller it comes from and whether they marked it ready. The shop's own staff pack, dispatch and deliver the whole order as before.
@@ -158,7 +158,7 @@ On Vercel the server runs as one Vercel Function ([api/index.js](api/index.js), 
    - Framework Preset: **Other**. Leave the build settings empty; `vercel.json` sets everything.
    - Vercel builds the **production** site from your main branch. If this work is still on its own branch, merge it first, or set that branch as the Production Branch under **Settings → Git**.
 2. **Add the database.** Project → **Storage → Create Database → Upstash → Redis**, region **ap-south-1 (Mumbai)**, then **Connect** it to the project. That adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL` / `_TOKEN`), which KRIP picks up by itself.
-3. **Choose the three web addresses.** Project → **Settings → Domains**, add three. Free Vercel names work, for example `eageto.vercel.app`, `eageto-admin.vercel.app` and `eageto-vendor.vercel.app` (pick ones that are free). Subdomains of your own domain also work: point each one at Vercel with the DNS record Vercel shows.
+3. **Choose the three web addresses.** Project → **Settings → Domains**, add three. Free Vercel names work, for example `kripfresh.vercel.app`, `kripfresh-admin.vercel.app` and `kripfresh-vendor.vercel.app` (pick ones that are free). Subdomains of your own domain also work: point each one at Vercel with the DNS record Vercel shows.
 4. **Set the environment variables** (**Settings → Environment Variables**, for Production):
 
    | Name | Value |
@@ -332,5 +332,5 @@ Keep to these when changing the interface:
 
 - **Product images:** loaded from the links in the store's product list (see [Product images](#product-images)).
 - **Area names and coordinates:** © OpenStreetMap contributors (ODbL 1.0). **Road distances:** OSRM. Both come via the delivery-estimates spreadsheet.
-- **Category pictures:** Eageto (`assets/categories`).
+- **Category pictures:** Kripfresh (`assets/categories`).
 - **Typeface:** Poppins, SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).
