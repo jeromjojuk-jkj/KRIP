@@ -86,9 +86,21 @@ code,department
 
 ### Product images
 
-Images are loaded from the links in the spreadsheet. Most are hosted on other shops' websites (BigBasket, Blinkit, pharmacy sites and others), which can change or block them at any time, and the store may not have the right to use them.
+The spreadsheet's image links come from many websites, so they arrive in every size, background and quality. Two things make them look like one professional set:
 
-For a live store, use manufacturer images or your own photos and host them yourself. When an image fails to load, a neutral placeholder is shown instead.
+**1. Clean up the catalogue photos (GitHub Actions).** On GitHub open **Actions → Product photos → Run workflow**. It runs `tools/build_images.py`, which downloads every photo and:
+
+- trims borders, turns a plain background (white, grey or any single colour) into pure white, and centres the product on a 400 × 400 white square with the same margin as every other product;
+- evens out dull colours and sharpens small photos;
+- **leaves out** photos that can't look professional: too small, blurry, too dark, a busy background (a table, a room, a hand) or a product that is tiny in the frame. The shop shows a plain tile for those instead.
+
+The photos are saved in `assets/products/` and served by the shop itself (no more links to other websites). The workflow commits them, so Vercel redeploys. `data/photo-report.csv` lists every product with the reason a photo was left out. After you run `build_products.py` again, run the workflow again: only new or changed photos are downloaded. (It also runs on any computer with Python: `pip install pillow numpy && python3 tools/build_images.py`.)
+
+**2. Replace poor photos from the portals.** An empty bottle or an old pack can't be detected automatically. In the admin or vendor portal, open **Stock**: every product shows its photo. Tap a photo to **take or choose a new one** (on a phone this opens the camera). It is cleaned up in the browser the same way: plain background to white, product centred. You can also **hide** a poor photo or go back to the catalogue photo. The **Need a photo** list shows every product without one.
+
+For the best results: a full, sealed pack on a white sheet, daylight, label facing the camera, product filling most of the frame. Photos taken by the shop are also safe to use, unlike pictures copied from other shops' websites.
+
+While browsing a category, products with a photo are shown first. A photo that fails to load, or a tiny one, shows a neutral placeholder.
 
 ## Delivery pricing
 
@@ -142,7 +154,7 @@ Two separate websites with separate sign-ins. Each portal accepts only its own a
 
 | Portal | Who | Can |
 |---|---|---|
-| **Vendor portal** (green) | Shop staff, one vendor account each | **Orders:** new orders refreshed every 15 s, **Mark packed**, **Dispatch with Shiprocket Quick** (choose from live rider quotes, cheapest first), refresh tracking, **Mark delivered**, **Cash collected**, cancel (which also cancels the rider booking). **Stock:** search any product and mark it out of stock or back in stock. |
+| **Vendor portal** (green) | Shop staff, one vendor account each | **Orders:** new orders refreshed every 15 s, **Mark packed**, **Dispatch with Shiprocket Quick** (choose from live rider quotes, cheapest first), refresh tracking, **Mark delivered**, **Cash collected**, cancel (which also cancels the rider booking). **Stock:** search any product and mark it out of stock or back in stock, or take a new photo for it. |
 | **Admin portal** (dark) | The owner | Everything in the vendor portal, plus:<br>• **Vendors:** the links to share, add vendor accounts, reset their passwords, remove them (that signs them out at once)<br>• **Settings:** free-delivery threshold, store fee, ₹/km, courier minimum, live Shiprocket quotes at checkout, pickup address and Shiprocket pickup-location name, and your own password<br>• **Report:** sales, delivery charges, courier costs, delivery margin and cash still to collect<br>Each order shows the delivery economics (store fee, courier cost, margin); the vendor portal never sees them. |
 
 Online orders can only be dispatched once the payment is confirmed.

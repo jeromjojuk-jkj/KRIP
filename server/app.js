@@ -7,7 +7,7 @@
 // one long-running server, or Upstash Redis when many short-lived copies run at once (Vercel).
 const crypto = require('node:crypto');
 const P = require('../pricing.js');
-const { send, readBody, parseCookies, cookie, serveStatic } = require('./http');
+const { send, RawReply, readBody, parseCookies, cookie, serveStatic } = require('./http');
 const { HttpError, ProviderError } = require('./errors');
 const { createStore } = require('./store');
 const { loadCatalog } = require('./catalog');
@@ -151,6 +151,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       courier: courier.name,
       addressLookup: Boolean(geocoder),
       outOfStock: Object.keys(await store.outOfStock()),
+      photos: await photoList(),
     };
   });
 
@@ -470,6 +471,46 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { id: p.id, inStock: body.inStock };
   }, { staff: 'any' });
 
+  // ---------- product photos (both portals upload; every site shows them) ----------
+  // The shop can replace a poor catalogue photo with its own (cleaned up in the browser: product on white) or hide
+  // it. The storefront reads the list from /api/config and loads the pictures from /api/photos/<code>.
+  const PHOTO_TYPES = { 'image/webp': b => b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP',
+    'image/jpeg': b => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff };
+  const MAX_PHOTO = 300 * 1024;
+  const photoList = async () => Object.fromEntries(Object.entries(await store.photoIndex()).map(([id, p]) => [id, p.hidden ? '' : p.v]));
+
+  route('GET', '/api/photos/:id', async ({ params }) => {
+    const info = (await store.photoIndex())[params.id];
+    const b64 = info && !info.hidden ? await store.getPhoto(params.id) : null;
+    if (!b64) throw new HttpError(404, 'No photo');
+    return new RawReply(info.type, Buffer.from(b64, 'base64'), { 'Cache-Control': 'public, max-age=31536000, immutable' });
+  }, { sites: ['shop', 'admin', 'vendor'] });
+
+  route('GET', '/api/staff/photos', async () => ({ photos: await store.photoIndex() }), { staff: 'any' });
+
+  route('PUT', '/api/staff/photos/:id', async ({ params, body, staff }) => {
+    const p = catalog.products.get(params.id);
+    if (!p) throw new HttpError(404, 'No such product');
+    const stamp = { at: new Date().toISOString(), by: staff.user };
+    if (body.hidden === true) {
+      await store.setPhoto(p.id, { hidden: true, ...stamp }, null);
+      return { id: p.id, photo: '' };
+    }
+    const check = PHOTO_TYPES[body.type];
+    const buf = typeof body.image === 'string' && /^[A-Za-z0-9+/=]+$/.test(body.image) ? Buffer.from(body.image, 'base64') : null;
+    if (!check || !buf || !check(buf)) throw new HttpError(400, 'Send a WebP or JPEG photo');
+    if (buf.length > MAX_PHOTO) throw new HttpError(413, 'That photo is too large (300 KB at most)');
+    const v = crypto.createHash('sha1').update(buf).digest('hex').slice(0, 8);
+    await store.setPhoto(p.id, { v, type: body.type, ...stamp }, buf.toString('base64'));
+    return { id: p.id, photo: v };
+  }, { staff: 'any', maxBody: 512 * 1024 });
+
+  route('DELETE', '/api/staff/photos/:id', async ({ params }) => {
+    if (!catalog.products.get(params.id)) throw new HttpError(404, 'No such product');
+    await store.setPhoto(params.id, null, null); // back to the catalogue photo
+    return { id: params.id, photo: null };
+  }, { staff: 'any' });
+
   // ---------- admin portal only ----------
   route('GET', '/api/staff/settings', async () => ({ settings: await settings(), courier: courier.name, payments: payments?.name || 'none' }), { staff: 'owner' });
 
@@ -581,8 +622,9 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         if (!staff) throw new HttpError(401, 'Please sign in');
         if (match.staff === 'owner' && staff.role !== ROLES.owner) throw new HttpError(403, 'Only the admin can do this');
       }
-      const { raw, json } = req.method === 'GET' ? { raw: '', json: {} } : await readBody(req);
+      const { raw, json } = req.method === 'GET' ? { raw: '', json: {} } : await readBody(req, match.maxBody);
       const out = await match.handler({ req, res, params, query: url.searchParams, body: json, raw, ip, staff, site });
+      if (out instanceof RawReply) return out.write(res, req.method);
       const [status, payload] = Array.isArray(out) ? out : [200, out];
       send(res, status, payload);
     } catch (e) {

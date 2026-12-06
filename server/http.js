@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { HttpError } = require('./errors');
 
-const MAX_BODY = 64 * 1024;
+const DEFAULT_MAX_BODY = 64 * 1024;
 
 function send(res, status, body, headers = {}) {
   const json = JSON.stringify(body);
@@ -17,7 +17,16 @@ function send(res, status, body, headers = {}) {
 }
 
 /** Reads the request body; returns { raw, json }. JSON is required for every write request. */
-function readBody(req) {
+/** A reply that is not JSON (a product photo). */
+class RawReply {
+  constructor(type, body, headers = {}) { Object.assign(this, { type, body, headers }); }
+  write(res, method) {
+    res.writeHead(200, { 'Content-Type': this.type, 'Content-Length': this.body.length, 'X-Content-Type-Options': 'nosniff', ...this.headers });
+    res.end(method === 'HEAD' ? undefined : this.body);
+  }
+}
+
+function readBody(req, MAX_BODY = DEFAULT_MAX_BODY) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
@@ -59,7 +68,7 @@ function cookie(name, value, { maxAge, secure }) {
 
 // What each website may serve. Everything else in the folder (server code, tests, spreadsheets, the full
 // delivery data with the store fee, private/) stays private even though it sits next to the sites.
-const ASSETS = [/^assets\/categories\/[a-z]+\.webp$/, /^assets\/fonts\/[a-z0-9-]+\.woff2$/, /^assets\/fonts\/OFL\.txt$/];
+const ASSETS = [/^assets\/categories\/[a-z]+\.webp$/, /^assets\/products\/[0-9A-Za-z_-]+\.webp$/, /^assets\/fonts\/[a-z0-9-]+\.woff2$/, /^assets\/fonts\/OFL\.txt$/];
 const SITES = {
   shop: { home: 'index.html', files: ['index.html', 'styles.css', 'app.js', 'icons.js', 'motion.js', 'data/products.js', 'data/chennai-areas.js'] },
   admin: { home: 'admin.html', files: ['admin.html', 'styles.css', 'portal.css', 'portal.js', 'icons.js', 'data/products.js'] },
@@ -99,4 +108,4 @@ function serveStatic(root, urlPath, res, method, site = 'shop') {
   return true;
 }
 
-module.exports = { send, readBody, parseCookies, cookie, serveStatic, SITES };
+module.exports = { send, RawReply, readBody, parseCookies, cookie, serveStatic, SITES };

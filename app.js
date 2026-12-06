@@ -68,8 +68,8 @@ const emit = (name, detail) => document.dispatchEvent(new CustomEvent(name, { de
 /** Icons come from icons.js (one consistent line style). */
 const icon = (name, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const FALLBACK = `<span class="img-fallback" aria-hidden="true">${icon('box')}</span>`;
-// Product images are links from the store's product list; most live on other websites. If one fails to load,
-// a neutral placeholder takes its place (see the 'error' listener below).
+// Product photos are cleaned up by tools/build_images.py (assets/products: product centred on white). A photo
+// that fails to load, or a leftover link to a tiny picture, shows a neutral placeholder (listeners below).
 const photo = (p, alt = p.name) => (p.img
   ? `<img data-ph src="${esc(p.img)}" alt="${esc(alt)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
   : FALLBACK);
@@ -441,6 +441,7 @@ function listingFor() {
   }
   let list = q ? searchProducts(q) : PRODUCTS;
   if (tab !== 'all') list = list.filter(p => p.dept === tab);
+  if (!q) list = [...list].sort((a, b) => !a.img - !b.img); // browsing: products with a photo first
   const d = deptById[tab];
   return { list, title: q ? `Results for “${q}”` : d?.name || 'All products', side: !q && d ? d.group : null };
 }
@@ -587,6 +588,13 @@ async function refreshStock() {
     OUT = next;
     renderAll();
   } catch { /* keep what we know */ }
+}
+
+// Photos the shop uploaded from its portal replace the catalogue photo ('' = the shop hid a poor photo).
+function applyPhotos(list) {
+  const ids = Object.keys(list || {}).filter(id => byId[id]);
+  ids.forEach(id => { byId[id].img = list[id] ? `api/photos/${encodeURIComponent(id)}?v=${list[id]}` : ''; });
+  if (ids.length) renderAll();
 }
 
 function removeOutOfStock() {
@@ -1498,12 +1506,14 @@ function toast(msg) {
 }
 
 // ---------- Events ----------
-// A product photo that fails to load is replaced by a neutral placeholder.
+// A product photo that fails to load, or is too small to look sharp, is replaced by a neutral placeholder.
+const dropPhoto = img => { img.insertAdjacentHTML('afterend', FALLBACK); img.remove(); };
 document.addEventListener('error', e => {
+  if (e.target.tagName === 'IMG' && e.target.hasAttribute('data-ph')) dropPhoto(e.target);
+}, true);
+document.addEventListener('load', e => {
   const img = e.target;
-  if (img.tagName !== 'IMG' || !img.hasAttribute('data-ph')) return;
-  img.insertAdjacentHTML('afterend', FALLBACK);
-  img.remove();
+  if (img.tagName === 'IMG' && img.hasAttribute('data-ph') && Math.max(img.naturalWidth, img.naturalHeight) < 150) dropPhoto(img);
 }, true);
 
 function act(name, el) {
@@ -1622,6 +1632,7 @@ setInterval(rotateHint, 2600);
       CONFIG = await api('/api/config');
       OUT = new Set(CONFIG.outOfStock || []);
       if (OUT.size) refreshControls();
+      applyPhotos(CONFIG.photos);
     } catch { /* browsing still works; ordering shows a clear message */ }
     setInterval(() => { if (!document.hidden) refreshStock(); }, 120000);
     renderStoreLine();

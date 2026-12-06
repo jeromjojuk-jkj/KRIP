@@ -16,9 +16,10 @@ const copy = v => (v === undefined || v === null ? null : JSON.parse(JSON.string
 const newestFirst = (a, b) => b.createdAt.localeCompare(a.createdAt);
 
 function createFileStore(file) {
-  let data = { version: 1, settings: null, staff: {}, orders: {}, counters: { order: 0 }, stock: { out: {} }, flags: {} };
+  let data = { version: 1, settings: null, staff: {}, orders: {}, counters: { order: 0 }, stock: { out: {} }, photos: { index: {}, files: {} }, flags: {} };
   if (file && fs.existsSync(file)) data = { ...data, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
   data.stock ||= { out: {} };
+  data.photos ||= { index: {}, files: {} };
   data.flags ||= {};
   if (data.vendorCreated) { // older databases kept this flag at the top level
     data.flags.vendorCreated = true;
@@ -75,6 +76,15 @@ function createFileStore(file) {
     async outOfStock() { return copy(data.stock.out); },
     async setStock(id, info) {
       if (info) data.stock.out[id] = copy(info); else delete data.stock.out[id];
+      save();
+    },
+
+    // Product photos the shop uploaded or hid: index { id: { v, type, hidden, at, by } }, files { id: base64 }.
+    async photoIndex() { return copy(data.photos.index); },
+    async getPhoto(id) { return data.photos.files[id] ?? null; },
+    async setPhoto(id, info, base64) {
+      if (info) data.photos.index[id] = copy(info); else delete data.photos.index[id];
+      if (base64) data.photos.files[id] = base64; else delete data.photos.files[id];
       save();
     },
 
@@ -186,6 +196,15 @@ function createRedisStore({ url, token, prefix = 'krip:' }, fetchImpl = fetch) {
     async outOfStock() { return hash(await cmd('HGETALL', k('stock:out'))); },
     async setStock(id, info) {
       if (info) await cmd('HSET', k('stock:out'), id, JSON.stringify(info)); else await cmd('HDEL', k('stock:out'), id);
+    },
+
+    async photoIndex() { return hash(await cmd('HGETALL', k('photos'))); },
+    async getPhoto(id) { return cmd('GET', k(`photo:${id}`)); },
+    async setPhoto(id, info, base64) {
+      await pipe([
+        base64 ? ['SET', k(`photo:${id}`), base64] : ['DEL', k(`photo:${id}`)],
+        info ? ['HSET', k('photos'), id, JSON.stringify(info)] : ['HDEL', k('photos'), id],
+      ]);
     },
 
     async putSession(t, s, ttlSec) {

@@ -75,7 +75,7 @@
       <div class="toolbar">
         <label class="search staff-search stock-search">
           <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
-          <input id="stockSearch" type="search" placeholder="Find a product to mark out of stock" aria-label="Find a product" />
+          <input id="stockSearch" type="search" placeholder="Find a product: stock or photo" aria-label="Find a product" />
         </label>
       </div>
       <div class="panel stock-panel" id="stockResultsWrap" hidden>
@@ -86,6 +86,11 @@
         <h2>Out of stock now <span class="count-pill" id="outCount">0</span></h2>
         <p class="muted small">Customers see these as “Out of stock” and cannot order them.</p>
         <div class="stock-list" id="outList"></div>
+      </div>
+      <div class="panel stock-panel">
+        <h2>Need a photo <span class="count-pill" id="noPhotoCount">0</span></h2>
+        <p class="muted small">Tap a product’s picture to take or upload a photo. It is cleaned up automatically: plain white background, product centred. Tap any picture above to replace a poor one.</p>
+        <div class="stock-list" id="noPhotoList"></div>
       </div>
     </section>
 

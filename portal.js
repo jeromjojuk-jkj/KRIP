@@ -338,8 +338,8 @@ function loadCatalogue() {
     s.src = 'data/products.js';
     s.onload = () => {
       const c = window.KRIP_CATALOG;
-      catalogue = c.products.map(([id, name, d, price, , size, , kg]) => ({
-        id: String(id), name, size: kg ? 'per kg' : size, price, dept: c.departments[d].name, key: ' ' + norm(name) + ' ',
+      catalogue = c.products.map(([id, name, d, price, , size, img, kg]) => ({
+        id: String(id), name, img, size: kg ? 'per kg' : size, price, dept: c.departments[d].name, key: ' ' + norm(name) + ' ',
       }));
       resolve(catalogue);
     };
@@ -349,8 +349,12 @@ function loadCatalogue() {
 }
 
 function stockRow(p, out) {
+  const src = photoOf(p);
   return `
     <div class="stock-row${out ? ' is-out' : ''}">
+      <button type="button" class="stock-photo${src ? '' : ' none'}" data-photo="${esc(p.id)}" title="Change the photo" aria-label="Photo of ${esc(p.name)}">
+        ${src ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : icon('box')}
+      </button>
       <div class="stock-name"><b>${esc(p.name)}</b><span class="cell-sub">${esc([p.dept, p.size, p.price ? inr(p.price) : ''].filter(Boolean).join(' · '))}${out?.at ? ` · marked by ${esc(out.by)}, ${fmtTime(out.at)}` : ''}</span></div>
       <span class="stock-state ${out ? 'pay-bad' : 'pay-ok'}">${out ? 'Out of stock' : 'In stock'}</span>
       <button type="button" class="btn btn-sm ${out ? 'btn-tint' : 'btn-secondary'}" data-stock="${esc(p.id)}" data-in="${out ? '1' : '0'}">${out ? 'Back in stock' : 'Mark out of stock'}</button>
@@ -373,12 +377,23 @@ function renderStock() {
   $('#stockResults').innerHTML = hits.length ? hits.map(p => stockRow(p, outIds.get(p.id))).join('') : '<p class="empty-state">No products match.</p>';
 }
 
+function renderNoPhoto() {
+  if (!catalogue) return;
+  const list = catalogue.filter(p => !photoOf(p));
+  $('#noPhotoCount').textContent = list.length;
+  $('#noPhotoList').innerHTML = list.length
+    ? list.slice(0, noPhotoShown).map(p => stockRow(p)).join('') +
+      (list.length > noPhotoShown ? `<button type="button" class="btn btn-sm btn-secondary more-btn" data-more-photos>Show more</button>` : '')
+    : '<p class="empty-state">Every product has a photo.</p>';
+}
+
 async function loadStock() {
   try {
-    outOfStock = (await api('/api/staff/stock')).out;
+    [outOfStock, photos] = await Promise.all([api('/api/staff/stock').then(r => r.out), api('/api/staff/photos').then(r => r.photos)]);
     renderStock();
     await loadCatalogue();
     renderStock();
+    renderNoPhoto();
   } catch (e) {
     toast(e.message);
   }
@@ -390,6 +405,9 @@ $('#stockSearch').addEventListener('input', () => {
   stockTimer = setTimeout(renderStock, 120);
 });
 $('#stockView').addEventListener('click', async e => {
+  const ph = e.target.closest('[data-photo]');
+  if (ph) return openPhoto(ph.dataset.photo);
+  if (e.target.closest('[data-more-photos]')) { noPhotoShown += 40; return renderNoPhoto(); }
   const b = e.target.closest('[data-stock]');
   if (!b || b.disabled) return;
   b.disabled = true;
@@ -404,6 +422,205 @@ $('#stockView').addEventListener('click', async e => {
     b.disabled = false;
   }
 });
+
+// ---------- Product photos ----------
+// The shop can replace a poor catalogue photo (an empty bottle, a busy table, a blurry picture) with its own. The
+// photo is cleaned up here before upload, the same way tools/build_images.py does for the catalogue: a plain
+// background becomes white, and the product is centred on a white square with the same margin as every other.
+let photos = {};        // shop's own photos: { id: { v, hidden, at, by } }
+let noPhotoShown = 40;
+let photoFor = null;    // product being edited
+let photoNew = null;    // { blob, type }
+
+function photoOf(p) {
+  const o = photos[p.id];
+  if (o) return o.hidden ? '' : `api/photos/${encodeURIComponent(p.id)}?v=${o.v}`;
+  return p.img || '';
+}
+
+const PHOTO_SIZE = 600, PHOTO_FILL = 0.8, BG_TOL = 26;
+
+async function cleanPhoto(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null);
+  if (!bmp) throw new Error('That file is not a photo');
+  const notes = [];
+  if (Math.min(bmp.width, bmp.height) < 300) notes.push('This photo is small, so it may look soft. Use your phone camera for a sharper one.');
+  const s = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
+  const w = Math.round(bmp.width * s), h = Math.round(bmp.height * s);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(bmp, 0, 0, w, h);
+  const img = ctx.getImageData(0, 0, w, h), d = img.data;
+
+  // The background colour: the most common colour around the edge (median of each channel).
+  const band = Math.max(2, Math.round(Math.min(w, h) * 0.03));
+  const edge = [];
+  for (let y = 0; y < h; y++) {
+    const inner = y >= band && y < h - band;
+    for (let x = 0; x < w; x++) {
+      if (inner && x === band) x = w - band; // skip the middle of the row
+      edge.push((y * w + x) * 4);
+    }
+  }
+  const median = ch => { const hist = new Uint32Array(256); edge.forEach(i => hist[d[i + ch]]++); let n = 0; for (let v = 0; v < 256; v++) if ((n += hist[v]) * 2 >= edge.length) return v; return 255; };
+  const bg = [median(0), median(1), median(2)];
+  const near = i => Math.max(Math.abs(d[i] - bg[0]), Math.abs(d[i + 1] - bg[1]), Math.abs(d[i + 2] - bg[2])) <= BG_TOL;
+  const plain = edge.filter(near).length / edge.length >= 0.8;
+
+  let x0 = 0, y0 = 0, x1 = w, y1 = h;
+  if (plain) {
+    // Background = background-coloured pixels joined to the edge (a white label inside the pack stays).
+    const seen = new Uint8Array(w * h), stack = new Int32Array(w * h);
+    let top = 0;
+    const push = p => { if (!seen[p] && near(p * 4)) { seen[p] = 1; stack[top++] = p; } };
+    for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+    for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+    while (top) {
+      const p = stack[--top], x = p % w;
+      if (x > 0) push(p - 1);
+      if (x < w - 1) push(p + 1);
+      if (p >= w) push(p - w);
+      if (p < w * (h - 1)) push(p + w);
+    }
+    x0 = w; y0 = h; x1 = 0; y1 = 0;
+    let lum = 0, n = 0;
+    for (let p = 0; p < w * h; p++) {
+      if (seen[p]) { d[p * 4 + 3] = 0; continue; }
+      const x = p % w, y = (p - x) / w;
+      if (x < x0) x0 = x; if (x >= x1) x1 = x + 1; if (y < y0) y0 = y; if (y >= y1) y1 = y + 1;
+      lum += d[p * 4] * 0.3 + d[p * 4 + 1] * 0.59 + d[p * 4 + 2] * 0.11; n++;
+    }
+    if (!n || Math.max(x1 - x0, y1 - y0) < 60) throw new Error('Could not find the product in this photo. Fill more of the frame with it.');
+    if (lum / n < 50) notes.push('The photo looks dark. Shoot near a window in daylight.');
+    ctx.putImageData(img, 0, 0);
+  } else {
+    notes.push('The background is busy, so it was kept. For the cleanest look, put the product on a white sheet and shoot again.');
+  }
+
+  const out = document.createElement('canvas');
+  out.width = out.height = PHOTO_SIZE;
+  const o = out.getContext('2d');
+  o.fillStyle = '#fff'; o.fillRect(0, 0, PHOTO_SIZE, PHOTO_SIZE);
+  o.imageSmoothingQuality = 'high';
+  const k = PHOTO_SIZE * (plain ? PHOTO_FILL : 1) / Math.max(x1 - x0, y1 - y0);
+  const dw = (x1 - x0) * k, dh = (y1 - y0) * k;
+  o.drawImage(c, x0, y0, x1 - x0, y1 - y0, (PHOTO_SIZE - dw) / 2, (PHOTO_SIZE - dh) / 2, dw, dh);
+
+  const encode = (type, q) => new Promise(r => out.toBlob(r, type, q));
+  let blob = await encode('image/webp', 0.82);
+  if (!blob || blob.type !== 'image/webp') blob = await encode('image/jpeg', 0.86); // older Safari can't make WebP
+  if (blob.size > 280 * 1024) blob = await encode(blob.type, 0.7);
+  return { blob, type: blob.type, notes };
+}
+
+function photoDialog() {
+  let dlg = $('#photoDlg');
+  if (dlg) return dlg;
+  document.body.insertAdjacentHTML('beforeend', `
+    <dialog id="photoDlg" class="modal photo-dlg" aria-labelledby="phTitle">
+      <div class="modal-head"><h2 id="phTitle">Product photo</h2>
+        <button type="button" class="icon-btn" data-ph="close" aria-label="Close">${icon('x')}</button></div>
+      <div class="modal-body">
+        <p class="ph-name" id="phName"></p>
+        <div class="ph-compare">
+          <figure><span class="ph-tile" id="phNow"></span><figcaption>In the shop now</figcaption></figure>
+          <figure><span class="ph-tile ph-new" id="phNew"><span class="ph-empty">Take or choose a photo</span></span><figcaption>New photo</figcaption></figure>
+        </div>
+        <p class="ph-notes" id="phNotes" hidden></p>
+        <details class="ph-tips"><summary>Tips for a good photo</summary>
+          <ul><li>Use a full, sealed pack: not an empty or opened one.</li>
+          <li>Put it on a white sheet or a plain wall, away from other things.</li>
+          <li>Shoot in daylight, label facing the camera, phone held straight.</li>
+          <li>Fill most of the frame with the product. No hands or fingers.</li></ul></details>
+        <div class="ph-actions">
+          <label class="btn btn-secondary ph-pick">Take or choose photo<input type="file" id="phFile" accept="image/*" hidden></label>
+          <button type="button" class="btn btn-primary" id="phSave" data-ph="save" disabled>Use this photo</button>
+        </div>
+        <div class="ph-more">
+          <button type="button" class="link-btn" data-ph="hide" id="phHide">Hide the current photo</button>
+          <button type="button" class="link-btn" data-ph="reset" id="phReset">Go back to the catalogue photo</button>
+        </div>
+      </div>
+    </dialog>`);
+  dlg = $('#photoDlg');
+  $('#phFile').addEventListener('change', async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    $('#phSave').disabled = true;
+    $('#phNew').innerHTML = '<span class="ph-empty">Cleaning up…</span>';
+    try {
+      photoNew = await cleanPhoto(file);
+      $('#phNew').innerHTML = `<img src="${URL.createObjectURL(photoNew.blob)}" alt="New photo">`;
+      $('#phNotes').hidden = !photoNew.notes.length;
+      $('#phNotes').textContent = photoNew.notes.join(' ');
+      $('#phSave').disabled = false;
+    } catch (err) {
+      photoNew = null;
+      $('#phNew').innerHTML = '<span class="ph-empty">Take or choose a photo</span>';
+      $('#phNotes').hidden = false;
+      $('#phNotes').textContent = err.message;
+    }
+  });
+  dlg.addEventListener('click', async e => {
+    const a = e.target.closest('[data-ph]')?.dataset.ph;
+    if (!a || !photoFor) return;
+    if (a === 'close') return dlg.close();
+    const id = photoFor.id;
+    const busyBtn = e.target.closest('button');
+    busyBtn.disabled = true;
+    try {
+      if (a === 'save' && photoNew) {
+        const image = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(photoNew.blob); });
+        await api(`/api/staff/photos/${encodeURIComponent(id)}`, { method: 'PUT', body: { image, type: photoNew.type } });
+        toast('Photo updated in the shop');
+      } else if (a === 'hide') {
+        await api(`/api/staff/photos/${encodeURIComponent(id)}`, { method: 'PUT', body: { hidden: true } });
+        toast('Photo hidden. The shop shows a plain tile until you add a new one.');
+      } else if (a === 'reset') {
+        await api(`/api/staff/photos/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        toast('Back to the catalogue photo');
+      }
+      photos = (await api('/api/staff/photos')).photos;
+      dlg.close();
+      renderStock();
+      renderNoPhoto();
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      busyBtn.disabled = a === 'save' && !photoNew;
+    }
+  });
+  return dlg;
+}
+
+function openPhoto(id) {
+  const p = catalogue?.find(x => x.id === id);
+  if (!p) return;
+  const dlg = photoDialog();
+  photoFor = p;
+  photoNew = null;
+  const src = photoOf(p);
+  $('#phName').textContent = `${p.name}${p.size ? ' · ' + p.size : ''}`;
+  $('#phNow').innerHTML = src ? `<img src="${esc(src)}" alt="Current photo" referrerpolicy="no-referrer">` : `<span class="ph-empty">No photo</span>`;
+  $('#phNew').innerHTML = '<span class="ph-empty">Take or choose a photo</span>';
+  $('#phNotes').hidden = true;
+  $('#phSave').disabled = true;
+  $('#phHide').hidden = !src;
+  $('#phReset').hidden = !photos[id];
+  dlg.showModal();
+}
+
+// A product photo that does not load shows the plain placeholder instead of a broken picture.
+document.addEventListener('error', e => {
+  const img = e.target;
+  if (img.tagName !== 'IMG' || !img.closest('.stock-photo, .ph-tile')) return;
+  const box = img.parentElement;
+  box.classList.add('none');
+  img.replaceWith(document.createRange().createContextualFragment(box.classList.contains('ph-tile') ? '<span class="ph-empty">No photo</span>' : icon('box')));
+}, true);
 
 // ---------- Admin portal only ----------
 const val = id => $('#' + id).value.trim();
