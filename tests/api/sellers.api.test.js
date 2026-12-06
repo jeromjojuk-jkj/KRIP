@@ -310,7 +310,7 @@ test('registration fee: the admin can mark it paid or waive it, the webhook conf
   assert.equal((await s.post('/api/seller/products', oil(), { as: 'anbu' })).status, 201);
 });
 
-test('product page: every detail the seller gives, who sells it, and stock left', async t => {
+test('product page: every detail the seller gives and stock left, but not who sells it', async t => {
   const s = await startServer();
   t.after(() => s.close());
   await register(s);
@@ -332,7 +332,7 @@ test('product page: every detail the seller gives, who sells it, and stock left'
     ['Groundnut Oil 1L', 180, 200, '1 L', 7, true, 'Gold Winner', '9 months', 'India', 'Groundnut oil']);
   assert.deepEqual(p.features, ['Cold pressed', 'No added colour']);
   assert.equal(p.description, 'Cold-pressed groundnut oil.\nFor everyday cooking.');
-  assert.deepEqual(r.data.seller, { name: 'Ravi Stores', fssai: '12345678901234', city: 'Chennai 600125' });
+  assert.equal(r.data.seller, undefined, 'the product page does not name the seller');
   assert.equal(/phone|password|hash|payout|upi|account/i.test(JSON.stringify(r.data)), false, 'nothing private about the seller');
 
   // Editing keeps the details unless they are changed; the shop's own products name the shop.

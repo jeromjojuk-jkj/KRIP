@@ -415,9 +415,10 @@ test('a seller registers from the shop footer, pays the fee, adds a product with
   // Tapping the product shows its page with every detail, and it can be added from there.
   await shop.page.click('#grid .card .card-open');
   await shop.page.waitForSelector('#productDialog[open] .pd-list');
-  await shop.page.waitForFunction(() => /Sold by/.test(document.querySelector('#pdBody').textContent));
+  await shop.page.waitForFunction(() => /Pack size/.test(document.querySelector('#pdBody').textContent));
   const details = await shop.page.innerText('#pdBody');
-  assert.match(details, /Fresh Paneer 200g[\s\S]*₹90[\s\S]*Product details[\s\S]*Category\s+Dairy, Bread & Eggs[\s\S]*Pack size\s+200 g[\s\S]*Sold by\s+Meena Traders/);
+  assert.match(details, /Fresh Paneer 200g[\s\S]*₹90[\s\S]*Product details[\s\S]*Category\s+Dairy, Bread & Eggs[\s\S]*Pack size\s+200 g/);
+  assert.doesNotMatch(details, /Sold by|Meena Traders|FSSAI/, 'the product page does not name the seller');
   await shop.page.click('#productDialog .pdp-buy [data-inc]');
   await shop.page.waitForSelector('#productDialog .pdp-buy .stepper');
   await shop.page.keyboard.press('Escape');

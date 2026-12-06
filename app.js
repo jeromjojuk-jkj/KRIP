@@ -1596,7 +1596,6 @@ function renderProductPage(p, info) {
   const off = pct(p);
   const out = OUT.has(p.id);
   const x = info?.product || {};
-  const seller = info?.seller;
   const left = p.stock;
   const low = left !== null && left > 0 && left <= (p.kg ? 5 : 5);
   const similar = byDept[p.dept].filter(q => q.id !== p.id && !OUT.has(q.id)).slice(0, 12);
@@ -1640,14 +1639,12 @@ function renderProductPage(p, info) {
         ${detailRow('Country of origin', x.origin)}
         ${detailRow('Ingredients', x.ingredients, true)}
         ${detailRow('Manufacturer', x.manufacturer, true)}
-        ${seller ? detailRow('Sold by', [seller.name, seller.city].filter(Boolean).join(', ')) : ''}
-        ${seller?.fssai ? detailRow('Seller FSSAI licence', seller.fssai) : ''}
         ${info ? '' : '<div class="pd-row"><dt>More details</dt><dd class="muted">Loading…</dd></div>'}
       </dl>
     </section>
     <section class="pdp-sec pdp-help"><h4>Returns and help</h4>
       <p>Check your items when they arrive. If anything is damaged, wrong or missing, tell us from <b>My orders</b> or call the shop and we will replace or refund it.</p>
-      <p class="muted small">Product details are given by the seller. Please read the pack label before use.</p>
+      <p class="muted small">Please read the pack label before use.</p>
     </section>
     ${similar.length ? `<section class="pdp-sec"><h4>More in ${esc(d.name)}</h4><div class="rail pdp-rail">${similar.map(card).join('')}</div></section>` : ''}`;
 }

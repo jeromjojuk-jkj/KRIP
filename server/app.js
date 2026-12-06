@@ -928,8 +928,6 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const p = await store.getProduct(String(params.id));
     if (!p) throw new HttpError(404, 'This product is no longer sold');
     const out = new Set(await outIds());
-    const r = p.seller && p.seller !== SHOP_SELLER ? await store.getStaff(p.seller) : null;
-    const s = await settings();
     return {
       product: {
         id: p.id, name: p.name, dept: p.dept, price: p.price, mrp: p.mrp, size: p.size || '', kg: Boolean(p.kg), img: imageOf(p),
@@ -938,8 +936,6 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         origin: p.origin || '', manufacturer: p.manufacturer || '', ingredients: p.ingredients || '',
         updatedAt: p.updatedAt || p.createdAt || null,
       },
-      seller: r ? { name: r.shopName, fssai: r.fssai || '', city: r.pin ? `Chennai ${r.pin}` : 'Chennai' }
-        : { name: s.pickup?.name || 'Kripfresh', fssai: '', city: [s.pickup?.address, String(s.pickup?.address || '').includes(s.pickup?.pin) ? '' : s.pickup?.pin].filter(Boolean).join(' ') || 'Chennai' },
     };
   });
 
