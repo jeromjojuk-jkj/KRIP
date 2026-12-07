@@ -363,20 +363,15 @@ test('admin portal adds a vendor account; the vendor portal marks stock; the sho
   assert.deepEqual([...errors, ...admin.errors, ...vendor.errors], []);
 });
 
-test('a seller registers from the shop footer, pays the fee, adds a product with a photo, and it appears in the shop', { skip }, async () => {
+test('a seller registers from the seller page, pays the fee, adds a product with a photo, and it appears in the shop', { skip }, async () => {
   const { page, errors } = await newPage({ geo: false });
   await page.goto(server.base + '/');
   await page.waitForSelector('#locDialog[open]');
   await page.keyboard.press('Escape');
-  // Seller links appear only in the footer's "Get to Know Us" column.
-  assert.match(await page.innerText('.footer-know'), /Get to Know Us\s+About Kripfresh\s+Help & support\s+Contact\s+Sell on Kripfresh\s+Seller sign in/);
-  assert.equal(await page.locator('main a[href^="/seller"]').count(), 0, 'no seller links above the footer');
-  await page.click('.footer-know [data-act="about"]');
-  await page.waitForSelector('#aboutDialog[open]');
-  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.site-footer').count(), 0, 'the shop has no footer');
 
   // The seller page, then registration inside the shop's own address (/seller/portal/).
-  await page.click('.footer-know a[href="/seller"]');
+  await page.goto(server.base + '/seller');
   await page.waitForSelector('.sp-hero');
   assert.match(await page.innerText('.sp-hero'), /Sell your products on Kripfresh[\s\S]*₹1,000[\s\S]*100% of every sale/);
   await page.click('.sp-hero a[href="/seller/portal/#signup"]');
@@ -557,7 +552,6 @@ test('admin offers in the shop: announcement, festival banner, offer tile, and a
   await acceptDetectedAddress(page);
   assert.equal(await page.textContent('#promoStrip'), 'Open on Sunday till 10 pm');
   assert.match(await page.innerText('#festBlock'), /Diwali Dhamaka[\s\S]*10% off every order/);
-  assert.match(await page.innerText('#ftrStore'), /98765 43210/);
   await page.click('#otiles .otile');
   await page.waitForSelector('#grid .card');
   const { id, price } = await page.evaluate(() => { const p = PRODUCTS.find(x => x.dept === 'veg' && !x.kg) || PRODUCTS.find(x => x.dept === 'veg'); return { id: p.id, price: p.kg ? p.price / 4 : p.price }; });

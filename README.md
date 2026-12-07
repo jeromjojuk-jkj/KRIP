@@ -32,7 +32,7 @@ There are no npm dependencies and no build step. The storefront is green and whi
   - a "Top deals" row and one product row per category
 - **Category pages:** a side rail with the pictures of the other categories in the same section, and a grid you can sort by price or discount. Search covers the whole shop.
 - **Products:** the shop opens with **161 demo products** across the **29 categories** (each category has its own picture). The admin and sellers change them from their own portals. Loose items are sold by weight, 250 g at a time.
-- **Sellers:** anyone can register as a seller for a **one-time fee of ₹1,000**, paid online. Commission is **0% by default**; the admin can set one (for example 5% on items up to ₹100 and 10% above). New sellers are **checked by the admin** before their products show, and each new or changed listing is reviewed too. Each seller gets their own account: dashboard, products, orders, earnings and payouts, shop profile. The seller links appear **only in the footer**, in the **Get to Know Us** column (About Kripfresh, Contact, Sell on Kripfresh, Seller sign in). The rest of the shop is a normal shop and never names the seller.
+- **Sellers:** anyone can register as a seller for a **one-time fee of ₹1,000**, paid online. Commission is **0% by default**; the admin can set one (for example 5% on items up to ₹100 and 10% above). New sellers are **checked by the admin** before their products show, and each new or changed listing is reviewed too. Each seller gets their own account: dashboard, products, orders, earnings and payouts, shop profile. The shop has no footer; the seller link is **Sell on Kripfresh** on the customer's Profile page. The rest of the shop is a normal shop and never names the seller.
 - **Price, size and stock:** sellers edit their own products; the admin edits every product. Each product can have a **stock quantity**: it goes down with each order, comes back if the order is cancelled, and at 0 the product shows as out of stock. Customers cannot order more than is left.
 - **Only products with a photo are shown:** a product with no photo is left out of the shop, and one whose photo does not load in the customer's browser is hidden there too. Add or fix the photo (Admin → Products → Edit) and it shows again. To delete them for good, press **Remove products without a photo** on the Products page (admin: every product; seller: their own). It loads each photo in your browser, lists the ones that are missing or broken, and deletes them once you confirm. Photos that are only slow to load are left alone.
 - **Product page:** tap a product's name or photo to see every detail before buying: photo, price, MRP and savings, pack size, stock left, key features, description, brand, shelf life, country of origin, ingredients and manufacturer (the seller is not named), plus returns help and more items from the same category. Customers can add to cart from the page. Sellers and the admin fill the details in **Product details for customers** when adding or editing a product; fields left empty are simply not shown.
@@ -45,7 +45,7 @@ There are no npm dependencies and no build step. The storefront is green and whi
   - leaves the customer to add only their house / flat number
 
   Customers can also search areas by name, including alternate names such as "T Nagar".
-- **Install as an app:** on Android and computers (Chrome, Edge, Samsung Internet) an **Install** bar appears and the footer has **Install the app**; on iPhone the same button shows the Share → Add to Home Screen steps. The admin and seller portals can be installed from the browser menu too. Prices, stock and orders always load fresh; offline, the app shows a "You're offline" screen.
+- **Install as an app:** on Android and computers (Chrome, Edge, Samsung Internet) an **Install** bar appears; on iPhone the same button shows the Share → Add to Home Screen steps. The admin and seller portals can be installed from the browser menu too. Prices, stock and orders always load fresh; offline, the app shows a "You're offline" screen.
 - **Cart:** one combined **Delivery charge** line (see below), worked out by the server, plus a savings banner and a bill summary
 - **Payment:** online (UPI, cards, net banking and wallets through Cashfree) or **cash on delivery**. A failed or cancelled online payment can be retried from the order.
 - **Login:** phone number → 4-digit OTP → name (first time only), then an account menu with My Orders, Saved Address and Log Out
@@ -62,7 +62,7 @@ Products live in the database. `data/products.js` only names the 29 categories a
 
 **Demo products.** On the first start the server adds the 161 products in `data/demo-products.json` (up to 6 per category), sold by Kripfresh, with pictures linked from public grocery image hosts. They are added once: edit or delete them in the admin portal, and replace the pictures with your own photos before going live. Set `KRIP_DEMO_PRODUCTS=0` to start with an empty shop instead.
 
-**How a seller joins.** In the shop footer, under **Get to Know Us**: **Sell on Kripfresh** opens the seller page (`/seller`): what selling on Kripfresh offers, the fee, how it works and common questions. **Register as a seller** and **Seller sign in** open the seller portal, which the shop itself carries at `/seller/portal/`, so these links work on any hosting, with or without a separate `VENDOR_HOST`.
+**How a seller joins.** On the Profile page, **Sell on Kripfresh** opens the seller page (`/seller`): what selling on Kripfresh offers, the fee, how it works and common questions. **Register as a seller** and **Seller sign in** open the seller portal, which the shop itself carries at `/seller/portal/`, so these links work on any hosting, with or without a separate `VENDOR_HOST`.
 
 1. **Register:** shop name, the seller's name, mobile number, email (optional), username and password, and a tick to agree to the fee.
 2. **Pay the one-time registration fee (₹1,000)** online through Cashfree: UPI, card or net banking. The account is active as soon as Cashfree confirms the payment (when the payment page closes, or by Cashfree's notification if the seller closes the page early). Until then the seller can sign in but cannot list products.
@@ -213,7 +213,7 @@ On Vercel the server runs as one Vercel Function ([api/index.js](api/index.js), 
    | `NOMINATIM_EMAIL` | the shop's email, for address lookup |
 
 5. **Redeploy** (Deployments → ⋯ → Redeploy) so the new settings take effect.
-6. Open the admin address and sign in as `owner`. Under **Sellers**, copy the seller portal link: sellers sign up there themselves (also linked from the shop footer); add an account for each of your own staff.
+6. Open the admin address and sign in as `owner`. Under **Sellers**, copy the seller portal link: sellers sign up there themselves (also linked from the shop's Profile page); add an account for each of your own staff.
 
 **If the site shows "Almost there: finish setting up the shop"**, it is running but a setting is missing. The page lists each step as done, needed or recommended, and says where to click. The usual causes:
 

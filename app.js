@@ -207,13 +207,12 @@ function card(p, { mini = false } = {}) {
     </article>`;
 }
 
-// ---------- Header tabs, footer and side rail ----------
+// ---------- Header tabs and side rail ----------
 function renderQtabs() {
   $('#qtabs').innerHTML = QTABS.map(t => `
     <button type="button" class="qtab${t.id === qtab ? ' on' : ''}" data-qtab="${t.id}" aria-pressed="${t.id === qtab}">
       ${icon(t.icon)}<span>${esc(t.label)}</span>
     </button>`).join('');
-  $('#ftrCats').innerHTML = DEPTS.map(d => `<button type="button" data-tab="${d.id}">${esc(d.name)}</button>`).join('');
 }
 
 function setQtab(id) {
@@ -463,18 +462,6 @@ function renderPromos() {
   renderExplore();
   renderOfferCards();
   const tel = n => String(n).replace(/[^0-9+]/g, '');
-  const lines = [
-    sf.tagline && `<p class="ftr-tag">${esc(sf.tagline)}</p>`,
-    sf.about && `<p>${esc(sf.about)}</p>`,
-    sf.address && `<p>${esc(sf.address)}</p>`,
-    sf.hours && `<p>Open ${esc(sf.hours)}</p>`,
-    sf.phone && `<p><a href="tel:${esc(tel(sf.phone))}">${esc(sf.phone)}</a></p>`,
-    sf.whatsapp && `<p><a href="${waLink(sf.whatsapp)}" rel="noopener" target="_blank">WhatsApp ${esc(sf.whatsapp)}</a></p>`,
-    sf.email && `<p><a href="mailto:${esc(sf.email)}">${esc(sf.email)}</a></p>`,
-  ].filter(Boolean);
-  const social = [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube']].filter(([k]) => sf[k])
-    .map(([k, n]) => `<a href="${esc(sf[k])}" rel="noopener" target="_blank">${n}</a>`);
-  $('#ftrStore').innerHTML = lines.join('') + (social.length ? `<p class="ftr-social">${social.join(' · ')}</p>` : '');
   $('#contactMore').innerHTML = [sf.phone && `Call <a href="tel:${esc(tel(sf.phone))}">${esc(sf.phone)}</a>`,
     sf.whatsapp && `WhatsApp <a href="${waLink(sf.whatsapp)}" rel="noopener" target="_blank">${esc(sf.whatsapp)}</a>`, sf.email && `Email <a href="mailto:${esc(sf.email)}">${esc(sf.email)}</a>`, sf.hours && `Open ${esc(sf.hours)}`]
     .filter(Boolean).map(x => `<p>${x}</p>`).join('');
@@ -1985,7 +1972,6 @@ addEventListener('appinstalled', () => {
 });
 
 function syncInstallLinks() {
-  $$('.footer-know [data-act="install"]').forEach(b => { b.closest('li').hidden = !canInstall(); });
   $('#getAppBtn').hidden = isInstalled(); // on a computer: Install, or the steps to add it to a phone
 }
 
