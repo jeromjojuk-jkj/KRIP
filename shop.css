@@ -489,3 +489,90 @@ body.shop { background: #fff; }
 
 .pay-cta .go { white-space: nowrap; }
 .shop .listing.no-side { grid-template-columns: minmax(0, 1fr); }
+
+/* ---------- Colour theme: bright leaf green, mint header ---------- */
+body.shop {
+  --brand: #1e9b26;
+  --brand-hover: #188a20;
+  --brand-deep: #126b18;
+  --brand-bright: #34b83c;
+  --brand-tint: #e4f6e2;
+  --brand-tint-2: #f1faf0;
+  --pill: #1e9b26;
+  --save: #17801e;
+  --mint-1: #a9e3b1;
+  --mint-2: #bfe7c2;
+}
+.shop .hdr { background: linear-gradient(180deg, var(--mint-1) 0%, var(--mint-2) 100%); }
+.hero { background: linear-gradient(180deg, var(--mint-2) 0%, #dcf2dd 30%, #f4fbf4 70%, #fff 100%); }
+.shop .qtab { color: #24352a; }
+.shop .qtab.on { color: var(--brand-deep); }
+.shop .qtab::after { background: var(--brand-deep); }
+
+/* delivery line: "⚡ 15 mins" / "Delivery - area, street ⌄" */
+.shop .loc-eta-row .loc-bolt { color: #15191d; }
+.shop .loc-addr { color: #2b3a30; font-weight: 500; }
+.shop .loc-addr #addrLabel { font-weight: 800; }
+.shop .loc-sep { color: #2b3a30; margin: 0 2px; }
+.shop .loc-addr #addrArea { font-weight: 500; flex: none; }
+
+/* search bar with the Fresh store chip */
+.shop .search { border: 0; border-radius: 14px; box-shadow: 0 2px 10px rgba(30, 90, 40, .1); }
+.shop .search-chip {
+  height: 40px; margin: 0 0 0 6px; padding: 0 10px 0 4px; gap: 6px; border-left: 0; border-radius: 10px; position: relative;
+  background: #effedc; color: #3c9a46; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase;
+}
+.shop .search-chip::before { content: ''; position: absolute; left: -7px; top: 6px; bottom: 6px; width: 1px; background: var(--line); }
+.shop .search-chip[hidden] { display: none; }
+.shop .sc-ic { width: 32px; height: 32px; border-radius: 8px; background: none; color: var(--brand); }
+.shop .sc-ic img { width: 100%; height: 100%; object-fit: contain; }
+.ph-word { text-transform: capitalize; }
+
+/* banner: light leaf green with dark green type */
+.banner-fresh {
+  color: #13411a; background: radial-gradient(90% 120% at 100% 100%, #c6de67 0%, transparent 60%), linear-gradient(135deg, #f4fbe3 0%, #e3f3c0 55%, #cfe58a 100%);
+  box-shadow: 0 8px 20px rgba(60, 110, 20, .15);
+}
+.banner-fresh::after { background: none; }
+.banner-fresh .banner-kicker { background: #f87205; color: #fff; }
+.banner-fresh .banner-big { font-size: 34px; letter-spacing: -.03em; color: #145a1c; }
+.banner-fresh .banner-sub { color: #2f4a26; font-weight: 600; }
+.banner-cta { position: relative; z-index: 1; justify-self: start; display: inline-flex; align-items: center; gap: 2px; margin-top: 6px; padding: 6px 12px; border-radius: 999px; background: #145a1c; color: #fff; font-size: 12px; font-weight: 800; }
+
+/* header buttons on computers: Get the app, Login, My Cart */
+.getapp-btn { display: none; }
+.getapp-btn[hidden] { display: none !important; }
+@media (min-width: 1024px) {
+  .shop .hdr-actions { gap: 14px; }
+  .getapp-btn {
+    display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 22px; border-radius: 12px; border: 1.5px solid var(--brand);
+    background: #fff; color: var(--brand-deep); font-size: 15px; font-weight: 800; white-space: nowrap;
+  }
+  .getapp-btn .ic { width: 20px; height: 20px; color: var(--brand); stroke-width: 2.2; }
+  .getapp-btn:hover { background: var(--brand-tint-2); }
+  .shop .acct-btn { height: 52px; padding: 0 22px; border-radius: 12px; border: 1px solid #dfe3e1; background: #fff; font-size: 16px; }
+  .shop .acct-btn:hover { background: #f6f8f7; }
+  .shop .acct-avatar { display: none; }
+  .shop .cart-btn { height: 52px; padding: 0 24px; gap: 12px; border-radius: 12px; background: var(--brand); box-shadow: 0 4px 14px rgba(30, 155, 38, .28); font-size: 16px; }
+  .shop .cart-btn:hover { background: var(--brand-hover); }
+  .shop .cart-btn .ic { width: 24px; height: 24px; }
+  .shop .cart-label { font-size: 16px; }
+  .shop .loc-addr #addrArea { font-weight: 500; }
+  .banner-fresh .banner-big { font-size: 48px; }
+}
+@media (min-width: 1024px) {
+  .shop .hdr-in { column-gap: 20px; grid-template-columns: auto auto minmax(300px, 1fr) auto; }
+  .shop .logo-sub { display: none; }
+  .shop .logo { padding-right: 20px; }
+  .shop .loc { max-width: 240px; }
+  .shop .hdr-actions { gap: 10px; }
+  .getapp-btn, .shop .acct-btn, .shop .cart-btn { padding: 0 18px; }
+}
+@media (min-width: 1024px) and (max-width: 1180px) {
+  .getapp-btn { width: 52px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+}
+@media (min-width: 1440px) { .shop .logo-sub { display: block; } }
+@media (min-width: 1024px) {
+  .shop .hdr-icon[data-act="wishlist"] { display: none; } /* the wishlist is in the profile page */
+  .shop .loc { max-width: 220px; }
+}

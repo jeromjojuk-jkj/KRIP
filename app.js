@@ -165,7 +165,7 @@ const THEMES = {
 };
 // Featured tile colours: shades of the shop's green, plus two light ones with dark text.
 const FEAT_COLORS = [['#0a7f3f', '#19b35d'], ['#05502a', '#0c8a44'], ['#e0f5e8', '#b9e8cb', 1], ['#0b6b5e', '#12a58c'], ['#ecf8dc', '#cdeca8', 1], ['#0f5132', '#1f9d55']];
-const SEARCH_HINTS = ['milk', 'atta', 'onion', 'bread', 'eggs', 'dal', 'chips', 'shampoo', 'agarbatti', 'coffee', 'detergent', 'biscuits'];
+const SEARCH_HINTS = ['rice', 'milk', 'atta', 'onion', 'bread', 'eggs', 'dal', 'chips', 'shampoo', 'agarbatti', 'coffee', 'detergent', 'biscuits'];
 
 // ---------- Products ----------
 const byDept = Object.fromEntries(DEPTS.map(d => [d.id, []]));
@@ -437,16 +437,23 @@ function renderPromos() {
       <small>Taken off at checkout automatically${f.minOrder ? ` on orders of ${inr(f.minOrder)} or more` : ''}${f.maxDiscount ? `, up to ${inr(f.maxDiscount)}` : ''}${ends ? `. Ends ${ends}` : ''}.</small>
     </button>`;
   } else {
-    const pics = ['veg', 'dairy', 'munchies'].map(id => deptById[id]).filter(d => d && byDept[d.id].length).slice(0, 3);
-    fb.innerHTML = `<div class="banner">
+    const pics = ['veg', 'fruits', 'dairy'].map(id => deptById[id]).filter(d => d && byDept[d.id].length).slice(0, 3);
+    const fresh = freshTab();
+    fb.innerHTML = `<button type="button" class="banner banner-fresh" ${fresh ? `data-tab="${fresh}"` : 'data-nav="cats"'}>
       <span class="banner-kicker">${mins ? `Delivery in ${fmtEta(mins)}` : 'Delivered across Chennai'}</span>
-      <span class="banner-big">Fresh. Fast.<br>At your door.</span>
-      <span class="banner-badges"><span>${icon('bolt', 'ic-xs')}Quick delivery</span><span>${icon('shield', 'ic-xs')}Local shops</span></span>
+      <span class="banner-big">Fresh by<br>nature.</span>
+      <span class="banner-sub">Farm-fresh fruits and vegetables, picked every morning</span>
+      <span class="banner-cta">Shop fresh ${icon('chevron-right', 'ic-xs')}</span>
       <span class="banner-pics">${pics.map(d => `<img src="${esc(d.img)}" alt="" decoding="async">`).join('')}</span>
-    </div>`;
+    </button>`;
   }
-  // the chip at the right of the search box: the festival offer, or the deal zone
-  $('#searchChipText').innerHTML = f ? esc(f.name).replace(/ /, '<br>') : 'Deal<br>zone';
+  // the chip at the right of the search box: the fresh store (fruits and vegetables)
+  const fresh = freshTab();
+  $('#searchChip').hidden = !fresh;
+  if (fresh) {
+    $('#searchChip').dataset.tab = fresh;
+    $('#searchChipPic').innerHTML = `<img src="${esc(deptById[fresh].img)}" alt="">`;
+  }
   renderExplore();
   renderOfferCards();
   const tel = n => String(n).replace(/[^0-9+]/g, '');
@@ -466,6 +473,7 @@ function renderPromos() {
     sf.whatsapp && `WhatsApp <a href="${waLink(sf.whatsapp)}" rel="noopener" target="_blank">${esc(sf.whatsapp)}</a>`, sf.email && `Email <a href="mailto:${esc(sf.email)}">${esc(sf.email)}</a>`, sf.hours && `Open ${esc(sf.hours)}`]
     .filter(Boolean).map(x => `<p>${x}</p>`).join('');
 }
+const freshTab = () => ['veg', 'fruits', 'exotics'].find(id => byDept[id]?.length) || '';
 const waLink = n => `https://wa.me/${esc(String(n).replace(/[^0-9]/g, '').replace(/^(91)?/, '91'))}`;
 
 function renderStoreLine() {
@@ -982,6 +990,7 @@ function renderCartSummary() {
   const t = totals();
   $('#cartCount').hidden = !t.count;
   $('#cartCount').textContent = t.count;
+  $('#cartLabel').textContent = t.count ? `${plural(t.count, 'item')} · ${inr(t.total)}` : 'My Cart';
   $('#cartBtn').setAttribute('aria-label', t.count ? `Open cart, ${plural(t.count, 'item')}, ${inr(t.total)}` : 'Open cart');
   $('#cartBar').hidden = !t.count;
   $('#cbThumbs').innerHTML = t.items.slice(0, 3).map(({ p }) => `<span>${photo(p, '')}</span>`).join('');
@@ -1879,7 +1888,6 @@ function renderHeader() {
   }
   eta.classList.toggle('no-eta', !mins);
   $('#locKicker').textContent = mins ? 'Delivery in' : 'Delivery to';
-  $('#addrLabel').textContent = area ? addrLabel : 'Deliver to';
   $('#addrArea').textContent = area ? area.name : 'Chennai';
   $('#address').textContent = area ? addrLine : '';
   $('#locationBtn').setAttribute('aria-label', area ? `Delivery in ${fmtEtaLong(mins)} to ${fullAddress()}. Change address` : 'Set your delivery address');
@@ -1914,6 +1922,7 @@ addEventListener('appinstalled', () => {
 
 function syncInstallLinks() {
   $$('.footer-know [data-act="install"]').forEach(b => { b.closest('li').hidden = !canInstall(); });
+  $('#getAppBtn').hidden = isInstalled(); // on a computer: Install, or the steps to add it to a phone
 }
 
 /** The bar at the bottom: once a visit, not again for a week after "Not now", never once installed. */
