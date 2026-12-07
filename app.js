@@ -439,17 +439,23 @@ function renderPromos() {
   } else {
     const pics = ['veg', 'fruits', 'dairy'].map(id => deptById[id]).filter(d => d && byDept[d.id].length).slice(0, 3);
     const fresh = freshTab();
-    fb.innerHTML = `<button type="button" class="banner banner-fresh" ${fresh ? `data-tab="${fresh}"` : 'data-nav="cats"'}>
-      <span class="banner-kicker">${mins ? `Delivery in ${fmtEta(mins)}` : 'Delivered across Chennai'}</span>
-      <span class="banner-big">Fresh by<br>nature.</span>
-      <span class="banner-sub">Farm-fresh fruits and vegetables, picked every morning</span>
-      <span class="banner-cta">Shop fresh ${icon('chevron-right', 'ic-xs')}</span>
+    const b = TXT().banner;
+    fb.innerHTML = b.show ? `<button type="button" class="banner banner-fresh" ${fresh ? `data-tab="${fresh}"` : 'data-nav="cats"'}>
+      <span class="banner-kicker">${b.kicker ? esc(b.kicker) : mins ? `Delivery in ${fmtEta(mins)}` : 'Delivered across Chennai'}</span>
+      <span class="banner-big">${br(b.headline)}</span>
+      ${b.sub ? `<span class="banner-sub">${esc(b.sub)}</span>` : ''}
+      ${b.cta ? `<span class="banner-cta">${esc(b.cta)} ${icon('chevron-right', 'ic-xs')}</span>` : ''}
       <span class="banner-pics">${pics.map(d => `<img src="${esc(d.img)}" alt="" decoding="async">`).join('')}</span>
-    </button>`;
+    </button>` : '';
   }
   // the chip at the right of the search box: the fresh store (fruits and vegetables)
   const fresh = freshTab();
-  $('#searchChip').hidden = !fresh;
+  const tx = TXT();
+  $('#searchChip').hidden = !fresh || !tx.chip.show;
+  $('#searchChipText').innerHTML = br(tx.chip.label);
+  // bottom bar names and the home sections the admin switched off
+  $$('.bnav-item').forEach(b => { const n = tx.nav[b.dataset.nav]; if (n) b.querySelector('span').textContent = n; });
+  $('#home').dataset.off = Object.keys(tx.sections).filter(k => !tx.sections[k]).join(' ');
   if (fresh) {
     $('#searchChip').dataset.tab = fresh;
     $('#searchChipPic').innerHTML = `<img src="${esc(deptById[freshDepts()[0]].img)}" alt="">`;
@@ -472,6 +478,15 @@ function renderPromos() {
   $('#contactMore').innerHTML = [sf.phone && `Call <a href="tel:${esc(tel(sf.phone))}">${esc(sf.phone)}</a>`,
     sf.whatsapp && `WhatsApp <a href="${waLink(sf.whatsapp)}" rel="noopener" target="_blank">${esc(sf.whatsapp)}</a>`, sf.email && `Email <a href="mailto:${esc(sf.email)}">${esc(sf.email)}</a>`, sf.hours && `Open ${esc(sf.hours)}`]
     .filter(Boolean).map(x => `<p>${x}</p>`).join('');
+}
+/** The shop's words, as the admin set them (Admin portal → Shop text), over the defaults in data/shop-text.js. */
+const TXT = () => CONFIG.content || SHOP_TEXT;
+const br = s => esc(s).replace(/\n/g, '<br>');
+/** {free} is the free-delivery amount; a sentence with it is left out when delivery is never free. */
+function freeText(s) {
+  const t = CONFIG.freeDeliveryThreshold;
+  if (t) return s.replaceAll('{free}', inr(t));
+  return s.split(/(?<=[.!?])\s+/).filter(x => !x.includes('{free}')).join(' ');
 }
 const FRESH = ['veg', 'fruits', 'exotics', 'freshjuice'];
 const freshDepts = () => FRESH.filter(id => byDept[id]?.length);
@@ -1590,41 +1605,37 @@ function renderProfile() {
 /** Help & support: the shop's own customer care (call, WhatsApp, email), help with the latest order, and answers. */
 function renderHelp() {
   const sf = CONFIG.storefront || {};
+  const h = TXT().help;
   const name = CONFIG.store?.name || 'Kripfresh';
   const canWrite = !!(sf.whatsapp || sf.email);
   const tile = (ic, title, sub, attrs, cls = '') => `<${attrs.startsWith('href') ? 'a' : 'button type="button"'} class="help-tile ${cls}" ${attrs}>
-      <span class="ht-ic">${icon(ic)}</span><b>${title}</b><small>${sub}</small></${attrs.startsWith('href') ? 'a' : 'button'}>`;
+      <span class="ht-ic">${icon(ic)}</span><b>${esc(title)}</b><small>${esc(sub)}</small></${attrs.startsWith('href') ? 'a' : 'button'}>`;
   const tiles = [
-    sf.phone && tile('phone', 'Call the shop', esc(sf.phone), `href="tel:${esc(tel(sf.phone))}"`),
-    sf.whatsapp && tile('chat', 'WhatsApp us', esc(sf.whatsapp), `href="${waLink(sf.whatsapp)}" rel="noopener" target="_blank"`),
-    !sf.phone && !sf.whatsapp && sf.email && tile('mail', 'Email us', esc(sf.email), `href="mailto:${esc(sf.email)}"`),
-    tile('help', 'Ask the shop', "Answers from today's stock", canWrite ? 'data-ask="question"' : 'data-act="contact"'),
-    tile('pencil', 'Suggest a product', 'Tell the shop what to keep', canWrite ? 'data-ask="suggest"' : 'data-act="contact"'),
+    h.showCall && sf.phone && tile('phone', 'Call the shop', sf.phone, `href="tel:${esc(tel(sf.phone))}"`),
+    h.showWhatsapp && sf.whatsapp && tile('chat', 'WhatsApp us', sf.whatsapp, `href="${waLink(sf.whatsapp)}" rel="noopener" target="_blank"`),
+    !(h.showCall && sf.phone) && !(h.showWhatsapp && sf.whatsapp) && sf.email && tile('mail', 'Email us', sf.email, `href="mailto:${esc(sf.email)}"`),
+    h.showAsk && tile('help', h.askTitle, h.askSub, canWrite ? 'data-ask="question"' : 'data-act="contact"'),
+    h.showSuggest && tile('pencil', h.suggestTitle, h.suggestSub, canWrite ? 'data-ask="suggest"' : 'data-act="contact"'),
   ].filter(Boolean);
   const map = sf.address ? `href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(sf.address)}" rel="noopener" target="_blank"` : 'data-act="contact"';
-  const faq = [
-    ['Where is my order?', 'Open Your orders and tap Track. You see each step, from packing to the rider at your door, and the rider\'s number once they leave the shop.'],
-    ['Can I cancel my order?', 'Yes, until the shop starts packing it. Open the order and tap Cancel order. If you paid online, the money goes back to the same payment method.'],
-    ['How much is delivery?', CONFIG.freeDeliveryThreshold ? `Delivery is free on orders of ${inr(CONFIG.freeDeliveryThreshold)} or more. Below that, one delivery fee is added, which depends on how far you are from the shop. You see it in your cart before you pay.` : 'One delivery fee is added, which depends on how far you are from the shop. You see it in your cart before you pay.'],
-    ['How can I pay?', CONFIG.payments.online ? 'Online with UPI, a card or net banking, or cash on delivery (cash or UPI to the rider).' : 'Cash on delivery: pay the rider by cash or UPI.'],
-    ['An item was missing or damaged', 'Call or WhatsApp us with your order number. We will send the item again or refund it.'],
-    ['Which areas do you deliver to?', 'Areas across Chennai. Set your address at the top of the shop to see the delivery time for your area.'],
-  ];
+  const PAY = SHOP_TEXT.help.faqs[3]?.a;
+  const faq = h.faqs.map(({ q, a }) => [q, a === PAY && !CONFIG.payments.online ? 'Cash on delivery: pay the rider by cash or UPI.' : freeText(a)]).filter(([, a]) => a);
+  const sub = h.sub || `${name}${sf.hours ? ` · ${sf.hours}` : ''}`;
   $('#drawerTitle').textContent = 'Help & Support';
   $('#drawerBody').innerHTML = `
     <section class="help-hero">
-      <div><h3>How can we help you?</h3><p>${esc(name)}${sf.hours ? ` · ${esc(sf.hours)}` : ''}</p></div>
+      <div><h3>${esc(h.title)}</h3><p>${esc(sub)}</p></div>
       <span class="help-hero-ic">${icon('headset')}</span>
     </section>
-    <div class="help-tiles">${tiles.join('')}</div>
+    ${tiles.length ? `<div class="help-tiles">${tiles.join('')}</div>` : ''}
     <section class="plist help-links">
       ${listRow('bag', 'Your Orders', 'data-page="orders"', myOrders.length ? 'Track or order again' : 'Orders you place appear here')}
       ${listRow('pin', 'Saved Addresses', 'data-page="addresses"', 'Where your orders go')}
       ${listRow('store', 'Shop address and hours', map, esc(sf.address || `${name}, Manapakkam Main Road, Chennai`))}
     </section>
-    <section class="plist faq"><h3>Frequently asked questions</h3>
-      ${faq.map(([q, a]) => `<details><summary>${esc(q)}${icon('chevron-down', 'ic-sm')}</summary><p>${esc(a)}</p></details>`).join('')}
-    </section>`;
+    ${faq.length ? `<section class="plist faq"><h3>Frequently asked questions</h3>
+      ${faq.map(([q, a]) => `<details><summary>${esc(q)}${icon('chevron-down', 'ic-sm')}</summary><p>${br(a)}</p></details>`).join('')}
+    </section>` : ''}`;
 }
 
 /** Ask the shop / Suggest a product: the customer writes it here; it opens in WhatsApp (or email) ready to send. */
@@ -1632,9 +1643,9 @@ let askKind = 'question';
 function openAsk(kind) {
   askKind = kind;
   const q = kind === 'question';
-  $('#askTitle').textContent = q ? 'Ask the shop' : 'Suggest a product';
-  $('#askHint').textContent = q ? 'Ask whether something is in stock today, about a price, or anything else. The shop replies on WhatsApp.'
-    : 'Tell the shop which product or brand you would like it to keep.';
+  const h = TXT().help;
+  $('#askTitle').textContent = q ? h.askTitle : h.suggestTitle;
+  $('#askHint').textContent = q ? h.askHint : h.suggestHint;
   $('#askLabel').textContent = q ? 'Your question' : 'Product or brand';
   $('#askText').placeholder = q ? 'e.g. Do you have fresh curry leaves today?' : 'e.g. Aavin full cream milk 1 L';
   $('#askText').value = '';
@@ -1770,14 +1781,9 @@ function forgetMe() {
 }
 
 function renderPolicies() {
-  const t = CONFIG.freeDeliveryThreshold;
-  const sec = (title, text) => `<details><summary>${title}${icon('chevron-down', 'ic-sm')}</summary><p>${text}</p></details>`;
+  const sec = (title, text) => `<details><summary>${esc(title)}${icon('chevron-down', 'ic-sm')}</summary><p>${br(text)}</p></details>`;
   $('#drawerBody').innerHTML = `<section class="plist faq">
-    ${sec('Delivery', `We deliver across Chennai by bike from the shop in Manapakkam. The delivery time shown is an estimate for your area.${t ? ` Delivery is free on orders of ${inr(t)} or more.` : ''}`)}
-    ${sec('Cancellation', 'You can cancel an order until the shop starts packing it, from the order page.')}
-    ${sec('Refunds', 'If you paid online and the order is cancelled, or an item was missing or damaged, the money goes back to the same payment method. Banks usually take 5–7 working days.')}
-    ${sec('Prices', 'Prices are in rupees and include taxes. The price you see in your cart is the price you pay.')}
-    ${sec('Privacy', 'We use your phone number, name and address only to deliver your order and to send you updates about it. Your cart, wishlist and saved addresses stay on this device.')}
+    ${TXT().policies.map(p => sec(p.title, freeText(p.text))).join('')}
   </section>`;
 }
 

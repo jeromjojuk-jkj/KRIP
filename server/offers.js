@@ -4,6 +4,7 @@
 // the settings; this file checks what the admin typed and works out the discount on an order.
 
 const { HttpError } = require('./errors');
+const SHOP_TEXT = require('../data/shop-text');
 
 const round2 = n => Math.round(n * 100) / 100;
 const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -169,6 +170,60 @@ function validRoadmap(raw) {
   });
 }
 
+// ---------- shop text: home banner, search chip, bottom bar, home sections, Help & Support, policies ----------
+/** Like text(), but keeps single line breaks (a headline on two lines). */
+const lines = (v, max) => String(v ?? '').replace(/\r/g, '').split('\n').map(l => l.replace(/\s+/g, ' ').trim()).join('\n')
+  .replace(/\n{2,}/g, '\n').trim().slice(0, max);
+const bool = (v, dflt) => (typeof v === 'boolean' ? v : dflt);
+
+/** The admin's shop text over the defaults, so the shop and the admin always see every field. */
+function shopText(saved = {}) {
+  const D = SHOP_TEXT;
+  const s = saved || {};
+  return {
+    banner: { ...D.banner, ...s.banner },
+    chip: { ...D.chip, ...s.chip },
+    nav: { ...D.nav, ...s.nav },
+    sections: { ...D.sections, ...s.sections },
+    help: { ...D.help, ...s.help, faqs: Array.isArray(s.help?.faqs) ? s.help.faqs : D.help.faqs },
+    policies: Array.isArray(s.policies) ? s.policies : D.policies,
+  };
+}
+
+function validShopText(raw) {
+  if (!raw || typeof raw !== 'object') throw new HttpError(400, 'Send the shop text');
+  const D = SHOP_TEXT;
+  const r = shopText(raw);
+  const need = (v, what) => { if (!v) throw new HttpError(400, `${what} cannot be blank`); return v; };
+  const nav = {};
+  for (const k of Object.keys(D.nav)) nav[k] = need(text(r.nav[k], 14), `The bottom bar name for ${D.nav[k]}`);
+  const sections = {};
+  for (const k of Object.keys(D.sections)) sections[k] = bool(r.sections[k], true);
+  const h = r.help;
+  const pairs = (v, max, what, a, b, la, lb) => list(v, max, what).map((x, i) => {
+    const one = { [a]: text(x?.[a], la), [b]: lines(x?.[b], lb) };
+    if (!one[a] || !one[b]) throw new HttpError(400, `${what[0].toUpperCase()}${what.slice(1, -1)} ${i + 1}: fill in both boxes`);
+    return one;
+  });
+  return {
+    banner: {
+      show: bool(r.banner.show, true), kicker: text(r.banner.kicker, 60),
+      headline: need(lines(r.banner.headline, 60), 'The banner headline'), sub: text(r.banner.sub, 120), cta: text(r.banner.cta, 30),
+    },
+    chip: { show: bool(r.chip.show, true), label: need(lines(r.chip.label, 24), 'The search chip label') },
+    nav,
+    sections,
+    help: {
+      title: need(text(h.title, 60), 'The Help page title'), sub: text(h.sub, 100),
+      showCall: bool(h.showCall, true), showWhatsapp: bool(h.showWhatsapp, true),
+      showAsk: bool(h.showAsk, true), askTitle: need(text(h.askTitle, 30), 'The Ask tile title'), askSub: text(h.askSub, 50), askHint: text(h.askHint, 200),
+      showSuggest: bool(h.showSuggest, true), suggestTitle: need(text(h.suggestTitle, 30), 'The Suggest tile title'), suggestSub: text(h.suggestSub, 50), suggestHint: text(h.suggestHint, 200),
+      faqs: pairs(h.faqs, 30, 'questions', 'q', 'a', 120, 800),
+    },
+    policies: pairs(r.policies, 20, 'policies', 'title', 'text', 60, 1500),
+  };
+}
+
 /** What the shop shows: no internals (coupon codes stay private, the customer types them). */
 function publicOffers(s, now = Date.now()) {
   const f = activeFestival(s.festivals, now);
@@ -176,11 +231,12 @@ function publicOffers(s, now = Date.now()) {
     festival: f && { name: f.name, pct: f.pct, banner: f.banner, minOrder: f.minOrder, maxDiscount: f.maxDiscount, color: f.color, endsOn: f.endsOn },
     tiles: (s.tiles || []).filter(t => t.active),
     storefront: s.storefront || {},
+    content: shopText(s.content),
     coupons: (s.coupons || []).some(c => c.active),
   };
 }
 
 module.exports = {
   todayIST, validCoupons, checkCoupon, validFestivals, activeFestival, discountFor, recomputeDiscount, amountOf,
-  validTiles, validStorefront, validRoadmap, publicOffers, ROADMAP_STATUS,
+  validTiles, validStorefront, validRoadmap, validShopText, shopText, publicOffers, ROADMAP_STATUS,
 };

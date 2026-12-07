@@ -66,6 +66,7 @@
           <button type="button" class="nav-group-head" aria-expanded="true"><span>Storefront</span><svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
           <div class="nav-group-items">
             <button type="button" class="tab" data-view="storefront" title="Store &amp; footer"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span class="nav-label">Store &amp; footer</span></button>
+            <button type="button" class="tab" data-view="content" title="Shop text"><svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg><span class="nav-label">Shop text</span></button>
           </div>
         </div>
         <div class="nav-group" data-group="finance">
@@ -364,6 +365,74 @@
           </div>
         </div>
         <div class="set-foot"><p class="field-err" id="sfErr" role="alert"></p><button type="submit" class="btn btn-primary">Save</button></div>
+      </form>
+    </section>
+
+    <section id="contentView" class="adm-view" hidden>
+      <div class="pg-head">
+        <div><h1 class="pg-title">Shop text</h1><p class="pg-sub">The words customers read in the shop: the home banner, the search chip, the bottom bar, the Help &amp; Support page and the policies. Contact numbers come from Store &amp; footer.</p></div>
+        <button type="button" class="btn btn-secondary" id="ctReset">Reset to default</button>
+      </div>
+      <form class="panel settings" id="ctForm" novalidate>
+        <div class="set-section">
+          <div class="set-intro"><h2>Home banner</h2><p class="muted">The big green banner at the top of the home page. A festival offer takes its place while it runs.</p></div>
+          <div class="set-fields two">
+            <label class="fd-check"><input type="checkbox" id="ctBannerShow" /><span>Show the banner</span></label>
+            <label class="field"><span class="field-label">Small line on top</span><input id="ctBannerKicker" class="input" maxlength="60" /><span class="hint-text">Leave blank to show the delivery time for the customer’s area</span></label>
+            <label class="field"><span class="field-label">Button text</span><input id="ctBannerCta" class="input" maxlength="30" /><span class="hint-text">e.g. Shop fresh. Leave blank for none</span></label>
+            <label class="field"><span class="field-label">Headline</span><textarea id="ctBannerHeadline" class="input" rows="2" maxlength="60"></textarea><span class="hint-text">Press Enter for a second line</span></label>
+            <label class="field"><span class="field-label">Line under the headline</span><textarea id="ctBannerSub" class="input" rows="2" maxlength="120"></textarea></label>
+          </div>
+        </div>
+        <div class="set-section">
+          <div class="set-intro"><h2>Search chip</h2><p class="muted">The small picture button next to the search box. It opens the Fresh store.</p></div>
+          <div class="set-fields two">
+            <label class="fd-check"><input type="checkbox" id="ctChipShow" /><span>Show the chip</span></label>
+            <label class="field"><span class="field-label">Label</span><textarea id="ctChipLabel" class="input" rows="2" maxlength="24"></textarea><span class="hint-text">Press Enter for a second line</span></label>
+          </div>
+        </div>
+        <div class="set-section">
+          <div class="set-intro"><h2>Bottom bar</h2><p class="muted">The names under the icons at the bottom of the phone screen. Keep them short.</p></div>
+          <div class="set-fields two">
+            <label class="field"><span class="field-label">Home</span><input id="ctNavHome" class="input" maxlength="14" /></label><label class="field"><span class="field-label">Categories</span><input id="ctNavCats" class="input" maxlength="14" /></label><label class="field"><span class="field-label">Fresh</span><input id="ctNavFresh" class="input" maxlength="14" /></label><label class="field"><span class="field-label">Deals</span><input id="ctNavOffers" class="input" maxlength="14" /></label><label class="field"><span class="field-label">Help</span><input id="ctNavHelp" class="input" maxlength="14" /></label>
+          </div>
+        </div>
+        <div class="set-section">
+          <div class="set-intro"><h2>Home page sections</h2><p class="muted">Untick a section to hide it from the home page.</p></div>
+          <div class="set-fields two">
+            <label class="fd-check"><input type="checkbox" id="ctSecDeals" /><span>Top deals row<small>Products with the biggest savings, under the banner</small></span></label>
+            <label class="fd-check"><input type="checkbox" id="ctSecExplore" /><span>Explore<small>Your offer tiles</small></span></label>
+            <label class="fd-check"><input type="checkbox" id="ctSecOffers" /><span>Offers for you<small>Coupon and free-delivery cards</small></span></label>
+            <label class="fd-check"><input type="checkbox" id="ctSecSteal" /><span>Steal deals<small>Price stores: under ₹49, ₹99 and more</small></span></label>
+            <label class="fd-check"><input type="checkbox" id="ctSecTheme" /><span>Theme block<small>The tinted block with its own category tabs</small></span></label>
+            <label class="fd-check"><input type="checkbox" id="ctSecCategories" /><span>Category pictures<small>The picture grid of every category</small></span></label>
+            <label class="fd-check"><input type="checkbox" id="ctSecShelves" /><span>Category rows<small>A product row for each main category</small></span></label>
+          </div>
+        </div>
+        <div class="set-section">
+          <div class="set-intro"><h2>Help &amp; Support page</h2><p class="muted">Call and WhatsApp use the numbers in Store &amp; footer. Ask and Suggest open a message to your WhatsApp (or email).</p></div>
+          <div class="set-fields two">
+            <label class="field"><span class="field-label">Page heading</span><input id="ctHelpTitle" class="input" maxlength="60" /></label>
+            <label class="field"><span class="field-label">Line under the heading</span><input id="ctHelpSub" class="input" maxlength="100" /><span class="hint-text">Leave blank to show the shop name and opening hours</span></label>
+            <label class="fd-check"><input type="checkbox" id="ctHelpCall" /><span>Show “Call the shop”</span></label>
+            <label class="fd-check"><input type="checkbox" id="ctHelpWhatsapp" /><span>Show “WhatsApp us”</span></label>
+            <label class="fd-check"><input type="checkbox" id="ctHelpAsk" /><span>Show the Ask tile</span></label>
+            <label class="field"><span class="field-label">Ask tile title</span><input id="ctAskTitle" class="input" maxlength="30" /></label><label class="field"><span class="field-label">Ask tile line</span><input id="ctAskSub" class="input" maxlength="50" /></label>
+            <label class="field span-2"><span class="field-label">Ask window: note to the customer</span><textarea id="ctAskHint" class="input" rows="2" maxlength="200"></textarea></label>
+            <label class="fd-check"><input type="checkbox" id="ctHelpSuggest" /><span>Show the Suggest tile</span></label>
+            <label class="field"><span class="field-label">Suggest tile title</span><input id="ctSuggestTitle" class="input" maxlength="30" /></label><label class="field"><span class="field-label">Suggest tile line</span><input id="ctSuggestSub" class="input" maxlength="50" /></label>
+            <label class="field span-2"><span class="field-label">Suggest window: note to the customer</span><textarea id="ctSuggestHint" class="input" rows="2" maxlength="200"></textarea></label>
+          </div>
+        </div>
+        <div class="set-section">
+          <div class="set-intro"><h2>Frequently asked questions</h2><p class="muted">Shown on the Help page. Type {free} for the free-delivery amount; a sentence with it is left out when delivery is never free.</p></div>
+          <div class="set-fields wide"><div class="qa-list" id="ctFaqs"></div><button type="button" class="btn btn-secondary btn-sm" id="ctFaqAdd">+ Add a question</button></div>
+        </div>
+        <div class="set-section">
+          <div class="set-intro"><h2>Policies</h2><p class="muted">Delivery, cancellation, refunds and the rest, under Account → Policies. {free} works here too.</p></div>
+          <div class="set-fields wide"><div class="qa-list" id="ctPolicies"></div><button type="button" class="btn btn-secondary btn-sm" id="ctPolicyAdd">+ Add a policy</button></div>
+        </div>
+        <div class="set-foot"><p class="field-err" id="ctErr" role="alert"></p><button type="submit" class="btn btn-primary">Save</button></div>
       </form>
     </section>
 

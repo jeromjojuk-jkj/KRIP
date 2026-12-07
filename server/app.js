@@ -1259,7 +1259,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   async function marketing() {
     const s = await settings();
     const coupons = await Promise.all((s.coupons || []).map(async c => ({ ...c, uses: await store.getCount(`coupon:${c.code}`) })));
-    return { coupons, festivals: s.festivals || [], tiles: s.tiles || [], storefront: s.storefront || {}, roadmap: s.roadmap || [],
+    return { coupons, festivals: s.festivals || [], tiles: s.tiles || [], storefront: s.storefront || {}, content: OF.shopText(s.content), roadmap: s.roadmap || [],
       activeFestival: OF.activeFestival(s.festivals)?.id || null, today: OF.todayIST(),
       departments: catalog.departments.map(d => ({ id: d.id, name: d.name })) };
   }
@@ -1269,6 +1269,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     festivals: b => OF.validFestivals(b.festivals),
     tiles: b => OF.validTiles(b.tiles, tabOk),
     storefront: b => OF.validStorefront(b.storefront),
+    content: b => OF.validShopText(b.content),
     roadmap: b => OF.validRoadmap(b.roadmap),
   };
   for (const [key, check] of Object.entries(MARKETING)) {
@@ -1354,6 +1355,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     [/^PUT \/api\/staff\/festivals$/, 'Changed festival offers'],
     [/^PUT \/api\/staff\/tiles$/, 'Changed offer tiles'],
     [/^PUT \/api\/staff\/storefront$/, 'Changed the store details and footer'],
+    [/^PUT \/api\/staff\/content$/, 'Changed the shop text (banner, bottom bar, help page or policies)'],
     [/^PUT \/api\/staff\/roadmap$/, 'Changed the roadmap'],
   ];
   function audit(staff, site, method, pathname) {

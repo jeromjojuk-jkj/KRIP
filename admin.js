@@ -486,6 +486,83 @@
     }
   });
 
+  // shop text: banner, search chip, bottom bar, home sections, help page, FAQ, policies
+  const CT = {
+    banner: { show: 'ctBannerShow', kicker: 'ctBannerKicker', headline: 'ctBannerHeadline', sub: 'ctBannerSub', cta: 'ctBannerCta' },
+    chip: { show: 'ctChipShow', label: 'ctChipLabel' },
+    nav: { home: 'ctNavHome', cats: 'ctNavCats', fresh: 'ctNavFresh', offers: 'ctNavOffers', help: 'ctNavHelp' },
+    sections: { deals: 'ctSecDeals', explore: 'ctSecExplore', offers: 'ctSecOffers', steal: 'ctSecSteal', theme: 'ctSecTheme', categories: 'ctSecCategories', shelves: 'ctSecShelves' },
+    help: { title: 'ctHelpTitle', sub: 'ctHelpSub', showCall: 'ctHelpCall', showWhatsapp: 'ctHelpWhatsapp', showAsk: 'ctHelpAsk', askTitle: 'ctAskTitle', askSub: 'ctAskSub', askHint: 'ctAskHint',
+      showSuggest: 'ctHelpSuggest', suggestTitle: 'ctSuggestTitle', suggestSub: 'ctSuggestSub', suggestHint: 'ctSuggestHint' },
+  };
+  // the two lists: [key in the box, label of the first box, of the second, max lengths]
+  const QA = { ctFaqs: ['q', 'a', 'Question', 'Answer', 120, 800, 'question'], ctPolicies: ['title', 'text', 'Title', 'Text', 60, 1500, 'policy'] };
+  function qaRows(box, items) {
+    const [a, b, la, lb, ma, mb, what] = QA[box];
+    $('#' + box).innerHTML = items.length ? items.map((x, i) => `<div class="qa-item" data-i="${i}">
+        <input class="input" data-k="${a}" maxlength="${ma}" aria-label="${la} ${i + 1}" placeholder="${la}" value="${esc(x[a] || '')}" />
+        <textarea class="input" data-k="${b}" rows="3" maxlength="${mb}" aria-label="${lb} ${i + 1}" placeholder="${lb}">${esc(x[b] || '')}</textarea>
+        <span class="qa-tools">
+          <button type="button" class="icon-btn" data-qa="up" aria-label="Move up" ${i ? '' : 'disabled'}>${icon('chevron-down', 'ic-sm flip')}</button>
+          <button type="button" class="icon-btn" data-qa="down" aria-label="Move down" ${i < items.length - 1 ? '' : 'disabled'}>${icon('chevron-down', 'ic-sm')}</button>
+          <button type="button" class="icon-btn" data-qa="del" aria-label="Delete this ${what}">${icon('x', 'ic-sm')}</button>
+        </span></div>`).join('') : `<p class="muted qa-empty">No ${what === 'policy' ? 'policies' : 'questions'}. The shop leaves this part out.</p>`;
+  }
+  const qaRead = box => $$(`#${box} .qa-item`).map(row => Object.fromEntries($$('[data-k]', row).map(el => [el.dataset.k, el.value.trim()])));
+  function fillContent(c) {
+    for (const [group, ids] of Object.entries(CT)) {
+      for (const [k, idv] of Object.entries(ids)) {
+        const el = $('#' + idv);
+        if (el.type === 'checkbox') el.checked = c[group][k] !== false; else el.value = c[group][k] || '';
+      }
+    }
+    qaRows('ctFaqs', c.help.faqs);
+    qaRows('ctPolicies', c.policies);
+  }
+  function readContent() {
+    const out = {};
+    for (const [group, ids] of Object.entries(CT)) {
+      out[group] = Object.fromEntries(Object.entries(ids).map(([k, idv]) => { const el = $('#' + idv); return [k, el.type === 'checkbox' ? el.checked : el.value.trim()]; }));
+    }
+    out.help.faqs = qaRead('ctFaqs');
+    out.policies = qaRead('ctPolicies');
+    return out;
+  }
+  VIEW_HOOKS.content = async () => {
+    try { await loadMarketing(); fillContent(mk.content); $('#ctErr').textContent = ''; } catch (e) { toast(e.message); }
+  };
+  for (const box of Object.keys(QA)) {
+    $('#' + box).addEventListener('click', e => {
+      const b = e.target.closest('[data-qa]');
+      if (!b) return;
+      const items = qaRead(box);
+      const i = Number(b.closest('.qa-item').dataset.i);
+      if (b.dataset.qa === 'del') items.splice(i, 1);
+      else { const j = i + (b.dataset.qa === 'up' ? -1 : 1); [items[i], items[j]] = [items[j], items[i]]; }
+      qaRows(box, items);
+    });
+  }
+  const addQa = box => {
+    qaRows(box, [...qaRead(box), {}]);
+    $(`#${box} .qa-item:last-child input`).focus();
+  };
+  $('#ctFaqAdd').addEventListener('click', () => addQa('ctFaqs'));
+  $('#ctPolicyAdd').addEventListener('click', () => addQa('ctPolicies'));
+  $('#ctForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('#ctErr').textContent = '';
+    try {
+      await saveList('content', readContent(), 'Saved. The shop shows it now.');
+      fillContent(mk.content);
+    } catch (err) {
+      $('#ctErr').textContent = err.message;
+    }
+  });
+  $('#ctReset').addEventListener('click', async () => {
+    if (!confirm('Put back the shop’s original text? Your changes on this page are lost.')) return;
+    try { await saveList('content', {}, 'Back to the original text'); fillContent(mk.content); } catch (err) { toast(err.message); }
+  });
+
   // roadmap
   const COLS = [['planned', 'Planned'], ['doing', 'In progress'], ['done', 'Done']];
   async function loadRoadmap() {

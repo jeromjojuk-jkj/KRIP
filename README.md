@@ -175,6 +175,7 @@ The admin portal has a dark sidebar with collapsible groups (**« Collapse** shr
 | | **Festival offers** | An automatic % off every order between two dates, with a banner on the shop's home page. It adds up with a coupon. |
 | | **Offer tiles** | Coloured tiles on the shop's home page that open a category or the offers page. |
 | Storefront | **Store & footer** | An announcement strip at the top of the shop, and the tagline, phone, WhatsApp, email, hours, address and social links in the footer and Contact. |
+| Storefront | **Shop text** | The words in the shop: the home banner, the search chip, the bottom bar names, which home sections show, the Help & Support page (heading, tiles, Ask and Suggest texts), the FAQ and the policies. Questions and policies can be added, edited, moved and deleted; **Reset to default** puts the original words back. The defaults are in `data/shop-text.js`. |
 | Finance | **Delivery & charges** | Free-delivery threshold, store fee, ₹/km delivery cost, minimum delivery cost, seller fee, pickup address. |
 | System | **Staff & roles** | What each role can do, the links to share, shop staff accounts (add, reset password, remove), and your own password. |
 | | **Audit log** | Every change made in the admin and vendor portals: who, what and when (the last 1,000). |

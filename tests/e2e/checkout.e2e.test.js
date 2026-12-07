@@ -645,3 +645,41 @@ test('phone: wishlist, filters, search screen, profile and help pages (Back step
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   assert.deepEqual(errors, []);
 });
+
+test('admin Shop text: the help page, FAQ, bottom bar and banner change in the shop', { skip }, async () => {
+  const admin = await staffDashboard('owner');
+  await admin.page.click('[data-view="content"]');
+  await admin.page.waitForFunction(() => document.querySelector('#ctHelpTitle').value === 'How can we help you?');
+  assert.ok(await admin.page.locator('#ctFaqs .qa-item').count() >= 5);
+  await admin.page.fill('#ctHelpTitle', 'Need a hand?');
+  await admin.page.uncheck('#ctHelpSuggest');
+  await admin.page.fill('#ctNavOffers', 'Offers');
+  await admin.page.fill('#ctBannerHeadline', 'Morning\nharvest');
+  // a new question at the top of the FAQ; the last one deleted
+  await admin.page.click('#ctFaqAdd');
+  await admin.page.fill('#ctFaqs .qa-item:last-child input', 'Do you deliver on Sunday?');
+  await admin.page.fill('#ctFaqs .qa-item:last-child textarea', 'Yes, from 7 am to 10 pm.');
+  const n = await admin.page.locator('#ctFaqs .qa-item').count();
+  for (let i = n - 1; i > 0; i--) await admin.page.click(`#ctFaqs .qa-item >> nth=${i} >> [data-qa="up"]`);
+  await admin.page.click('#ctFaqs .qa-item:last-child [data-qa="del"]');
+  await admin.page.click('#ctForm button[type=submit]');
+  await admin.page.waitForFunction(() => /Saved/.test(document.querySelector('#toast').textContent));
+  assert.equal(await admin.page.locator('#ctFaqs .qa-item').count(), n - 1);
+
+  const { page, errors } = await newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(server.base + '/');
+  await acceptDetectedAddress(page);
+  await page.waitForFunction(() => !document.querySelector('#locDialog').open);
+  assert.match(await page.innerText('#festBlock'), /Morning\s+harvest/);
+  assert.equal(await page.textContent('.bnav-item[data-nav="offers"] span'), 'Offers');
+  await page.click('.bnav-item[data-nav="help"]');
+  const help = await page.innerText('#drawerBody');
+  assert.match(help, /Need a hand\?[\s\S]*Ask the shop[\s\S]*Frequently asked questions\s+Do you deliver on Sunday\?/);
+  assert.doesNotMatch(help, /Suggest a product|Which areas do you deliver to/);
+
+  // Reset to default puts the original words back
+  admin.page.once('dialog', d => d.accept());
+  await admin.page.click('#ctReset');
+  await admin.page.waitForFunction(() => document.querySelector('#ctHelpTitle').value === 'How can we help you?');
+  assert.deepEqual([...errors, ...admin.errors], []);
+});

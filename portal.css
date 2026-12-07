@@ -631,3 +631,16 @@ button.todo:hover { background: var(--canvas); }
   .fd-grid { grid-template-columns: 1fr; }
   .staff-user #staffUser { display: none; }
 }
+
+/* Shop text: question and policy lists */
+.set-fields.wide { max-width: 760px; }
+.set-fields .fd-check { grid-column: auto; }
+.set-fields.two .fd-check:first-child { grid-column: 1 / -1; }
+.qa-list { display: grid; gap: 12px; }
+.qa-item { display: grid; grid-template-columns: 1fr auto; gap: 8px 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface, #fff); }
+.qa-item .input { width: 100%; }
+.qa-item textarea { grid-column: 1; font: inherit; }
+.qa-tools { display: flex; flex-direction: column; gap: 4px; grid-row: 1 / span 2; grid-column: 2; }
+.qa-empty { margin: 0; }
+.qa-tools .flip { transform: rotate(180deg); }
+#contentView textarea.input { font: inherit; resize: vertical; }

@@ -102,6 +102,35 @@ test('offer tiles and store details show in the shop', async () => {
   assert.equal(cfg.storefront.announcement, 'Open on Sunday');
 });
 
+test('the shop text (banner, bottom bar, help page, FAQ, policies) is edited in the admin and sent to the shop', async () => {
+  const def = (await s.get('/api/config')).data.content;
+  assert.equal(def.help.title, 'How can we help you?');
+  assert.ok(def.help.faqs.length >= 5 && def.policies.length >= 5);
+  assert.equal((await s.put('/api/staff/content', { content: { nav: { help: '' } } }, { as: 'owner' })).status, 400);
+  assert.equal((await s.put('/api/staff/content', { content: { help: { faqs: [{ q: 'Only a question' }] } } }, { as: 'owner' })).status, 400);
+  assert.equal((await s.put('/api/staff/content', { content: {} }, { as: 'shop', site: 'vendor' })).status, 404);
+  const ok = await s.put('/api/staff/content', { content: {
+    banner: { headline: 'Diwali\nspecials', cta: 'Shop now' }, nav: { offers: 'Offers' }, sections: { steal: false },
+    help: { title: 'Need a hand?', showSuggest: false, faqs: [{ q: 'Do you deliver on Sunday?', a: 'Yes, 7 am to 10 pm.' }] },
+    policies: [{ title: 'Returns', text: 'Tell us within a day.' }],
+  } }, { as: 'owner' });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  assert.equal(ok.data.content.help.title, 'Need a hand?');
+  const c = (await s.get('/api/config')).data.content;
+  assert.equal(c.banner.headline, 'Diwali\nspecials');
+  assert.equal(c.nav.offers, 'Offers');
+  assert.equal(c.nav.home, 'Home');
+  assert.equal(c.sections.steal, false);
+  assert.equal(c.help.showSuggest, false);
+  assert.deepEqual(c.help.faqs, [{ q: 'Do you deliver on Sunday?', a: 'Yes, 7 am to 10 pm.' }]);
+  assert.deepEqual(c.policies.map(p => p.title), ['Returns']);
+  const log = (await s.get('/api/staff/audit', { as: 'owner' })).data;
+  assert.ok(JSON.stringify(log).includes('Changed the shop text'));
+  // back to the original words
+  await s.put('/api/staff/content', { content: {} }, { as: 'owner' });
+  assert.equal((await s.get('/api/config')).data.content.help.title, 'How can we help you?');
+});
+
 test('customers are listed from their orders', async () => {
   const r = await s.get('/api/staff/customers', { as: 'owner' });
   assert.equal(r.status, 200);
