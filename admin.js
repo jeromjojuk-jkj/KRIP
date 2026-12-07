@@ -116,48 +116,176 @@
     dlg.querySelector('input:not([type=checkbox]), select, textarea')?.focus();
   }
 
-  // ---------- dashboard ----------
-  const STATUS_NAMES = { placed: 'To pack', packed: 'Packed', picked_up: 'On the way', awaiting_payment: 'Awaiting payment' };
+  // ---------- dashboard: a period (7, 30 or 90 days) compared with the one before ----------
+  let dashDays = mem.get('krip.dashDays', 30);
+  const pctChip = (c, invert = false) => (c === null || c === undefined ? '<span class="muted">No earlier data to compare</span>'
+    : `<span class="chg ${c === 0 ? '' : (invert ? c < 0 : c > 0) ? 'up' : 'down'}">${c > 0 ? '▲' : c < 0 ? '▼' : '•'} ${Math.abs(c)}%</span> <span class="muted">vs previous ${dashDays} days</span>`);
+  const barList = (rows, money = true) => (rows.length ? rows.map(([label, v]) => {
+    const max = Math.max(...rows.map(r => r[1])) || 1;
+    return `<div class="bl-row"><span class="bl-label">${esc(label)}</span><span class="bl-val">${money ? inr(v) : num(v)}</span>
+      <span class="bl-bar"><i style="width:${Math.max(2, Math.round(v / max * 100))}%"></i></span></div>`;
+  }).join('') : '<p class="empty-state small">No sales in this period.</p>');
+  const STATUS_LABEL = { awaiting_payment: 'Waiting for payment', placed: 'To pack', packed: 'Packed', picked_up: 'Out for delivery', delivered: 'Delivered', cancelled: 'Cancelled' };
   async function loadDashboard() {
     loadReport();
+    $$('#dashDays button').forEach(b => b.classList.toggle('on', Number(b.dataset.days) === dashDays));
     try {
-      const d = await api('/api/staff/dashboard');
-      VIEW_HOOKS._badges({ orders: d.open.total, review: d.review, sellers: d.sellers.pending });
+      const d = await api(`/api/staff/insights?days=${dashDays}`);
+      const att = Object.fromEntries(d.attention.map(a => [a.key, a.n]));
+      VIEW_HOOKS._badges({ orders: (att.toPack || 0) + (att.toSend || 0), review: att.review, sellers: att.sellers });
+      const h = new Date(Date.now() + 5.5 * 3600e3).getUTCHours();
+      $('#dashHello').textContent = `Good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}`;
+      $('#dashSub').textContent = `The last ${dashDays} days, compared with the ${dashDays} days before. Cancelled orders and unpaid online orders are left out.`;
+      const k = d.cur;
       $('#dashKpis').innerHTML = [
-        kpi('Orders today', num(d.today.orders), `${inr(d.today.sales)} in sales`),
-        kpi('Open orders', num(d.open.total), Object.entries(d.open.byStatus).filter(([k]) => k !== 'awaiting_payment')
-          .map(([k, n]) => `${n} ${(STATUS_NAMES[k] || k).toLowerCase()}`).join(' · ') || 'Nothing waiting', d.open.total ? 'warn' : ''),
-        kpi('Sales, 7 days', inr(d.week.sales), `${num(d.week.orders)} orders · avg ${inr(d.week.avgOrder)}`),
-        kpi('Cash to collect', inr(d.cashToCollect), 'Cash on delivery, not collected yet'),
+        kpi('Net sales', inr(k.netSales), pctChip(d.change.netSales)),
+        kpi('Orders', num(k.orders), pctChip(d.change.orders)),
+        kpi('Average order', inr(k.aov), pctChip(d.change.aov)),
+        kpi('Customers', num(k.customers), pctChip(d.change.customers)),
       ].join('');
-      const max = Math.max(1, ...d.days.map(x => x.sales));
-      $('#dashWeek').textContent = `${inr(d.week.sales)} · ${num(d.week.orders)} orders`;
-      $('#dashChart').innerHTML = d.days.map(x => `
+      $('#dashStats').innerHTML = [['Item sales', inr(k.grossSales)], ['Discounts', inr(k.discounts)], ['Delivery charges', inr(k.deliveryCharges)],
+        ['Total collected', inr(k.totalRevenue)], ['Refunds', inr(k.refunds)], ['New customers', num(k.newCustomers)],
+        ['Returning customers', num(k.returningCustomers)], ['Cancelled', num(k.cancelled)]]
+        .map(([l, v]) => `<div class="mstat"><small>${l}</small><b>${v}</b></div>`).join('');
+      const max = Math.max(1, ...d.series.map(x => x.sales));
+      const every = d.series.length > 31 ? 14 : d.series.length > 7 ? 5 : 1;
+      $('#dashWeek').textContent = `${inr(k.grossSales)} · ${num(k.orders)} orders`;
+      $('#dashChart').style.gridTemplateColumns = `repeat(${d.series.length}, 1fr)`;
+      $('#dashChart').classList.toggle('dense', d.series.length > 7);
+      $('#dashChart').innerHTML = d.series.map((x, i) => `
         <div class="chart-bar" title="${dayText(x.day)}: ${inr(x.sales)}, ${x.orders} orders">
-          <span class="bar-val">${x.sales ? inr(Math.round(x.sales)) : ''}</span>
+          <span class="bar-val">${x.sales && d.series.length <= 7 ? inr(Math.round(x.sales)) : ''}</span>
           <span class="bar-fill" style="height:${Math.max(2, Math.round(x.sales / max * 100))}%"></span>
-          <span class="bar-day">${new Date(x.day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short' })}</span>
+          <span class="bar-day">${(d.series.length - 1 - i) % every === 0 ? (d.series.length <= 7 ? new Date(x.day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short' }) : dayText(x.day)) : ''}</span>
         </div>`).join('');
-      const todo = [
-        [d.open.byStatus.placed, 'orders to pack', 'orders'],
-        [d.sellers.pending, 'sellers waiting for approval', 'vendors'],
-        [d.review, 'listings to review', 'review'],
-        [d.outOfStock, 'products out of stock', 'stock'],
-        [d.lowStock, 'products with 5 or fewer left', 'products'],
-      ].filter(([n]) => n);
-      $('#dashTodo').innerHTML = (d.festival ? `<div class="todo festive">${icon('bolt')}<span><strong>${esc(d.festival)}</strong> is live in the shop</span><button type="button" class="btn btn-sm btn-secondary" data-go="festivals">View</button></div>` : '')
-        + (todo.length ? todo.map(([n, text, go]) => `<button type="button" class="todo" data-go="${go}"><b>${num(n)}</b><span>${text}</span>${icon('chevron-right', 'ic-sm')}</button>`).join('')
-          : '<p class="empty-state small">All caught up.</p>');
+      $('#dashTodo').innerHTML = d.attention.map(a => `<button type="button" class="todo" data-go="${a.go}"><b class="${a.n ? a.tone || 'warn' : ''}">${num(a.n)}</b><span>${esc(a.label)}</span>${icon('chevron-right', 'ic-sm')}</button>`).join('')
+        || '<p class="empty-state small">Nothing for you here.</p>';
+      $('#dashCat').innerHTML = barList(d.byCategory);
+      $('#dashPay').innerHTML = barList(d.byPayment);
+      $('#dashArea').innerHTML = barList(d.byArea);
+      $('#dashStatus').innerHTML = barList(d.byStatus.map(([s, n]) => [STATUS_LABEL[s] || s, n]), false);
       $('#dashOrders').innerHTML = d.recentOrders.length ? `<div class="table-wrap"><table class="dtable">
-        <thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Status</th><th>Placed</th></tr></thead>
-        <tbody>${d.recentOrders.map(o => `<tr><td><b>${esc(o.id)}</b></td><td>${esc(o.customer)}</td><td>${o.items}</td><td>${inr(o.total)}</td>
+        <thead><tr><th>Order</th><th>Customer</th><th>Total</th><th>Status</th><th>Placed</th></tr></thead>
+        <tbody>${d.recentOrders.map(o => `<tr class="click-row" data-order="${esc(o.id)}"><td><b>${esc(o.id)}</b></td><td>${esc(o.customer)}</td><td>${inr(o.total)}</td>
           <td><span class="tag st-${esc(o.status)}">${esc(o.statusLabel || o.status)}</span></td><td class="muted">${fmtTime(o.createdAt)}</td></tr>`).join('')}</tbody></table></div>`
-        : '<p class="empty-state">No orders yet.</p>';
+        : '<p class="empty-state">No orders yet. Place one from the shop to see it here.</p>';
+      $('#dashTop').innerHTML = d.topProducts.length ? d.topProducts.map((p, i) => `<li><span class="top-n">${i + 1}</span><span class="top-name">${esc(p.name)}</span>
+        <span class="top-val"><b>${num(p.units)}</b> sold · ${inr(p.sales)}</span></li>`).join('') : '<p class="empty-state small">No sales in this period.</p>';
     } catch (e) {
       toast(e.message);
     }
   }
   VIEW_HOOKS.dashboard = loadDashboard;
+  $('#dashDays').addEventListener('click', e => {
+    const b = e.target.closest('[data-days]');
+    if (!b) return;
+    dashDays = Number(b.dataset.days);
+    mem.set('krip.dashDays', dashDays);
+    loadDashboard();
+  });
+  /** Opens one order on the Orders page (finds it by number). */
+  async function openOrder(id) {
+    show('orders');
+    filter = 'all'; // any order, finished or not
+    $$('#orderFilter button').forEach(x => x.classList.toggle('on', false));
+    $('#orderSearch').value = id;
+    search = id.toLowerCase();
+    expanded.add(id);
+    await loadOrders();
+  }
+  document.addEventListener('click', e => {
+    const r = e.target.closest('[data-order]');
+    if (r && !e.target.closest('a')) openOrder(r.dataset.order);
+  });
+
+  // ---------- header: search everything, and the notifications bell ----------
+  const pop = (el, open) => { el.hidden = !open; };
+  let searchTimer = 0;
+  let searchSeq = 0;
+  async function runSearch() {
+    const q = $('#admSearch').value.trim();
+    const box = $('#admSearchPop');
+    if (q.length < 2) { pop(box, false); return; }
+    const seq = ++searchSeq;
+    try {
+      const r = await api(`/api/staff/search?q=${encodeURIComponent(q)}`);
+      if (seq !== searchSeq) return;
+      const group = (title, list, f) => (list.length ? `<div class="sp-group"><h4>${title}</h4>${list.map(f).join('')}</div>` : '');
+      const html = group('Orders', r.orders, o => `<button type="button" class="sp-item" data-sp="order" data-v="${esc(o.id)}"><b>${esc(o.id)}</b><span>${esc(o.customer)} · ${inr(o.total)} · ${esc(o.status)}</span></button>`)
+        + group('Customers', r.customers, c => `<button type="button" class="sp-item" data-sp="customer" data-v="${esc(c.phone)}"><b>${esc(c.name)}</b><span>${esc(c.phone)}${c.area ? ` · ${esc(c.area)}` : ''}</span></button>`)
+        + group('Products', r.products, p => `<button type="button" class="sp-item" data-sp="product" data-v="${esc(p.name)}"><b>${esc(p.name)}</b><span>${inr(p.price)}${p.stock !== null ? ` · ${num(p.stock)} in stock` : ''}${p.seller ? ` · ${esc(p.seller)}` : ''}</span></button>`)
+        + group('Sellers', r.sellers, s => `<button type="button" class="sp-item" data-sp="seller" data-v="${esc(s.user)}"><b>${esc(s.shopName)}</b><span>${esc(s.user)} · ${esc(s.status)}</span></button>`);
+      box.innerHTML = html || `<p class="sp-empty">Nothing found for “${esc(q)}”.</p>`;
+      pop(box, true);
+    } catch (e) { toast(e.message); }
+  }
+  $('#admSearch').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 220); });
+  $('#admSearch').addEventListener('focus', () => { if ($('#admSearch').value.trim().length >= 2) runSearch(); });
+  $('#admSearch').addEventListener('keydown', e => { if (e.key === 'Escape') { pop($('#admSearchPop'), false); e.target.blur(); } });
+  $('#admSearchPop').addEventListener('click', e => {
+    const b = e.target.closest('[data-sp]');
+    if (!b) return;
+    pop($('#admSearchPop'), false);
+    $('#admSearch').value = '';
+    const v = b.dataset.v;
+    if (b.dataset.sp === 'order') openOrder(v);
+    else if (b.dataset.sp === 'customer') openCustomer(v);
+    else if (b.dataset.sp === 'product') {
+      const go = VIEWS.includes('products') ? 'products' : 'stock';
+      show(go);
+      const box = $(go === 'products' ? '#mpSearch' : '#stockSearch');
+      if (box) { box.value = v; box.dispatchEvent(new Event('input', { bubbles: true })); }
+    } else if (b.dataset.sp === 'seller') show('vendors');
+  });
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.adm-search')) pop($('#admSearchPop'), false);
+    if (!e.target.closest('.adm-bell-wrap')) { pop($('#bellPop'), false); $('#bellBtn').setAttribute('aria-expanded', 'false'); }
+  });
+
+  let bell = { items: [], unread: 0 };
+  async function loadBell() {
+    if ($('#admTools').hidden) return;
+    try {
+      bell = await api('/api/staff/notifications');
+      const dot = $('#bellCount');
+      dot.hidden = !bell.unread;
+      dot.textContent = bell.unread > 9 ? '9+' : String(bell.unread);
+      $('#bellBtn').setAttribute('aria-label', bell.unread ? `Notifications, ${bell.unread} new` : 'Notifications');
+    } catch { /* signed out */ }
+  }
+  function renderBell() {
+    $('#bellPop').innerHTML = `<div class="bell-head"><b>Notifications</b></div>${bell.items.length ? bell.items.map(n => `
+      <button type="button" class="bell-item ${n.unread ? 'unread' : ''} tone-${esc(n.tone)}" data-bgo="${esc(n.go)}" data-bq="${esc(n.q || '')}">
+        <span class="bell-tone"></span><span class="bell-t"><b>${esc(n.title)}</b><small>${esc(n.detail || '')}</small><small class="muted">${n.at ? fmtTime(n.at) : ''}</small></span></button>`).join('')
+      : '<p class="sp-empty">You are all caught up.</p>'}`;
+  }
+  $('#bellBtn').addEventListener('click', async () => {
+    const open = $('#bellPop').hidden;
+    pop($('#bellPop'), open);
+    $('#bellBtn').setAttribute('aria-expanded', String(open));
+    if (!open) return;
+    renderBell();
+    if (bell.unread) {
+      await api('/api/staff/notifications/seen', { method: 'POST', body: {} }).catch(() => {});
+      bell.items.forEach(n => { if (!n.sticky) n.unread = false; });
+      bell.unread = bell.items.filter(n => n.unread).length;
+      $('#bellCount').hidden = !bell.unread;
+      $('#bellCount').textContent = String(bell.unread);
+    }
+  });
+  $('#bellPop').addEventListener('click', e => {
+    const b = e.target.closest('[data-bgo]');
+    if (!b) return;
+    pop($('#bellPop'), false);
+    if (b.dataset.bq) openOrder(b.dataset.bq);
+    else if (VIEWS.includes(b.dataset.bgo)) show(b.dataset.bgo);
+  });
+  // Show the tools once signed in, and check for news every minute.
+  new MutationObserver(() => {
+    const on = !$('#staffNav').hidden;
+    if ($('#admTools').hidden === on) { $('#admTools').hidden = !on; if (on) loadBell(); }
+  }).observe($('#staffNav'), { attributes: true, attributeFilter: ['hidden'] });
+  setInterval(() => { if (!document.hidden) loadBell(); }, 60e3);
 
   // ---------- CSV import ----------
   const CSV_COLS = ['name', 'category', 'price', 'mrp', 'size', 'stock', 'image', 'brand', 'description', 'kg'];
@@ -299,13 +427,64 @@
     const q = norm($('#custSearch').value);
     const list = customers.filter(c => !q || norm(`${c.name} ${c.phone} ${c.area} ${c.email}`).includes(q));
     $('#custTable').innerHTML = `<thead><tr><th>Customer</th><th>Phone</th><th>Area</th><th>Orders</th><th>Spent</th><th>First order</th><th>Last order</th></tr></thead>
-      <tbody>${list.length ? list.slice(0, 500).map(c => `<tr><td><b>${esc(c.name)}</b>${c.email ? `<span class="cell-sub">${esc(c.email)}</span>` : ''}</td>
+      <tbody>${list.length ? list.slice(0, 500).map(c => `<tr class="click-row" data-cust="${esc(c.phone)}"><td><b>${esc(c.name)}</b>${c.email ? `<span class="cell-sub">${esc(c.email)}</span>` : ''}</td>
         <td><a href="tel:+91${esc(c.phone)}">${esc(c.phone)}</a></td><td>${esc(c.area)}</td>
         <td>${c.orders}${c.cancelled ? `<span class="cell-sub">${c.cancelled} cancelled</span>` : ''}</td><td>${inr(c.spent)}</td>
         <td class="muted">${date(c.firstOrder)}</td><td>${date(c.lastOrder)}<span class="cell-sub">${esc(c.lastOrderId)}</span></td></tr>`).join('')
         : empty(customers.length ? 'No customer matches.' : 'No customers yet. They appear here after their first order.')}</tbody>`;
   }
   VIEW_HOOKS.customers = loadCustomers;
+  $('#custTable').addEventListener('click', e => {
+    const r = e.target.closest('[data-cust]');
+    if (r && !e.target.closest('a')) openCustomer(r.dataset.cust);
+  });
+
+  /** A customer's page in a dialog: totals, addresses, their orders and private notes. */
+  async function openCustomer(phone) {
+    let d;
+    try { d = await api(`/api/staff/customers/${encodeURIComponent(phone)}`); } catch (e) { toast(e.message); return; }
+    const dlg = document.createElement('dialog');
+    dlg.className = 'modal adm-dlg cust-dlg';
+    const c = d.customer;
+    const notesHtml = notes => (notes.length ? notes.map(n => `<li><p>${esc(n.text)}</p><small class="muted">${esc(n.by)} · ${fmtTime(n.at)}</small>
+      <button type="button" class="icon-btn" data-note-del="${esc(n.at)}" aria-label="Delete this note">${icon('x', 'ic-sm')}</button></li>`).join('') : '<li class="muted small">No notes yet.</li>');
+    dlg.innerHTML = `
+      <div class="modal-head"><h2>${esc(c.name)}</h2><button class="icon-btn" type="button" data-x aria-label="Close">${icon('x')}</button></div>
+      <div class="modal-body">
+        <p class="muted"><a href="tel:+91${esc(c.phone)}">${esc(c.phone)}</a>${c.email ? ` · ${esc(c.email)}` : ''} · customer since ${date(c.firstOrder)}</p>
+        <div class="kpis inline tight">${kpi('Orders', num(c.orders), c.cancelled ? `${c.cancelled} cancelled` : '')}${kpi('Spent', inr(c.spent))}${kpi('Average order', inr(c.avgOrder))}${kpi('Last order', date(c.lastOrder))}</div>
+        <h3>Addresses</h3><ul class="plain-list">${c.addresses.map(a => `<li>${esc(a)}</li>`).join('')}</ul>
+        <h3>Orders</h3>
+        <div class="table-wrap"><table class="dtable"><thead><tr><th>Order</th><th>Date</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th></tr></thead>
+          <tbody>${d.orders.map(o => `<tr class="click-row" data-order="${esc(o.id)}"><td><b>${esc(o.id)}</b></td><td class="muted">${fmtTime(o.createdAt)}</td><td>${o.items}</td><td>${inr(o.total)}</td><td>${esc(o.payment)}</td><td>${esc(o.status)}</td></tr>`).join('')}</tbody></table></div>
+        <h3>Private notes <small class="muted">only the admin team sees these</small></h3>
+        <ul class="note-list">${notesHtml(d.notes)}</ul>
+        <form class="note-form"><textarea class="input" rows="2" maxlength="500" placeholder="e.g. Prefers delivery after 6 pm" aria-label="New note"></textarea>
+          <button type="submit" class="btn btn-sm btn-primary">Add note</button></form>
+      </div>`;
+    document.body.appendChild(dlg);
+    const close = () => { dlg.close(); dlg.remove(); };
+    dlg.addEventListener('close', () => dlg.remove());
+    const saveNotes = async body => {
+      try {
+        const r = await api(`/api/staff/customers/${encodeURIComponent(c.phone)}/notes`, { method: 'POST', body });
+        dlg.querySelector('.note-list').innerHTML = notesHtml(r.notes);
+        return true;
+      } catch (err) { toast(err.message); return false; }
+    };
+    dlg.addEventListener('click', async e => {
+      if (e.target.closest('[data-x]')) return close();
+      const del = e.target.closest('[data-note-del]');
+      if (del && confirm('Delete this note?')) await saveNotes({ remove: del.dataset.noteDel });
+      if (e.target.closest('[data-order]')) close();
+    });
+    dlg.querySelector('.note-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const box = e.target.querySelector('textarea');
+      if (await saveNotes({ text: box.value })) box.value = '';
+    });
+    dlg.showModal();
+  }
   $('#custSearch').addEventListener('input', renderCustomers);
   $('#custExport').addEventListener('click', () => download('kripfresh-customers.csv', [
     ['name', 'phone', 'email', 'area', 'orders', 'spent', 'first_order', 'last_order'].join(','),
@@ -338,7 +517,7 @@
         const [st, tone] = runState(c, mk.today);
         return `<tr><td><code class="code">${esc(c.code)}</code>${c.description ? `<span class="cell-sub">${esc(c.description)}</span>` : ''}</td>
           <td>${off(c)}</td><td>${c.minOrder ? inr(c.minOrder) : '–'}</td>
-          <td>${num(c.uses)}${c.usageLimit ? ` / ${num(c.usageLimit)}` : ''}${c.oncePerCustomer ? '<span class="cell-sub">Once per customer</span>' : ''}</td>
+          <td><button type="button" class="link-btn" data-cpuse="${esc(c.code)}">${num(c.uses)}${c.usageLimit ? ` / ${num(c.usageLimit)}` : ''}</button>${c.oncePerCustomer ? '<span class="cell-sub">Once per customer</span>' : ''}</td>
           <td class="small">${dates(c)}</td><td><span class="tag ${tone}">${st}</span></td>
           <td class="row-actions"><button type="button" class="btn btn-sm btn-secondary" data-cp="${esc(c.id)}">Edit</button></td></tr>`;
       }).join('') : empty('No coupons yet. Create one, e.g. WELCOME50 for ₹50 off a first order.')}</tbody>`;
@@ -370,7 +549,29 @@
   }
   VIEW_HOOKS.coupons = loadCoupons;
   $('#cpAdd').addEventListener('click', () => couponForm());
-  $('#cpTable').addEventListener('click', e => { const b = e.target.closest('[data-cp]'); if (b) couponForm(mk.coupons.find(c => c.id === b.dataset.cp)); });
+  $('#cpTable').addEventListener('click', e => {
+    const u = e.target.closest('[data-cpuse]');
+    if (u) return couponUse(u.dataset.cpuse);
+    const b = e.target.closest('[data-cp]');
+    if (b) couponForm(mk.coupons.find(c => c.id === b.dataset.cp));
+  });
+  async function couponUse(code) {
+    let r;
+    try { r = await api(`/api/staff/coupons/${encodeURIComponent(code)}/orders`); } catch (e) { toast(e.message); return; }
+    const dlg = document.createElement('dialog');
+    dlg.className = 'modal adm-dlg';
+    dlg.innerHTML = `<div class="modal-head"><h2>${esc(code)}: who used it</h2><button class="icon-btn" type="button" data-x aria-label="Close">${icon('x')}</button></div>
+      <div class="modal-body">
+        <div class="kpis inline tight">${kpi('Orders', num(r.uses))}${kpi('Discount given', inr(r.discount))}${kpi('Item sales', inr(r.sales))}</div>
+        ${r.orders.length ? `<div class="table-wrap"><table class="dtable"><thead><tr><th>Order</th><th>Customer</th><th>Discount</th><th>Total</th><th>Status</th></tr></thead>
+          <tbody>${r.orders.map(o => `<tr class="click-row" data-order="${esc(o.id)}"><td><b>${esc(o.id)}</b><span class="cell-sub">${fmtTime(o.createdAt)}</span></td><td>${esc(o.customer)}<span class="cell-sub">${esc(o.phone)}</span></td>
+            <td>${inr(o.discount)}</td><td>${inr(o.total)}</td><td>${esc(o.status)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty-state">Nobody has used this code yet.</p>'}
+      </div>`;
+    document.body.appendChild(dlg);
+    dlg.addEventListener('close', () => dlg.remove());
+    dlg.addEventListener('click', e => { if (e.target.closest('[data-x]') || e.target.closest('[data-order]')) dlg.close(); });
+    dlg.showModal();
+  }
 
   // festival offers
   async function loadFestivals() {
@@ -613,8 +814,188 @@
     if (b) roadmapForm(mk.roadmap.find(r => r.id === b.dataset.rm));
   });
 
-  // ---------- staff & roles ----------
-  VIEW_HOOKS.staff = loadVendors;
+  // ---------- inventory: stock levels, adjustments and the ledger ----------
+  let levels = { lowStock: 5, products: [] };
+  let ledgerId = '';
+  const qty = (n, kg) => (n === null || n === undefined ? '–' : kg ? `${num(n)} kg` : num(n));
+  async function loadLevels() {
+    try {
+      levels = await api('/api/staff/stock/levels');
+      $('#lowStock').value = levels.lowStock;
+      $('#levelTable').innerHTML = `<thead><tr><th>Product</th><th>In stock</th><th></th></tr></thead><tbody>${levels.products.length
+        ? levels.products.map(p => `<tr><td><b>${esc(p.name)}</b>${p.seller ? `<span class="cell-sub">${esc(p.seller)}</span>` : ''}</td>
+          <td><span class="tag ${p.stock <= 0 ? 'bad' : p.low ? 'warn' : 'ok'}">${qty(p.stock, p.kg)}</span></td>
+          <td class="row-actions"><button type="button" class="btn btn-sm btn-secondary" data-ledger="${esc(p.id)}">History</button>
+          <button type="button" class="btn btn-sm btn-primary" data-adjust="${esc(p.id)}">Adjust</button></td></tr>`).join('')
+        : empty('No product tracks a quantity yet. Enter “Stock” on a product to track it.')}</tbody>`;
+      await loadLedger();
+    } catch (e) { toast(e.message); }
+  }
+  async function loadLedger() {
+    const { entries } = await api(`/api/staff/stock/ledger${ledgerId ? `?id=${encodeURIComponent(ledgerId)}` : ''}`);
+    $('#ledgerFor').innerHTML = ledgerId ? `${esc(entries[0]?.name || '')} · <button type="button" class="link-btn" data-ledger="">Show all products</button>` : 'All products, newest first';
+    $('#ledgerTable').innerHTML = `<thead><tr><th>When</th><th>Product</th><th>Change</th><th>Stock after</th><th>Why</th><th>By</th></tr></thead><tbody>${entries.length
+      ? entries.slice(0, 200).map(e => `<tr><td class="nowrap">${fmtTime(e.at)}</td><td>${esc(e.name)}</td>
+        <td class="${e.change > 0 ? 'ok-text' : e.change < 0 ? 'bad-text' : ''}">${e.change === null ? 'set' : `${e.change > 0 ? '+' : ''}${num(e.change)}`}</td><td>${qty(e.after)}</td>
+        <td>${esc(e.reason)}${e.order ? ` <button type="button" class="link-btn" data-order="${esc(e.order)}">${esc(e.order)}</button>` : ''}</td><td class="muted">${esc(e.by || 'Shop')}</td></tr>`).join('')
+      : empty('No stock changes yet.')}</tbody>`;
+  }
+  $('#stockView').addEventListener('click', async e => {
+    const l = e.target.closest('[data-ledger]');
+    if (l) { ledgerId = l.dataset.ledger; try { await loadLedger(); $('#ledgerTable').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (err) { toast(err.message); } return; }
+    const a = e.target.closest('[data-adjust]');
+    if (!a) return;
+    const p = levels.products.find(x => x.id === a.dataset.adjust);
+    formDialog({
+      title: `Adjust stock: ${p.name}`,
+      save: 'Save',
+      fields: [
+        { id: 'mode', label: 'Change', type: 'select', value: 'add', options: [['add', 'Add to stock'], ['remove', 'Take away'], ['set', 'Set the exact count']] },
+        { id: 'n', label: `How many${p.kg ? ' (kg)' : ''}`, attrs: 'inputmode="decimal"', hint: `Now ${qty(p.stock, p.kg)}` },
+        { id: 'reason', label: 'Why', type: 'select', value: 'Received from supplier', options: ['Received from supplier', 'Counted (stock check)', 'Damaged or expired', 'Returned by a customer', 'Other'].map(r => [r, r]) },
+        { id: 'note', label: 'Note', attrs: 'maxlength="120"', hint: 'Optional, e.g. the supplier or bill number' },
+      ],
+      onSave: async v => {
+        const n = Number(v.n);
+        if (!(n >= 0) || v.n === '') throw new Error('Enter a number');
+        const body = v.mode === 'set' ? { set: n } : { change: v.mode === 'remove' ? -n : n };
+        await api('/api/staff/stock/adjust', { method: 'POST', body: { id: p.id, reason: v.reason, note: v.note, ...body } });
+        toast('Stock updated');
+        await loadLevels();
+      },
+    });
+  });
+  $('#lowForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    try { await api('/api/staff/stock/threshold', { method: 'PUT', body: { lowStock: Number($('#lowStock').value) } }); toast('Saved'); loadLevels(); } catch (err) { toast(err.message); }
+  });
+  VIEW_HOOKS.stock = loadLevels;
+
+  // ---------- staff & roles: the admin team ----------
+  let teamData = null;
+  const PRESETS = [
+    ['Manager (everything)', ['dashboard', 'orders', 'products', 'inventory', 'sellers', 'customers', 'marketing', 'storefront', 'finance']],
+    ['Order desk', ['dashboard', 'orders', 'customers']],
+    ['Catalogue', ['products', 'inventory']],
+    ['Marketing', ['dashboard', 'marketing', 'storefront', 'customers']],
+  ];
+  async function loadTeam() {
+    if (me?.role !== 'owner') { $('#teamPanel').hidden = true; return; }
+    try {
+      teamData = await api('/api/staff/team');
+      $('#teamTable').innerHTML = `<thead><tr><th>Person</th><th>Can open</th><th>Two-step</th><th>Last sign-in</th><th></th></tr></thead><tbody>${teamData.members.map(m => `
+        <tr><td><b>${esc(m.name || m.user)}</b><span class="cell-sub">${esc(m.user)}${m.owner ? ' · Owner' : ''}</span></td>
+        <td class="small">${m.owner ? 'Everything' : m.perms.map(a => esc(teamData.areas[a])).join(', ')}</td>
+        <td><span class="tag ${m.mfa ? 'ok' : 'warn'}">${m.mfa ? 'On' : 'Off'}</span></td>
+        <td class="muted">${m.lastLoginAt ? fmtTime(m.lastLoginAt) : 'Never'}</td>
+        <td class="row-actions">${m.owner ? '' : `<button type="button" class="btn btn-sm btn-secondary" data-member="${esc(m.user)}">Edit</button>`}</td></tr>`).join('')}</tbody>`;
+    } catch (e) { toast(e.message); }
+  }
+  function memberDialog(m) {
+    const areas = teamData.areas;
+    const dlg = document.createElement('dialog');
+    dlg.className = 'modal adm-dlg';
+    dlg.innerHTML = `<form method="dialog" class="modal-body form team-form" novalidate>
+      <div class="modal-head"><h2>${m ? `Edit ${esc(m.name || m.user)}` : 'Add a team member'}</h2><button class="icon-btn" type="button" data-x aria-label="Close">${icon('x')}</button></div>
+      <div class="fd-grid">
+        ${m ? '' : `<label class="field"><span class="field-label">Username</span><input class="input" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. priya" /></label>`}
+        <label class="field"><span class="field-label">Name</span><input class="input" name="name" maxlength="60" value="${esc(m?.name || '')}" /></label>
+        <label class="field"><span class="field-label">${m ? 'New password (leave blank to keep)' : 'Password (8 or more characters)'}</span><input class="input" name="password" type="password" autocomplete="new-password" /></label>
+      </div>
+      <h3>Can open</h3>
+      <div class="preset-row">${PRESETS.map(([label], i) => `<button type="button" class="chip" data-preset="${i}">${esc(label)}</button>`).join('')}</div>
+      <div class="area-grid">${Object.entries(areas).map(([k, label]) => `<label class="fd-check"><input type="checkbox" name="perm" value="${k}" ${m?.perms.includes(k) ? 'checked' : ''} /><span>${esc(label)}</span></label>`).join('')}</div>
+      <p class="muted small">Only you (the owner) see Staff &amp; roles, the audit log, system health, backups and the roadmap.</p>
+      ${m?.mfa ? '<label class="fd-check"><input type="checkbox" name="resetMfa" /><span>Turn off their two-step sign-in (if they lost their phone)</span></label>' : ''}
+      <p class="field-err" role="alert"></p>
+      <div class="modal-foot">${m ? '<button type="button" class="btn btn-danger" data-remove>Remove</button>' : ''}<span class="spacer"></span>
+        <button type="submit" class="btn btn-primary">${m ? 'Save' : 'Add'}</button></div>
+    </form>`;
+    document.body.appendChild(dlg);
+    const f = dlg.querySelector('form');
+    dlg.addEventListener('close', () => dlg.remove());
+    dlg.addEventListener('click', async e => {
+      if (e.target.closest('[data-x]')) return dlg.close();
+      const p = e.target.closest('[data-preset]');
+      if (p) { const on = PRESETS[p.dataset.preset][1]; f.querySelectorAll('[name=perm]').forEach(c => { c.checked = on.includes(c.value); }); }
+      if (e.target.closest('[data-remove]') && confirm(`Remove ${m.user}? They can no longer sign in.`)) {
+        try { teamData = await api(`/api/staff/team/${encodeURIComponent(m.user)}`, { method: 'DELETE' }); dlg.close(); toast('Removed'); loadTeam(); } catch (err) { toast(err.message); }
+      }
+    });
+    f.addEventListener('submit', async e => {
+      e.preventDefault();
+      const v = Object.fromEntries(['username', 'name', 'password'].map(k => [k, f.elements[k]?.value.trim() || '']));
+      const perms = [...f.querySelectorAll('[name=perm]:checked')].map(c => c.value);
+      try {
+        if (m) await api(`/api/staff/team/${encodeURIComponent(m.user)}`, { method: 'PUT', body: { name: v.name, perms, password: v.password || undefined, resetMfa: f.elements.resetMfa?.checked || undefined } });
+        else await api('/api/staff/team', { method: 'POST', body: { ...v, perms } });
+        dlg.close();
+        toast(m ? 'Saved' : `${v.username} can sign in now`);
+        loadTeam();
+      } catch (err) { f.querySelector('.field-err').textContent = err.message; }
+    });
+    dlg.showModal();
+  }
+  $('#teamAdd').addEventListener('click', () => memberDialog(null));
+  $('#teamTable').addEventListener('click', e => { const b = e.target.closest('[data-member]'); if (b) memberDialog(teamData.members.find(m => m.user === b.dataset.member)); });
+  VIEW_HOOKS.staff = () => { loadVendors(); loadTeam(); };
+
+  // ---------- security: two-step sign-in, my password, sign-in history ----------
+  const OUTCOME = { success: ['Signed in', 'ok'], wrong_password: ['Wrong password', 'bad'], unknown_user: ['Unknown username', 'bad'], wrong_code: ['Wrong code', 'bad'] };
+  const device = ua => (/iPhone|iPad/.test(ua) ? 'iPhone / iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Other')
+    + (/Edg\//.test(ua) ? ' · Edge' : /Chrome\//.test(ua) ? ' · Chrome' : /Firefox\//.test(ua) ? ' · Firefox' : /Safari\//.test(ua) ? ' · Safari' : '');
+  async function loadSecurity() {
+    try {
+      const s = await api('/api/staff/security');
+      renderMfa(s.mfa);
+      $('#loginsNote').textContent = me?.role === 'owner' ? 'Every admin and vendor portal sign-in, newest first' : 'Your sign-ins, newest first';
+      $('#loginTable').innerHTML = `<thead><tr><th>When</th><th>Account</th><th>Result</th><th>Portal</th><th>Device</th><th>IP address</th></tr></thead><tbody>${s.logins.length
+        ? s.logins.map(l => `<tr><td class="nowrap">${fmtTime(l.at)}</td><td><b>${esc(l.user)}</b></td><td><span class="tag ${(OUTCOME[l.outcome] || ['', 'warn'])[1]}">${esc((OUTCOME[l.outcome] || [l.outcome])[0])}</span></td>
+          <td class="muted">${l.site === 'admin' ? 'Admin' : 'Vendor'}</td><td class="small">${esc(device(l.ua || ''))}</td><td class="muted small">${esc(l.ip || '')}</td></tr>`).join('')
+        : empty('No sign-ins recorded yet.')}</tbody>`;
+    } catch (e) { toast(e.message); }
+  }
+  function renderMfa(on, setup) {
+    $('#mfaPanel').innerHTML = on ? `<h2>Two-step sign-in <span class="tag ok">On</span></h2>
+        <p class="muted">Signing in needs your password and the 6-digit code from your authenticator app.</p>
+        <form class="form" id="mfaOff" novalidate><label class="field"><span class="field-label">Your password, to turn it off</span><input class="input" type="password" name="password" autocomplete="current-password" /></label>
+        <p class="field-err" role="alert"></p><button type="submit" class="btn btn-danger">Turn off</button></form>`
+      : setup ? `<h2>Set up two-step sign-in</h2>
+        <ol class="steps"><li>Install an authenticator app on your phone (Google Authenticator, Microsoft Authenticator or similar).</li>
+          <li>In the app, add an account with a setup key, and type this key:<code class="setup-key">${esc(setup.secret)}</code>
+            <span class="muted small">Account name: Kripfresh Admin. Type: time based. On a phone with the app, you can also <a href="${esc(setup.url)}">open it in the app</a>.</span></li>
+          <li>Type the 6-digit code the app shows:</li></ol>
+        <form class="form" id="mfaConfirm" novalidate><input class="input otp-input" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="6-digit code" />
+        <p class="field-err" role="alert"></p><button type="submit" class="btn btn-primary">Turn on</button></form>`
+      : `<h2>Two-step sign-in <span class="tag warn">Off</span></h2>
+        <p class="muted">Ask for a code from your phone as well as your password, so nobody can sign in with your password alone.</p>
+        <button type="button" class="btn btn-primary" id="mfaStart">Set up</button>`;
+  }
+  $('#mfaPanel').addEventListener('click', async e => {
+    if (!e.target.closest('#mfaStart')) return;
+    try { renderMfa(false, await api('/api/staff/security/mfa/start', { method: 'POST', body: {} })); $('#mfaPanel [name=code]').focus(); } catch (err) { toast(err.message); }
+  });
+  $('#mfaPanel').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target;
+    try {
+      if (f.id === 'mfaConfirm') { await api('/api/staff/security/mfa/confirm', { method: 'POST', body: { code: f.elements.code.value } }); toast('Two-step sign-in is on'); }
+      else { await api('/api/staff/security/mfa/off', { method: 'POST', body: { password: f.elements.password.value } }); toast('Two-step sign-in is off'); }
+      loadSecurity();
+      loadBell();
+    } catch (err) { f.querySelector('.field-err').textContent = err.message; }
+  });
+  $('#pwForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('#pwErr').textContent = '';
+    try {
+      await api('/api/staff/security/password', { method: 'POST', body: { current: $('#pwCurrent').value, next: $('#pwNext').value } });
+      $('#pwCurrent').value = '';
+      $('#pwNext').value = '';
+      toast('Password changed');
+    } catch (err) { $('#pwErr').textContent = err.message; }
+  });
+  VIEW_HOOKS.security = loadSecurity;
 
   // ---------- audit log ----------
   let auditRows = [];
@@ -624,7 +1005,7 @@
       renderAudit();
     } catch (e) { toast(e.message); }
   }
-  const ROLE_NAMES = { owner: 'Admin', shop: 'Shop staff', seller: 'Seller' };
+  const ROLE_NAMES = { owner: 'Admin', manager: 'Admin team', shopkeeper: 'Shop staff', shop: 'Shop staff', seller: 'Seller' };
   function renderAudit() {
     const q = norm($('#auSearch').value);
     const list = auditRows.filter(a => !q || norm(`${a.user} ${a.what} ${ROLE_NAMES[a.role] || ''}`).includes(q));

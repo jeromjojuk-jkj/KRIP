@@ -158,29 +158,34 @@ Online orders can only be sent out once the payment is confirmed.
 
 ### The admin sidebar
 
+At the top of every page: **search** (orders, customers, products and sellers) and the **notifications** bell (new orders, failed payments, refunds to pay, stock running out, sellers and listings waiting, failed admin sign-ins; it checks every minute).
+
 The admin portal has a dark sidebar with collapsible groups (**« Collapse** shrinks it to icons; on a phone it slides in from the ☰ button). Yellow badges count orders to pack, sellers to approve and listings to review.
 
 | Group | Page | What it does |
 |---|---|---|
-| Overview | **Dashboard** | Orders and sales today, open orders, 7-day sales chart, cash to collect, what needs attention, latest orders, and the sales report (today, 7 or 30 days, with discounts given). |
-| Commerce | **Orders** | Pack, send out with a rider, deliver, collect cash, change short items, cancel. |
+| Overview | **Dashboard** | Net sales, orders, average order and customers for the last 7, 30 or 90 days, each compared with the period before (▲/▼ %); item sales, discounts, delivery charges, total collected, refunds, new and returning customers, cancellations; a sales-by-day chart; what needs attention; sales by category, payment and area; order status; latest orders; top products; and the delivery report. |
+| Commerce | **Orders** | Pack, send out with a rider, deliver, collect cash, change short items, cancel, **Print invoice**, **Refund paid** (with the UPI or bank reference), and **Download CSV** of the last 30 days. |
 | | **Products** | Add products and change the price, MRP, size and stock of any product. |
-| | **Inventory** | Mark products out of stock or back in stock; remove a product. |
+| | **Inventory** | Mark products out of stock or back in stock; remove a product. **Stock levels** of products with a quantity, with **Adjust** (set or add/take away, with a reason: stock arrived, stock check, damaged…), the low-stock level, and the **stock ledger**: every change with who, why and the order it came from. |
 | | **CSV import** | Download the template, fill it in Excel or Google Sheets, upload the CSV, check the preview and import. A row with the same name (or id) as one of the shop's products updates it; anything else is added. Columns: name, category, price, mrp, size, stock, image (https link), brand, description, kg. |
 | Marketplace | **Sellers** | Approve, reject or suspend sellers, fees, commission. |
 | | **Listing review** | Approve or reject new and changed seller products. |
 | | **Seller payouts** | Each seller's earnings, payouts and balance due, where to pay them, **Record payout**, and the payout history. |
-| Customers | **Customers** | Everyone who ordered (from their orders): orders, amount spent, first and last order; search and **Export CSV**. |
-| Growth & marketing | **Coupons & discounts** | Codes customers type in the cart: % off (with a cap) or ₹ off, minimum order, total uses, once per customer, start and end dates. Codes are never shown in the shop. |
+| Customers | **Customers** | Everyone who ordered (from their orders): orders, amount spent, first and last order; search and **Export CSV**. Click a customer for their page: figures, addresses, every order, and private notes only the admin team sees. |
+| Growth & marketing | **Coupons & discounts** | Codes customers type in the cart: % off (with a cap) or ₹ off, minimum order, total uses, once per customer, start and end dates. Codes are never shown in the shop. Click the **Used** number to see which orders used a code. |
 | | **Festival offers** | An automatic % off every order between two dates, with a banner on the shop's home page. It adds up with a coupon. |
 | | **Offer tiles** | Coloured tiles on the shop's home page that open a category or the offers page. |
 | Storefront | **Store & footer** | An announcement strip at the top of the shop, and the tagline, phone, WhatsApp, email, hours, address and social links in the footer and Contact. |
 | Storefront | **Shop text** | The words in the shop: the home banner, the search chip, the bottom bar names, which home sections show, the Help & Support page (heading, tiles, Ask and Suggest texts), the FAQ and the policies. Questions and policies can be added, edited, moved and deleted; **Reset to default** puts the original words back. The defaults are in `data/shop-text.js`. |
 | Finance | **Delivery & charges** | Free-delivery threshold, store fee, ₹/km delivery cost, minimum delivery cost, seller fee, pickup address. |
-| System | **Staff & roles** | What each role can do, the links to share, shop staff accounts (add, reset password, remove), and your own password. |
+| System | **Staff & roles** | The **admin team**: people who help run the shop from this portal, each with their own password and only the areas you tick (orders, products, inventory, sellers, customers, marketing, storefront, finance; or a preset). Also what each role can do, the links to share, shop staff accounts (add, reset password, remove), and your own password. |
+| | **Security** | For every admin account: change your password, turn on **two-step sign-in** (a 6-digit code from an authenticator app such as Google Authenticator), and the sign-in history (who, when, from which device and address, and failed tries). |
 | | **Audit log** | Every change made in the admin and vendor portals: who, what and when (the last 1,000). |
-| | **System health** | Database, online payments, address lookup, web address and password-reset checks; hosting, version and uptime. |
+| | **System health** | Database, online payments, address lookup, web address and password-reset checks; hosting, version and uptime. **Download backup**: settings, products, orders, accounts (without passwords), stock ledger and audit log in one file. |
 | | **Roadmap** | Your own board of plans: planned, in progress, done. |
+
+Admin team members only see the pages for their areas, and the server refuses everything else; Staff & roles, the audit log, system health, backups and the roadmap are for the owner only.
 
 Discounts come off the shop's share: sellers are paid on the full price of their items (less any commission).
 

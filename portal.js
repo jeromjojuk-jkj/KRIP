@@ -17,7 +17,7 @@ const norm = v => String(v || '').toLowerCase().normalize('NFKD').replace(/[^a-z
 
 const PAY = {
   cod_due: ['Cash on delivery', 'pay-due'], cod_collected: ['Cash collected', 'pay-ok'], paid: ['Paid online', 'pay-ok'],
-  pending: ['Not paid yet', 'pay-bad'], refund_due: ['Refund due', 'pay-bad'],
+  pending: ['Not paid yet', 'pay-bad'], refund_due: ['Refund due', 'pay-bad'], refunded: ['Refunded', 'pay-ok'],
 };
 const ALL_VIEWS = $$('#staffNav [data-view]').map(b => b.dataset.view);
 let VIEWS = ALL_VIEWS; // the views this account may open (sellers and shop staff see different tabs)
@@ -97,8 +97,12 @@ function signedIn(user) {
   $('#loginView').hidden = true;
   $('#staffNav').hidden = false;
   $('#signOut').hidden = false;
-  $('#staffUser').textContent = PORTAL === 'admin' ? `Admin · ${me.user}` : me.role === 'seller' ? (me.shopName || me.user) : `Shop staff · ${me.user}`;
+  $('#staffUser').textContent = PORTAL === 'admin' ? (me.role === 'manager' ? `${me.name || me.user} · Team` : `Admin · ${me.user}`) : me.role === 'seller' ? (me.shopName || me.user) : `Shop staff · ${me.user}`;
   $$('#staffNav [data-view]').forEach(b => { b.hidden = Boolean(b.dataset.role) && b.dataset.role !== me.role; });
+  if (me.perms && !me.perms.includes('all')) { // an admin team member: only the areas the owner gave them
+    $$('#staffNav [data-view]').forEach(b => { if (b.dataset.area !== 'self' && !me.perms.includes(b.dataset.area)) b.hidden = true; });
+  }
+  $$('#staffNav .nav-group').forEach(g => { g.hidden = !g.querySelector('[data-view]:not([hidden])'); });
   VIEWS = $$('#staffNav [data-view]').filter(b => !b.hidden).map(b => b.dataset.view);
   if ($('#signupView')) $('#signupView').hidden = true;
   if (me.role === 'seller' && new URLSearchParams(location.search).get('fee') === 'paid') feeReturned();
@@ -110,7 +114,17 @@ $('#loginForm').addEventListener('submit', async e => {
   e.preventDefault();
   $('#loginErr').textContent = '';
   try {
-    signedIn(await api('/api/staff/login', { method: 'POST', body: { username: $('#loginUser').value.trim(), password: $('#loginPass').value } }));
+    const codeBox = $('#loginCodeWrap');
+    const code = codeBox && !codeBox.hidden ? $('#loginCode').value.trim() : undefined;
+    const r = await api('/api/staff/login', { method: 'POST', body: { username: $('#loginUser').value.trim(), password: $('#loginPass').value, code } });
+    if (r.needCode) { // two-step sign-in: ask for the code from the authenticator app
+      codeBox.hidden = false;
+      $('#loginCode').value = '';
+      $('#loginCode').focus();
+      return;
+    }
+    if (codeBox) { codeBox.hidden = true; $('#loginCode').value = ''; }
+    signedIn(r);
     $('#loginPass').value = '';
   } catch (err) {
     $('#loginErr').textContent = err.message;
@@ -258,6 +272,10 @@ function detail(o) {
   const more = [];
   if (o.status === 'placed') more.push(btn(o, 'pack', 'Mark packed'));
   if (o.payment.status === 'cod_due' && o.status === 'picked_up') more.push(btn(o, 'cash', 'Cash collected'));
+  if (PORTAL === 'admin') {
+    if (o.payment.status === 'refund_due' || (o.payment.refundDue && !o.payment.refundedAt)) more.push(btn(o, 'refunded', 'Refund paid'));
+    more.push(btn(o, 'print', 'Print invoice', 'btn-secondary'));
+  }
   return `
     <div class="odetail">
       <div>
@@ -279,7 +297,8 @@ function detail(o) {
           <tr><td>Delivery charge${o.deliveryFree ? ' (free)' : ''}</td><td>${inr(o.deliveryCharge)}</td></tr>
           ${o.tip ? `<tr><td>Rider tip</td><td>${inr(o.tip)}</td></tr>` : ''}
           <tr class="tot"><td>Total</td><td>${o.originalTotal !== undefined ? `<s>${inr(o.originalTotal)}</s> ` : ''}${inr(o.total)}</td></tr>
-          ${o.payment.refundDue ? `<tr class="refund"><td>Refund to the customer</td><td>${inr(o.payment.refundDue)}</td></tr>` : ''}
+          ${o.payment.refundDue ? `<tr class="refund"><td>Refund to the customer${o.payment.refundedAt ? ' (paid)' : ''}</td><td>${inr(o.payment.refundDue)}</td></tr>` : ''}
+          ${o.payment.refundedAt ? `<tr><td colspan="2" class="muted small">Refund paid ${fmtTime(o.payment.refundedAt)}${o.payment.refundRef ? ` · ${esc(o.payment.refundRef)}` : ''}</td></tr>` : ''}
         </table>
       </div>
       <div>${deliveryPanel(o)}</div>
@@ -331,6 +350,12 @@ async function orderAction(act, id, data = {}) {
     if (reason === null) return;
   }
   if (act === 'unsend') { sending.delete(id); return renderOrders(); }
+  if (act === 'print') return printInvoice(orders.find(o => o.id === id));
+  let ref = '';
+  if (act === 'refunded') {
+    ref = window.prompt(`Refund for ${id} paid? Add the UPI or bank reference (optional):`, '');
+    if (ref === null) return;
+  }
   if (act === 'out') { sending.set(id, sending.get(id) || { name: '', phone: '' }); expanded.add(id); return renderOrders(); }
   busy.add(id);
   renderOrders();
@@ -349,11 +374,40 @@ async function orderAction(act, id, data = {}) {
     if (act === 'delivered') await run('delivered');
     if (act === 'cash') { await run('cash-collected'); toast(`Cash for ${id} recorded`); }
     if (act === 'cancel') { await run('cancel', { reason }); toast(`${id} cancelled`); }
+    if (act === 'refunded') { await run('refunded', { ref }); toast(`Refund for ${id} recorded`); }
   } catch (e) {
     toast(e.message);
   }
   busy.delete(id);
   await loadOrders();
+}
+
+/** A printable invoice / packing slip for one order (opens the browser's print window). */
+function printInvoice(o) {
+  if (!o) return;
+  const w = window.open('', '_blank');
+  if (!w) { toast('Allow pop-ups for this site to print'); return; }
+  const a = o.address;
+  const rows = o.items.filter(i => i.qty > 0).map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.name)}</td><td>${esc(i.qtyText)}</td><td class="r">${inr(i.total)}</td></tr>`).join('');
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Invoice ${esc(o.id)}</title><style>
+    body{font:14px/1.45 system-ui,sans-serif;color:#111;margin:32px;max-width:720px}h1{font-size:22px;margin:0}.top{display:flex;justify-content:space-between;gap:20px;border-bottom:2px solid #1e9b26;padding-bottom:12px}
+    .muted{color:#555}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{text-align:left;padding:7px 6px;border-bottom:1px solid #ddd}.r{text-align:right}
+    .tot td{font-weight:700;border-top:2px solid #111}.two{display:flex;gap:40px;margin-top:18px}.foot{margin-top:28px;font-size:12px;color:#555}
+    @media print{body{margin:12mm}button{display:none}}</style></head><body>
+    <div class="top"><div><h1>Kripfresh</h1><div class="muted">Manapakkam, Chennai</div></div>
+    <div class="r"><b>Invoice ${esc(o.id)}</b><div class="muted">${new Date(o.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</div></div></div>
+    <div class="two"><div><b>Deliver to</b><div>${esc(o.customer.name)} · ${esc(o.customer.phone)}</div><div>${esc(a.line)}</div><div>${esc(a.areaName)}, Chennai ${esc(a.pin)}</div></div>
+    <div><b>Payment</b><div>${o.payment.method === 'online' ? 'Paid online' : 'Cash on delivery'}</div><div class="muted">${esc((PAY[o.payment.status] || [o.payment.status])[0])}</div></div></div>
+    <table><thead><tr><th>#</th><th>Item</th><th>Qty</th><th class="r">Amount</th></tr></thead><tbody>${rows}
+    ${o.discount?.total ? `<tr><td></td><td colspan="2">Discount${o.discount.coupon ? ` (${esc(o.discount.coupon.code)})` : ''}</td><td class="r">−${inr(o.discount.total)}</td></tr>` : ''}
+    <tr><td></td><td colspan="2">Delivery${o.deliveryFree ? ' (free)' : ''}</td><td class="r">${inr(o.deliveryCharge)}</td></tr>
+    ${o.tip ? `<tr><td></td><td colspan="2">Rider tip</td><td class="r">${inr(o.tip)}</td></tr>` : ''}
+    <tr class="tot"><td></td><td colspan="2">Total</td><td class="r">${inr(o.total)}</td></tr></tbody></table>
+    <p class="foot">Prices include taxes. Thank you for shopping with Kripfresh.</p>
+    <button onclick="print()">Print</button></body></html>`);
+  w.document.close();
+  w.focus();
+  w.print();
 }
 
 // Keep what is typed in the rider form across the list's automatic refresh.

@@ -28,60 +28,61 @@
         <div class="nav-group" data-group="overview">
           <button type="button" class="nav-group-head" aria-expanded="true"><span>Overview</span><svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
           <div class="nav-group-items">
-            <button type="button" class="tab" data-view="dashboard" title="Dashboard"><svg class="ic" aria-hidden="true"><use href="#i-grid"/></svg><span class="nav-label">Dashboard</span></button>
+            <button type="button" class="tab" data-view="dashboard" data-area="dashboard" title="Dashboard"><svg class="ic" aria-hidden="true"><use href="#i-grid"/></svg><span class="nav-label">Dashboard</span></button>
           </div>
         </div>
         <div class="nav-group" data-group="commerce">
           <button type="button" class="nav-group-head" aria-expanded="true"><span>Commerce</span><svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
           <div class="nav-group-items">
-            <button type="button" class="tab" data-view="orders" title="Orders"><svg class="ic" aria-hidden="true"><use href="#i-receipt"/></svg><span class="nav-label">Orders</span><span class="nav-badge" id="navOrders" hidden></span></button>
-            <button type="button" class="tab" data-view="products" title="Products"><svg class="ic" aria-hidden="true"><use href="#i-box"/></svg><span class="nav-label">Products</span></button>
-            <button type="button" class="tab" data-view="stock" title="Inventory"><svg class="ic" aria-hidden="true"><use href="#i-basket"/></svg><span class="nav-label">Inventory</span></button>
-            <button type="button" class="tab" data-view="csv" title="CSV import"><svg class="ic" aria-hidden="true"><use href="#i-upload"/></svg><span class="nav-label">CSV import</span></button>
+            <button type="button" class="tab" data-view="orders" data-area="orders" title="Orders"><svg class="ic" aria-hidden="true"><use href="#i-receipt"/></svg><span class="nav-label">Orders</span><span class="nav-badge" id="navOrders" hidden></span></button>
+            <button type="button" class="tab" data-view="products" data-area="products" title="Products"><svg class="ic" aria-hidden="true"><use href="#i-box"/></svg><span class="nav-label">Products</span></button>
+            <button type="button" class="tab" data-view="stock" data-area="inventory" title="Inventory"><svg class="ic" aria-hidden="true"><use href="#i-basket"/></svg><span class="nav-label">Inventory</span></button>
+            <button type="button" class="tab" data-view="csv" data-area="products" title="CSV import"><svg class="ic" aria-hidden="true"><use href="#i-upload"/></svg><span class="nav-label">CSV import</span></button>
           </div>
         </div>
         <div class="nav-group" data-group="marketplace">
           <button type="button" class="nav-group-head" aria-expanded="true"><span>Marketplace</span><svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
           <div class="nav-group-items">
-            <button type="button" class="tab" data-view="vendors" title="Sellers"><svg class="ic" aria-hidden="true"><use href="#i-store"/></svg><span class="nav-label">Sellers</span><span class="nav-badge" id="navSellers" hidden></span></button>
-            <button type="button" class="tab" data-view="review" title="Listing review"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span class="nav-label">Listing review</span><span class="nav-badge" id="navReview" hidden></span></button>
-            <button type="button" class="tab" data-view="payouts" title="Seller payouts"><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg><span class="nav-label">Seller payouts</span></button>
+            <button type="button" class="tab" data-view="vendors" data-area="sellers" title="Sellers"><svg class="ic" aria-hidden="true"><use href="#i-store"/></svg><span class="nav-label">Sellers</span><span class="nav-badge" id="navSellers" hidden></span></button>
+            <button type="button" class="tab" data-view="review" data-area="sellers" title="Listing review"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span class="nav-label">Listing review</span><span class="nav-badge" id="navReview" hidden></span></button>
+            <button type="button" class="tab" data-view="payouts" data-area="sellers" title="Seller payouts"><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg><span class="nav-label">Seller payouts</span></button>
           </div>
         </div>
         <div class="nav-group" data-group="customers">
           <button type="button" class="nav-group-head" aria-expanded="true"><span>Customers</span><svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
           <div class="nav-group-items">
-            <button type="button" class="tab" data-view="customers" title="Customers"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span class="nav-label">Customers</span></button>
+            <button type="button" class="tab" data-view="customers" data-area="customers" title="Customers"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span class="nav-label">Customers</span></button>
           </div>
         </div>
         <div class="nav-group" data-group="growthampmar">
           <button type="button" class="nav-group-head" aria-expanded="true"><span>Growth &amp; marketing</span><svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
           <div class="nav-group-items">
-            <button type="button" class="tab" data-view="coupons" title="Coupons &amp; discounts"><svg class="ic" aria-hidden="true"><use href="#i-ticket"/></svg><span class="nav-label">Coupons &amp; discounts</span></button>
-            <button type="button" class="tab" data-view="festivals" title="Festival offers"><svg class="ic" aria-hidden="true"><use href="#i-sparkle"/></svg><span class="nav-label">Festival offers</span></button>
-            <button type="button" class="tab" data-view="tiles" title="Offer tiles"><svg class="ic" aria-hidden="true"><use href="#i-layout"/></svg><span class="nav-label">Offer tiles</span></button>
+            <button type="button" class="tab" data-view="coupons" data-area="marketing" title="Coupons &amp; discounts"><svg class="ic" aria-hidden="true"><use href="#i-ticket"/></svg><span class="nav-label">Coupons &amp; discounts</span></button>
+            <button type="button" class="tab" data-view="festivals" data-area="marketing" title="Festival offers"><svg class="ic" aria-hidden="true"><use href="#i-sparkle"/></svg><span class="nav-label">Festival offers</span></button>
+            <button type="button" class="tab" data-view="tiles" data-area="marketing" title="Offer tiles"><svg class="ic" aria-hidden="true"><use href="#i-layout"/></svg><span class="nav-label">Offer tiles</span></button>
           </div>
         </div>
         <div class="nav-group" data-group="storefront">
           <button type="button" class="nav-group-head" aria-expanded="true"><span>Storefront</span><svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
           <div class="nav-group-items">
-            <button type="button" class="tab" data-view="storefront" title="Store &amp; footer"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span class="nav-label">Store &amp; footer</span></button>
-            <button type="button" class="tab" data-view="content" title="Shop text"><svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg><span class="nav-label">Shop text</span></button>
+            <button type="button" class="tab" data-view="storefront" data-area="storefront" title="Store &amp; footer"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span class="nav-label">Store &amp; footer</span></button>
+            <button type="button" class="tab" data-view="content" data-area="storefront" title="Shop text"><svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg><span class="nav-label">Shop text</span></button>
           </div>
         </div>
         <div class="nav-group" data-group="finance">
           <button type="button" class="nav-group-head" aria-expanded="true"><span>Finance</span><svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
           <div class="nav-group-items">
-            <button type="button" class="tab" data-view="settings" title="Delivery &amp; charges"><svg class="ic" aria-hidden="true"><use href="#i-scooter"/></svg><span class="nav-label">Delivery &amp; charges</span></button>
+            <button type="button" class="tab" data-view="settings" data-area="finance" title="Delivery &amp; charges"><svg class="ic" aria-hidden="true"><use href="#i-scooter"/></svg><span class="nav-label">Delivery &amp; charges</span></button>
           </div>
         </div>
         <div class="nav-group" data-group="system">
           <button type="button" class="nav-group-head" aria-expanded="true"><span>System</span><svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
           <div class="nav-group-items">
-            <button type="button" class="tab" data-view="staff" title="Staff &amp; roles"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span class="nav-label">Staff &amp; roles</span></button>
-            <button type="button" class="tab" data-view="audit" title="Audit log"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg><span class="nav-label">Audit log</span></button>
-            <button type="button" class="tab" data-view="health" title="System health"><svg class="ic" aria-hidden="true"><use href="#i-pulse"/></svg><span class="nav-label">System health</span></button>
-            <button type="button" class="tab" data-view="roadmap" title="Roadmap"><svg class="ic" aria-hidden="true"><use href="#i-flag"/></svg><span class="nav-label">Roadmap</span></button>
+            <button type="button" class="tab" data-view="staff" data-area="owner" title="Staff &amp; roles"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span class="nav-label">Staff &amp; roles</span></button>
+            <button type="button" class="tab" data-view="security" data-area="self" title="Security"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span class="nav-label">Security</span></button>
+            <button type="button" class="tab" data-view="audit" data-area="owner" title="Audit log"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg><span class="nav-label">Audit log</span></button>
+            <button type="button" class="tab" data-view="health" data-area="owner" title="System health"><svg class="ic" aria-hidden="true"><use href="#i-pulse"/></svg><span class="nav-label">System health</span></button>
+            <button type="button" class="tab" data-view="roadmap" data-area="owner" title="Roadmap"><svg class="ic" aria-hidden="true"><use href="#i-flag"/></svg><span class="nav-label">Roadmap</span></button>
           </div>
         </div>
       </nav>
@@ -94,6 +95,18 @@
         <button type="button" class="icon-btn adm-burger" id="sideToggle" aria-label="Open the menu" aria-controls="staffNav"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button>
         <div class="adm-crumb"><span id="pageGroup"></span><b id="pageName">Admin portal</b></div>
         <a href="/" class="brand adm-top-brand" aria-label="Admin portal home"><img class="brand-mark" src="assets/brand/mark-192.png" alt="" width="32" height="32" /><span class="brand-text"><span class="brand-name">kripfresh</span><span class="brand-sub">Admin portal</span></span></a>
+        <div class="adm-tools" id="admTools" hidden>
+          <div class="adm-search" role="search">
+            <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+            <input id="admSearch" type="search" placeholder="Search orders, products, customers…" aria-label="Search the admin portal" autocomplete="off" />
+            <div class="adm-pop" id="admSearchPop" hidden></div>
+          </div>
+          <div class="adm-bell-wrap">
+            <button type="button" class="icon-btn adm-bell" id="bellBtn" aria-label="Notifications" aria-expanded="false" aria-controls="bellPop">
+              <svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><span class="bell-dot" id="bellCount" hidden></span></button>
+            <div class="adm-pop bell-pop" id="bellPop" hidden></div>
+          </div>
+        </div>
         <div class="staff-user">
           <span id="staffUser" class="muted small"></span>
           <button type="button" class="btn btn-secondary btn-sm" id="signOut" hidden>Sign out</button>
@@ -105,13 +118,16 @@
     <section id="loginView" class="panel login-panel" hidden>
       <span class="login-badge">Admin portal</span>
       <h1>Sign in</h1>
-      <p class="muted">Kripfresh · for the owner only</p>
+      <p class="muted">Kripfresh · for the owner and the admin team</p>
       <form id="loginForm" class="form" novalidate>
         <label class="field"><span class="field-label">Username</span>
           <input id="loginUser" class="input" autocomplete="username" autocapitalize="none" spellcheck="false" value="owner" />
         </label>
         <label class="field"><span class="field-label">Password</span>
           <input id="loginPass" class="input" type="password" autocomplete="current-password" />
+        </label>
+        <label class="field" id="loginCodeWrap" hidden><span class="field-label">6-digit code from your authenticator app</span>
+          <input id="loginCode" class="input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" />
         </label>
         <p class="field-err" id="loginErr" role="alert"></p>
         <button type="submit" class="btn btn-primary btn-block">Sign in</button>
@@ -120,16 +136,32 @@
 
     <section id="dashboardView" class="adm-view" hidden>
       <div class="pg-head">
-        <div><h1 class="pg-title">Dashboard</h1><p class="pg-sub">How the shop is doing today and what needs your attention.</p></div>
-        
+        <div><h1 class="pg-title" id="dashHello">Dashboard</h1><p class="pg-sub" id="dashSub">How the shop is doing and what needs your attention.</p></div>
+        <div class="pg-actions">
+          <div class="seg" id="dashDays" aria-label="Period">
+            <button type="button" data-days="7">7 days</button>
+            <button type="button" class="on" data-days="30">30 days</button>
+            <button type="button" data-days="90">90 days</button>
+          </div>
+        </div>
       </div>
       <div class="kpis" id="dashKpis"></div>
+      <div class="mini-stats" id="dashStats"></div>
       <div class="dash-grid">
-        <div class="panel dash-chart"><div class="panel-head"><h2>Sales, last 7 days</h2><span class="muted small" id="dashWeek"></span></div><div id="dashChart" class="bars"></div></div>
+        <div class="panel dash-chart"><div class="panel-head"><h2>Item sales by day</h2><span class="muted small" id="dashWeek"></span></div><div id="dashChart" class="bars"></div></div>
         <div class="panel"><div class="panel-head"><h2>Needs attention</h2></div><div id="dashTodo" class="todo-list"></div></div>
       </div>
-      <div class="panel"><div class="panel-head"><h2>Latest orders</h2><button type="button" class="btn btn-sm btn-secondary" data-go="orders">All orders</button></div><div id="dashOrders"></div></div>
-      <div class="panel-head plain"><h2>Report</h2></div>
+      <div class="dash-four">
+        <div class="panel"><div class="panel-head"><h2>Sales by category</h2></div><div class="barlist" id="dashCat"></div></div>
+        <div class="panel"><div class="panel-head"><h2>Sales by payment</h2></div><div class="barlist" id="dashPay"></div></div>
+        <div class="panel"><div class="panel-head"><h2>Sales by area</h2></div><div class="barlist" id="dashArea"></div></div>
+        <div class="panel"><div class="panel-head"><h2>Order status</h2></div><div class="barlist" id="dashStatus"></div></div>
+      </div>
+      <div class="dash-two">
+        <div class="panel"><div class="panel-head"><h2>Latest orders</h2><button type="button" class="btn btn-sm btn-secondary" data-go="orders">All orders</button></div><div id="dashOrders"></div></div>
+        <div class="panel"><div class="panel-head"><h2>Top products</h2></div><ol class="top-list" id="dashTop"></ol></div>
+      </div>
+      <div class="panel-head plain"><h2>Delivery report</h2></div>
       <div class="toolbar">
         <div class="seg" id="reportDays" aria-label="Period">
           <button type="button" data-days="1">Today</button>
@@ -156,6 +188,7 @@
           <input id="orderSearch" type="search" placeholder="Order number, name or phone" aria-label="Find an order" />
         </label>
         <span class="muted small" id="refreshedAt"></span>
+        <a class="btn btn-sm btn-secondary" id="ordersCsv" href="/api/staff/orders/export?days=30" download>Download CSV (30 days)</a>
         <button type="button" class="icon-btn" id="refreshBtn" aria-label="Refresh orders">
           <svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>
         </button>
@@ -201,7 +234,17 @@
         <p class="muted small">Customers see these as “Out of stock” and cannot order them.</p>
         <div class="stock-list" id="outList"></div>
       </div>
-    
+      <div class="panel">
+        <div class="panel-head"><h2>Stock levels</h2>
+          <form class="inline-form" id="lowForm" novalidate><label for="lowStock" class="small muted">Low stock at</label>
+            <input id="lowStock" class="input input-sm" inputmode="numeric" maxlength="4" /><button type="submit" class="btn btn-sm btn-secondary">Save</button></form></div>
+        <p class="muted small pad">Products where you track a quantity. Adjust when stock arrives, after a stock check, or when something is damaged; every change goes in the ledger.</p>
+        <div class="table-wrap"><table class="dtable" id="levelTable"></table></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Stock ledger</h2><span class="muted small" id="ledgerFor"></span></div>
+        <div class="table-wrap"><table class="dtable" id="ledgerTable"></table></div>
+      </div>
     </section>
 
     <section id="csvView" class="adm-view" hidden>
@@ -509,6 +552,11 @@
         <div><h1 class="pg-title">Staff &amp; roles</h1><p class="pg-sub">Who can sign in where. The admin (you) has every page; shop staff use the vendor portal to pack and deliver orders and manage stock.</p></div>
         
       </div>
+      <div class="panel" id="teamPanel">
+        <div class="panel-head"><h2>Admin team</h2><button type="button" class="btn btn-sm btn-primary" id="teamAdd">+ Add a team member</button></div>
+        <p class="muted small pad">People who help run the shop from this portal. Each one sees only the areas you tick, has their own password and can turn on two-step sign-in.</p>
+        <div class="table-wrap"><table class="dtable" id="teamTable"></table></div>
+      </div>
       <div class="roles">
         <div class="role-card"><b>Admin</b><span>Everything in this portal: orders, products, sellers, money, marketing and settings.</span></div>
         <div class="role-card"><b>Shop staff</b><span>Vendor portal: orders (pack, send out, delivered, cash) and stock. No prices, settings or reports.</span></div>
@@ -585,6 +633,26 @@
       </div>
     </section>
 
+    <section id="securityView" class="adm-view" hidden>
+      <div class="pg-head">
+        <div><h1 class="pg-title">Security</h1><p class="pg-sub">Your password, two-step sign-in, and who signed in when.</p></div>
+      </div>
+      <div class="sec-grid">
+        <div class="panel pad-lg" id="mfaPanel"></div>
+        <form class="panel pad-lg form" id="pwForm" novalidate>
+          <h2>Change your password</h2>
+          <label class="field"><span class="field-label">Current password</span><input id="pwCurrent" class="input" type="password" autocomplete="current-password" /></label>
+          <label class="field"><span class="field-label">New password (8 or more characters)</span><input id="pwNext" class="input" type="password" autocomplete="new-password" /></label>
+          <p class="field-err" id="pwErr" role="alert"></p>
+          <button type="submit" class="btn btn-primary">Change password</button>
+        </form>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Sign-in history</h2><span class="muted small" id="loginsNote"></span></div>
+        <div class="table-wrap"><table class="dtable" id="loginTable"></table></div>
+      </div>
+    </section>
+
     <section id="healthView" class="adm-view" hidden>
       <div class="pg-head">
         <div><h1 class="pg-title">System health</h1><p class="pg-sub">Whether everything the shop depends on is working.</p></div>
@@ -593,6 +661,10 @@
       <div class="health-banner" id="hlBanner"></div>
       <div class="panel"><div class="panel-head"><h2>Checks</h2><button type="button" class="icon-btn" id="hlRefresh" aria-label="Check again"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg></button></div><div id="hlChecks"></div></div>
       <div class="kpis" id="hlKpis"></div>
+      <div class="panel pad-lg backup-panel">
+        <div><h2>Backup</h2><p class="muted">Download everything (settings, products, orders, accounts without passwords, stock ledger and audit log) as one file. Keep it somewhere safe.</p></div>
+        <a class="btn btn-secondary" id="backupBtn" href="/api/staff/backup" download>Download backup</a>
+      </div>
     </section>
 
     <section id="roadmapView" class="adm-view" hidden>

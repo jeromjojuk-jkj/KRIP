@@ -18,13 +18,14 @@ const newestFirst = (a, b) => b.createdAt.localeCompare(a.createdAt);
 const LOG_MAX = 1000;
 
 function createFileStore(file) {
-  let data = { version: 1, settings: null, staff: {}, orders: {}, counters: { order: 0 }, stock: { out: {} }, photos: { index: {}, files: {} }, products: {}, flags: {}, log: [] };
+  let data = { version: 1, settings: null, staff: {}, orders: {}, counters: { order: 0 }, stock: { out: {} }, photos: { index: {}, files: {} }, products: {}, flags: {}, log: [], lists: {} };
   if (file && fs.existsSync(file)) data = { ...data, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
   data.stock ||= { out: {} };
   data.photos ||= { index: {}, files: {} };
   data.products ||= {};
   data.flags ||= {};
   data.log ||= [];
+  data.lists ||= {};
   if (data.vendorCreated) { // older databases kept this flag at the top level
     data.flags.vendorCreated = true;
     delete data.vendorCreated;
@@ -127,6 +128,14 @@ function createFileStore(file) {
     // Audit log: newest first, the last LOG_MAX entries kept.
     async addLog(entry) { data.log.unshift(copy(entry)); data.log.length = Math.min(data.log.length, LOG_MAX); save(); },
     async listLog(limit) { return copy(data.log.slice(0, limit)); },
+    // Other newest-first lists (the stock ledger, sign-in history), each keeping its last `max` entries.
+    async addEntry(name, entry, max = LOG_MAX) {
+      const l = (data.lists[name] ||= []);
+      l.unshift(copy(entry));
+      l.length = Math.min(l.length, max);
+      save();
+    },
+    async listEntries(name, limit) { return copy((data.lists[name] || []).slice(0, limit)); },
     // Named counters (e.g. how many orders used a coupon).
     async incr(name, by = 1) { data.counters[name] = (data.counters[name] || 0) + by; save(); return data.counters[name]; },
     async getCount(name) { return data.counters[name] || 0; },
@@ -254,6 +263,8 @@ function createRedisStore({ url, token, prefix = 'krip:' }, fetchImpl = fetch) {
 
     async addLog(entry) { await pipe([['LPUSH', k('log'), JSON.stringify(entry)], ['LTRIM', k('log'), 0, LOG_MAX - 1]]); },
     async listLog(limit) { return (await cmd('LRANGE', k('log'), 0, limit - 1)).map(v => JSON.parse(v)); },
+    async addEntry(name, entry, max = LOG_MAX) { await pipe([['LPUSH', k(`list:${name}`), JSON.stringify(entry)], ['LTRIM', k(`list:${name}`), 0, max - 1]]); },
+    async listEntries(name, limit) { return (await cmd('LRANGE', k(`list:${name}`), 0, limit - 1)).map(v => JSON.parse(v)); },
     async incr(name, by = 1) { return Number(await cmd('INCRBY', k(`count:${name}`), by)); },
     async getCount(name) { return Number(await cmd('GET', k(`count:${name}`))) || 0; },
 

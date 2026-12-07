@@ -19,6 +19,7 @@ const { createPayments } = require('./payments');
 const { createGeocoder } = require('./geocode');
 const O = require('./orders');
 const OF = require('./offers');
+const I = require('./insights');
 
 const FINAL = ['delivered', 'cancelled'];
 const SETTINGS_FRESH_MS = 5000; // each copy of the server re-reads the owner's settings at least this often
@@ -26,11 +27,38 @@ const SETTINGS_FRESH_MS = 5000; // each copy of the server re-reads the owner's 
 // never signs you out of the other in the same browser.
 // The vendor portal is for the shop's staff (who pack and deliver every order) and for sellers (who sign up free,
 // list their own products and see only their part of each order).
-const PORTALS = { admin: { roles: [ROLES.owner], cookie: 'krip_admin' }, vendor: { roles: [ROLES.shop, ROLES.seller], cookie: 'krip_vendor' } };
+const PORTALS = { admin: { roles: [ROLES.owner, ROLES.manager], cookie: 'krip_admin' }, vendor: { roles: [ROLES.shop, ROLES.seller], cookie: 'krip_vendor' } };
 const SHOP_SELLER = 'eageto'; // internal id of the shop's own products (demo products and anything the admin adds); kept as is so existing data still matches
 const SHOP_NAME = /^[\p{L}\p{N} &'.,()-]{2,60}$/u;
 const USERNAME = /^[a-z0-9][a-z0-9._-]{2,29}$/;
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i;
+
+// What an admin team member (manager) may open. The owner has everything; only the owner manages the team, the
+// audit log, system health, backups and the roadmap.
+const AREAS = {
+  dashboard: 'Dashboard and reports', orders: 'Orders', products: 'Products and CSV import', inventory: 'Inventory',
+  sellers: 'Sellers, listing review and payouts', customers: 'Customers', marketing: 'Coupons, festival offers and offer tiles',
+  storefront: 'Store & footer and shop text', finance: 'Delivery & charges',
+};
+// The area each admin request belongs to (first match). 'self' is open to every admin account.
+const AREA_OF = [
+  [/^GET \/api\/staff\/(me|session|links)$/, 'self'],
+  [/^(GET|POST) \/api\/staff\/(notifications|search|security)(\/|$)/, 'self'],
+  [/^\w+ \/api\/staff\/(dashboard|report|insights)(\/|$)/, 'dashboard'],
+  [/^\w+ \/api\/staff\/orders(\/|$)/, 'orders'],
+  [/^\w+ \/api\/staff\/products\/[^/]+\/review$/, 'sellers'],
+  [/^\w+ \/api\/staff\/(listings|sellers|commission)(\/|$)/, 'sellers'],
+  [/^GET \/api\/staff\/users$/, 'sellers'],
+  [/^\w+ \/api\/staff\/(products|photos)(\/|$)/, 'products'],
+  [/^\w+ \/api\/staff\/stock(\/|$)/, 'inventory'],
+  [/^\w+ \/api\/staff\/customers(\/|$)/, 'customers'],
+  [/^\w+ \/api\/staff\/(coupons|festivals|tiles)(\/|$)/, 'marketing'],
+  [/^\w+ \/api\/staff\/(storefront|content)$/, 'storefront'],
+  [/^GET \/api\/staff\/marketing$/, ['marketing', 'storefront']],
+  [/^\w+ \/api\/staff\/settings$/, 'finance'],
+];
+const areaOf = key => AREA_OF.find(([re]) => re.test(key))?.[1] || null;
+const mayOpen = (perms, area) => area === 'self' || [].concat(area || []).some(a => perms.includes(a));
 
 function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   const catalog = loadCatalog(config.root);
@@ -63,16 +91,26 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }
 
   /** Takes ordered items off counted stock (sign -1), or puts a cancelled order's items back (+1). */
-  async function moveStock(items, sign) {
+  async function moveStock(items, sign, why = {}) {
     let changed = false;
     for (const i of items) {
       const p = await store.getProduct(i.id);
       if (!p || p.stock === null || p.stock === undefined || !i.qty) continue;
+      const before = p.stock;
       p.stock = Math.max(0, P.round2(p.stock + sign * i.qty * (i.step || 1)));
       await store.putProduct(p);
+      await ledger(p, before, why.reason || (sign < 0 ? 'Sold' : 'Back in stock'), why);
       changed = true;
     }
     if (changed) await freshProducts(true);
+  }
+  /** One line in the stock ledger: every change of a product's stock, with why and who. */
+  async function ledger(p, before, reason, { order = '', by = '' } = {}) {
+    const after = p.stock ?? null;
+    if (before === after) return;
+    await store.addEntry('stock', { at: new Date().toISOString(), id: p.id, name: p.name, before: before ?? null, after,
+      change: before === null || before === undefined || after === null ? null : P.round2(after - before), reason, order, by }, 3000)
+      .catch(e => log(`[krip] stock ledger: ${e.message}`));
   }
 
   async function freshProducts(force = false) {
@@ -332,7 +370,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     let payment = null;
     if (method === 'online') payment = await startOnlinePayment(o, req);
     await store.putOrder(o);
-    await moveStock(o.items, -1);
+    await moveStock(o.items, -1, { reason: 'Sold', order: o.id });
     if (discount.coupon) { // count the use (for the usage limit and the admin's numbers)
       await store.incr(`coupon:${discount.coupon.code}`);
       await store.kvSet(`coupon:${discount.coupon.code}:${customer.phone}`, o.id);
@@ -380,7 +418,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     O.setStatus(o, 'cancelled', 'Cancelled by customer');
     if (o.payment.status === 'paid') o.payment.status = 'refund_due';
     await store.putOrder(o);
-    await moveStock(o.items, 1);
+    await moveStock(o.items, 1, { reason: 'Cancelled by the customer', order: o.id });
     return { order: O.customerView(o) };
   });
 
@@ -426,22 +464,36 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }
 
   // ---------- staff: sign-in (each portal takes only its own accounts) ----------
-  route('POST', '/api/staff/login', async ({ body, ip, res, site }) => {
+  route('POST', '/api/staff/login', async ({ body, ip, res, site, req }) => {
     if (await limits.blocked('login', ip)) throw new HttpError(429, 'Too many attempts, please wait a minute');
     const user = String(body.username || '').trim().toLowerCase();
     const record = USERNAME.test(user) ? await store.getStaff(user) : null;
     const ok = checkPassword(String(body.password || ''), record) && PORTALS[site].roles.includes(record.role);
+    const ua = String(req.headers['user-agent'] || '').slice(0, 160);
+    const signin = (outcome, who = user) => store.addEntry('logins', { at: new Date().toISOString(), user: who.slice(0, 30), site, ip, ua, outcome }, 500)
+      .catch(e => log(`[krip] sign-in history: ${e.message}`));
     if (!ok) {
       await limits.hit('login', ip); // only failed attempts count towards the limit
+      await signin(record ? 'wrong_password' : 'unknown_user');
       throw new HttpError(401, 'Wrong username or password');
     }
+    if (record.mfa) { // two-step sign-in: the code from the authenticator app
+      if (!body.code) return [200, { needCode: true }];
+      if (!I.checkTotp(record.mfa, body.code)) {
+        await limits.hit('login', ip);
+        await signin('wrong_code');
+        throw new HttpError(401, 'That code is not right. Check the time on your phone and try the newest code.');
+      }
+    }
+    await signin('success');
+    await store.putStaff(user, { ...record, lastLoginAt: new Date().toISOString() });
     if (record.role === ROLES.seller && sellerStatus(record) === 'suspended') {
       throw new HttpError(403, 'This seller account is suspended. Please contact Kripfresh.');
     }
     const token = await sessions.start(user, record.role, site);
     audit({ user, role: record.role }, site, 'POST', '/api/staff/login');
     res.setHeader('Set-Cookie', cookie(PORTALS[site].cookie, token, { maxAge: sessions.maxAgeSeconds, secure: config.cookieSecure }));
-    return { user, role: record.role, portal: site, ...(record.role === ROLES.seller ? { status: sellerStatus(record), statusNote: record.statusNote || '' } : {}) };
+    return { user, role: record.role, portal: site, ...adminSelf(record), ...(record.role === ROLES.seller ? { status: sellerStatus(record), statusNote: record.statusNote || '' } : {}) };
   }, { sites: ['admin', 'vendor'] });
 
   route('POST', '/api/staff/logout', async ({ req, res, site }) => {
@@ -450,9 +502,15 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { ok: true };
   }, { sites: ['admin', 'vendor'] });
 
+  /** For admin accounts: the name, the areas they may open and whether two-step sign-in is on. */
+  function adminSelf(r) {
+    if (r?.role !== ROLES.owner && r?.role !== ROLES.manager) return {};
+    return { name: r.name || '', perms: r.role === ROLES.owner ? ['all'] : r.perms || [], mfa: Boolean(r.mfa) };
+  }
   const whoAmI = async (staff, site) => {
-    const r = staff.role === ROLES.seller ? await store.getStaff(staff.user) : null;
-    return { user: staff.user, role: staff.role, portal: site, ...(r ? { shopName: r.shopName, fee: feeView(r, feeOfSettings(await settings())),
+    const rec = await store.getStaff(staff.user);
+    const r = staff.role === ROLES.seller ? rec : null;
+    return { user: staff.user, role: staff.role, portal: site, ...adminSelf(rec), ...(r ? { shopName: r.shopName, fee: feeView(r, feeOfSettings(await settings())),
       status: sellerStatus(r), statusNote: r.statusNote || '' } : {}) };
   };
   route('GET', '/api/staff/me', ({ staff, site }) => whoAmI(staff, site), { staff: 'all' });
@@ -786,7 +844,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }, { staff: 'seller' });
 
   async function addProduct(body, staff) {
-    const owner = staff.role === ROLES.owner;
+    const owner = staff.role === ROLES.owner || staff.role === ROLES.manager; // the shop's own product
     const seller = owner ? SHOP_SELLER : staff.user;
     if (!owner) {
       const rec = await store.getStaff(staff.user);
@@ -803,6 +861,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       ...fields, photo: photo.v, createdAt: now, updatedAt: now, ...(owner ? {} : { review: 'pending' }) };
     await store.setPhoto(p.id, { v: photo.v, type: photo.type, at: now, by: staff.user }, photo.buf.toString('base64'));
     await store.putProduct(p);
+    if (p.stock !== null) await ledger(p, null, 'New product', { by: staff.user });
     await freshProducts(true);
     return [201, { product: productView(p, {}) }];
   }
@@ -822,6 +881,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     }
     if (p.photo) delete p.img; // an uploaded photo replaces a demo link
     await store.putProduct(p);
+    await ledger(p, old.stock ?? null, 'Product edited', { by: staff.user });
     await freshProducts(true);
     return { product: productView(p, await store.outOfStock()) };
   }
@@ -898,6 +958,14 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { orders: list.map(o => O.staffView(o, staff.role)) };
   }, { staff: 'any' });
 
+  // ---------- admin: orders as a spreadsheet (before /orders/:id, which would take "export" as an id) ----------
+  route('GET', '/api/staff/orders/export', async ({ query }) => {
+    const days = Math.min(365, Math.max(1, Number(query.get('days')) || 30));
+    const since = new Date(Date.now() - days * 864e5).toISOString();
+    const list = (await store.ordersSince(since)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return new RawReply('text/csv; charset=utf-8', Buffer.from('﻿' + I.ordersCsv(list, O.LABELS)),
+      { 'Content-Disposition': `attachment; filename="kripfresh-orders-${OF.todayIST()}.csv"`, 'Cache-Control': 'no-store' });
+  }, { staff: 'owner' });
   route('GET', '/api/staff/orders/:id', async ({ params, staff }) => ({ order: O.staffView(await findOrder(params.id), staff.role) }), { staff: 'any' });
 
   route('POST', '/api/staff/orders/:id/pack', async ({ params, staff }) => {
@@ -987,7 +1055,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     O.setStatus(o, 'cancelled', String(body.reason || `Cancelled by ${staff.user}`).slice(0, 200));
     if (o.payment.status === 'paid') o.payment.status = 'refund_due';
     await store.putOrder(o);
-    await moveStock(o.items, 1);
+    await moveStock(o.items, 1, { reason: 'Order cancelled', order: o.id, by: staff.user });
     return { order: O.staffView(o, staff.role) };
   }, { staff: 'any' });
 
@@ -1141,6 +1209,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const sales = Object.values(staffList).some(r => r.role === ROLES.seller) ? await sellerSales() : {};
     const fee = feeOfSettings(await settings());
     return Object.entries(staffList)
+      .filter(([, r]) => r.role !== ROLES.manager) // the admin team is listed on its own (Staff & roles)
       .map(([user, r]) => ({
         user, portal: r.role === ROLES.owner ? 'admin' : 'vendor', seller: r.role === ROLES.seller, createdAt: r.createdAt || null,
         ...(r.role === ROLES.seller ? { ...accountView(r), products: counts[user] || 0, listings: listingCounts[user] || { live: 0, review: 0, rejected: 0 },
@@ -1356,6 +1425,18 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     [/^PUT \/api\/staff\/tiles$/, 'Changed offer tiles'],
     [/^PUT \/api\/staff\/storefront$/, 'Changed the store details and footer'],
     [/^PUT \/api\/staff\/content$/, 'Changed the shop text (banner, bottom bar, help page or policies)'],
+    [/^POST \/api\/staff\/orders\/([^/]+)\/refunded$/, 'Marked the refund on $1 as paid'],
+    [/^POST \/api\/staff\/customers\/(\d+)\/notes$/, 'Changed the notes on customer $1'],
+    [/^POST \/api\/staff\/stock\/adjust$/, 'Adjusted stock'],
+    [/^PUT \/api\/staff\/stock\/threshold$/, 'Changed the low-stock level'],
+    [/^POST \/api\/staff\/security\/password$/, 'Changed their own password'],
+    [/^POST \/api\/staff\/security\/mfa\/confirm$/, 'Turned on two-step sign-in'],
+    [/^POST \/api\/staff\/security\/mfa\/off$/, 'Turned off two-step sign-in'],
+    [/^POST \/api\/staff\/team$/, 'Added a team member'],
+    [/^PUT \/api\/staff\/team\/(.+)$/, 'Changed team member $1'],
+    [/^DELETE \/api\/staff\/team\/(.+)$/, 'Removed team member $1'],
+    [/^POST \/api\/staff\/security\/mfa\/start$/, 'Started setting up two-step sign-in'],
+    [/^POST \/api\/staff\/notifications\/seen$/, 'Read the notifications'],
     [/^PUT \/api\/staff\/roadmap$/, 'Changed the roadmap'],
   ];
   function audit(staff, site, method, pathname) {
@@ -1369,6 +1450,305 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   route('GET', '/api/staff/audit', async ({ query }) => ({
     entries: await store.listLog(Math.min(1000, Math.max(1, Number(query.get('limit')) || 300))),
   }), { staff: 'owner' });
+
+  // ---------- admin: dashboard for a period, compared with the period before ----------
+  const lowLimit = s => (Number.isFinite(s.lowStock) ? s.lowStock : 5);
+  const deptName = id => catalog.departments.find(d => d.id === catalog.products.get(id)?.dept)?.name || '';
+  async function needsAttention(perms) {
+    const can = a => perms.includes('all') || perms.includes(a);
+    const out = [];
+    if (can('orders')) {
+      const open = await store.openOrders();
+      const n = st => open.filter(o => st.includes(o.status)).length;
+      out.push({ key: 'toPack', label: 'Orders to pack', n: n(['placed']), go: 'orders' },
+        { key: 'toSend', label: 'Packed, waiting for a rider', n: n(['packed']), go: 'orders' },
+        { key: 'onWay', label: 'Out for delivery', n: n(O.OUT_FOR_DELIVERY), go: 'orders', tone: 'ok' },
+        { key: 'unpaid', label: 'Waiting for online payment', n: n(['awaiting_payment']), go: 'orders', tone: 'ok' },
+        { key: 'cod', label: 'Cash to collect', n: open.filter(o => o.payment.method === 'cod' && o.payment.status === 'cod_due').length, go: 'orders' });
+      const recent = await store.recentOrders(500);
+      out.push({ key: 'refunds', label: 'Refunds to pay', n: recent.filter(o => o.payment.status === 'refund_due' || (o.payment.refundDue && !o.payment.refundedAt)).length, go: 'orders', tone: 'bad' });
+    }
+    if (can('inventory')) {
+      const limit = lowLimit(await settings());
+      const products = await store.listProducts();
+      out.push({ key: 'low', label: `Low stock (${limit} or fewer)`, n: products.filter(p => p.stock !== null && p.stock !== undefined && p.stock > 0 && p.stock <= limit).length, go: 'stock' },
+        { key: 'out', label: 'Out of stock', n: (await outIds()).length, go: 'stock' });
+    }
+    if (can('sellers')) {
+      const staffList = await store.listStaff();
+      out.push({ key: 'sellers', label: 'Sellers waiting for approval', n: Object.values(staffList).filter(r => r.role === ROLES.seller && sellerStatus(r) === 'pending').length, go: 'vendors' },
+        { key: 'review', label: 'Listings to review', n: (await store.listProducts()).filter(p => p.seller !== SHOP_SELLER && reviewOf(p) === 'pending').length, go: 'review' });
+    }
+    return out;
+  }
+  route('GET', '/api/staff/insights', async ({ query, staff }) => {
+    const days = [7, 30, 90].includes(Number(query.get('days'))) ? Number(query.get('days')) : 30;
+    const now = Date.now();
+    const to = new Date(now).toISOString();
+    const from = new Date(now - days * 864e5).toISOString();
+    const prevFrom = new Date(now - 2 * days * 864e5).toISOString();
+    const all = await store.recentOrders(5000);
+    const phonesBefore = at => new Set(all.filter(o => o.createdAt < at && I.counted(o)).map(o => o.customer.phone));
+    const cur = I.kpis(all, from, to, phonesBefore(from));
+    const prev = I.kpis(all, prevFrom, from, phonesBefore(prevFrom));
+    const perms = staff.perms || ['all'];
+    return {
+      days, cur, prev,
+      change: Object.fromEntries(Object.keys(cur).map(k => [k, I.change(cur[k], prev[k])])),
+      ...I.breakdowns(all, from, to, deptName, days),
+      attention: await needsAttention(perms),
+      recentOrders: all.slice(0, 6).map(o => ({ id: o.id, createdAt: o.createdAt, status: o.status, statusLabel: O.LABELS[o.status],
+        customer: o.customer.name, total: o.total })),
+    };
+  }, { staff: 'owner' });
+
+  // ---------- admin: notifications (worked out from live data, so they cannot go stale) ----------
+  route('GET', '/api/staff/notifications', async ({ staff }) => {
+    const me = await store.getStaff(staff.user);
+    const perms = staff.role === ROLES.owner ? ['all'] : me?.perms || [];
+    const can = a => perms.includes('all') || perms.includes(a);
+    const seen = me?.notificationsSeenAt || '';
+    const week = new Date(Date.now() - 7 * 864e5).toISOString();
+    const n = [];
+    if (can('orders')) {
+      const recent = (await store.ordersSince(week)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      for (const o of recent.filter(x => x.status === 'placed').slice(0, 8)) {
+        n.push({ id: `new-${o.id}`, title: `New order ${o.id}`, detail: `${o.customer.name} · ₹${Number(o.total).toFixed(2).replace(/\.00$/, '')} · ${o.payment.method === 'cod' ? 'Cash on delivery' : 'Paid online'}`, go: 'orders', q: o.id, at: o.createdAt, tone: 'info' });
+      }
+      for (const o of recent.filter(x => x.payment.lastError && x.status === 'awaiting_payment').slice(0, 5)) {
+        n.push({ id: `fail-${o.id}`, title: `Payment failed: ${o.id}`, detail: `${o.customer.name} · ₹${o.total}`, go: 'orders', q: o.id, at: o.createdAt, tone: 'warn' });
+      }
+    }
+    for (const a of (await needsAttention(perms)).filter(x => x.n && ['refunds', 'low', 'sellers', 'review'].includes(x.key))) {
+      const day = new Date(Math.floor(Date.now() / 864e5) * 864e5).toISOString();
+      n.push({ id: `${a.key}-${a.n}`, title: `${a.label}: ${a.n}`, detail: { refunds: 'Cancelled or changed orders paid online', low: 'Order more soon', sellers: 'New sellers to check', review: 'Seller products waiting for you' }[a.key],
+        go: a.go, at: day, tone: a.key === 'refunds' ? 'bad' : 'warn' });
+    }
+    if (staff.role === ROLES.owner) {
+      const fails = (await store.listEntries('logins', 200)).filter(e => e.outcome !== 'success' && e.site === 'admin' && Date.parse(e.at) > Date.now() - 864e5);
+      if (fails.length >= 5) n.push({ id: `signin-${fails.length}`, title: `${fails.length} failed admin sign-ins in 24 hours`, detail: 'Check the sign-in history', go: 'security', at: fails[0].at, tone: 'bad' });
+    }
+    if (me && !me.mfa) n.push({ id: 'mfa', title: 'Turn on two-step sign-in', detail: 'A code from your phone keeps the admin portal safe even if your password leaks', go: 'security', at: me.createdAt || '', tone: 'warn', sticky: true });
+    const items = n.sort((a, b) => b.at.localeCompare(a.at)).map(x => ({ ...x, unread: x.sticky || x.at > seen }));
+    return { items, unread: items.filter(x => x.unread).length };
+  }, { staff: 'owner' });
+  route('POST', '/api/staff/notifications/seen', async ({ staff }) => {
+    const me = await store.getStaff(staff.user);
+    if (me) await store.putStaff(staff.user, { ...me, notificationsSeenAt: new Date().toISOString() });
+    return { ok: true };
+  }, { staff: 'owner' });
+
+  // ---------- admin: search everything (orders, products, customers, sellers) ----------
+  route('GET', '/api/staff/search', async ({ query, staff }) => {
+    const q = String(query.get('q') || '').trim().toLowerCase();
+    if (q.length < 2) return { orders: [], products: [], customers: [], sellers: [] };
+    const perms = staff.perms || ['all'];
+    const can = a => perms.includes('all') || perms.includes(a);
+    const words = q.split(/\s+/);
+    const hit = s => words.every(w => s.toLowerCase().includes(w));
+    const all = can('orders') || can('customers') ? await store.recentOrders(5000) : [];
+    const orders = can('orders') ? all.filter(o => hit(`${o.id} ${o.customer.name} ${o.customer.phone} ${o.address?.areaName || ''}`)).slice(0, 8)
+      .map(o => ({ id: o.id, customer: o.customer.name, total: o.total, status: O.LABELS[o.status], createdAt: o.createdAt })) : [];
+    const people = new Map();
+    if (can('customers')) for (const o of all) if (!people.has(o.customer.phone) && hit(`${o.customer.name} ${o.customer.phone} ${o.customer.email || ''}`)) people.set(o.customer.phone, { phone: o.customer.phone, name: o.customer.name, area: o.address?.areaName || '' });
+    const products = can('products') || can('inventory') ? (await store.listProducts()).filter(p => hit(`${p.name} ${p.brand || ''} ${p.id}`)).slice(0, 8)
+      .map(p => ({ id: p.id, name: p.name, price: p.price, stock: p.stock ?? null, seller: p.sellerName || '' })) : [];
+    const sellers = can('sellers') ? Object.entries(await store.listStaff()).filter(([u, r]) => r.role === ROLES.seller && hit(`${u} ${r.shopName || ''} ${r.phone || ''}`)).slice(0, 6)
+      .map(([user, r]) => ({ user, shopName: r.shopName || user, status: sellerStatus(r) })) : [];
+    return { orders, products, customers: [...people.values()].slice(0, 8), sellers };
+  }, { staff: 'owner' });
+
+  // ---------- admin: orders as a spreadsheet, refunds paid ----------
+  route('POST', '/api/staff/orders/:id/refunded', async ({ params, body, staff }) => {
+    const o = await findOrder(params.id);
+    const due = o.payment.status === 'refund_due' || (o.payment.refundDue && !o.payment.refundedAt);
+    if (!due) throw new HttpError(409, 'No refund is due on this order');
+    if (o.payment.status === 'refund_due') o.payment.status = 'refunded';
+    o.payment.refundedAt = new Date().toISOString();
+    o.payment.refundedBy = staff.user;
+    o.payment.refundRef = String(body.ref || '').trim().slice(0, 60);
+    await store.putOrder(o);
+    return { order: O.staffView(o, staff.role) };
+  }, { staff: 'owner' });
+
+  // ---------- admin: one customer (orders and private notes) ----------
+  route('GET', '/api/staff/customers/:phone', async ({ params }) => {
+    const phone = String(params.phone).replace(/\D/g, '').slice(-10);
+    const orders = (await store.recentOrders(5000)).filter(o => o.customer.phone === phone);
+    if (!orders.length) throw new HttpError(404, 'No such customer');
+    const live = orders.filter(I.counted);
+    const note = await store.getFlag(`note:${phone}`);
+    return {
+      customer: { phone, name: orders[0].customer.name, email: orders.find(o => o.customer.email)?.customer.email || '',
+        addresses: [...new Map(orders.map(o => [`${o.address.line}|${o.address.pin}`, `${o.address.line}, ${o.address.areaName} ${o.address.pin}`])).values()].slice(0, 5),
+        orders: live.length, spent: P.round2(live.reduce((s, o) => s + o.total, 0)), cancelled: orders.filter(o => o.status === 'cancelled').length,
+        avgOrder: live.length ? P.round2(live.reduce((s, o) => s + o.total, 0) / live.length) : 0,
+        firstOrder: orders.at(-1).createdAt, lastOrder: orders[0].createdAt },
+      orders: orders.slice(0, 50).map(o => ({ id: o.id, createdAt: o.createdAt, status: O.LABELS[o.status], total: o.total,
+        items: o.items.filter(i => i.qty > 0).length, payment: o.payment.method === 'online' ? 'Online' : 'Cash' })),
+      notes: Array.isArray(note) ? note : [],
+    };
+  }, { staff: 'owner' });
+  route('POST', '/api/staff/customers/:phone/notes', async ({ params, body, staff }) => {
+    const phone = String(params.phone).replace(/\D/g, '').slice(-10);
+    const text = String(body.text || '').trim().replace(/\s+/g, ' ').slice(0, 500);
+    const old = (await store.getFlag(`note:${phone}`)) || [];
+    const notes = body.remove ? old.filter(n => n.at !== body.remove)
+      : text ? [{ at: new Date().toISOString(), by: staff.user, text }, ...old].slice(0, 50) : null;
+    if (!notes) throw new HttpError(400, 'Type a note');
+    await store.setFlag(`note:${phone}`, notes);
+    return { notes };
+  }, { staff: 'owner' });
+
+  // ---------- admin: who used a coupon ----------
+  route('GET', '/api/staff/coupons/:code/orders', async ({ params }) => {
+    const code = String(params.code).toUpperCase();
+    const orders = (await store.recentOrders(5000)).filter(o => o.discount?.coupon?.code === code);
+    const live = orders.filter(I.counted);
+    return {
+      code, uses: live.length, discount: P.round2(live.reduce((s, o) => s + (o.discount.coupon.amount ?? o.discount.total ?? 0), 0)),
+      sales: P.round2(live.reduce((s, o) => s + o.merchandise, 0)),
+      orders: orders.slice(0, 100).map(o => ({ id: o.id, createdAt: o.createdAt, customer: o.customer.name, phone: o.customer.phone,
+        status: O.LABELS[o.status], discount: o.discount.coupon.amount ?? o.discount.total ?? 0, total: o.total })),
+    };
+  }, { staff: 'owner' });
+
+  // ---------- admin: stock levels, adjustments and the ledger ----------
+  route('GET', '/api/staff/stock/levels', async () => {
+    const limit = lowLimit(await settings());
+    const products = (await store.listProducts()).filter(p => p.stock !== null && p.stock !== undefined)
+      .sort((a, b) => a.stock - b.stock).map(p => ({ id: p.id, name: p.name, stock: p.stock, kg: Boolean(p.kg), seller: p.sellerName || '', low: p.stock <= limit }));
+    return { lowStock: limit, products };
+  }, { staff: 'owner' });
+  route('POST', '/api/staff/stock/adjust', async ({ body, staff }) => {
+    const p = await store.getProduct(String(body.id || ''));
+    if (!p) throw new HttpError(404, 'No such product');
+    const REASONS = ['Received from supplier', 'Counted (stock check)', 'Damaged or expired', 'Returned by a customer', 'Other'];
+    const reason = REASONS.includes(body.reason) ? body.reason : 'Other';
+    const note = String(body.note || '').trim().slice(0, 120);
+    const before = p.stock ?? null;
+    let after;
+    if (body.set !== undefined && body.set !== '' && body.set !== null) after = Number(body.set);
+    else after = (before || 0) + Number(body.change);
+    if (!(Number.isFinite(after) && after >= 0 && after <= 100000)) throw new HttpError(400, 'Stock must end between 0 and 1,00,000');
+    p.stock = P.round2(after);
+    p.updatedAt = new Date().toISOString();
+    await store.putProduct(p);
+    await ledger(p, before, note ? `${reason}: ${note}` : reason, { by: staff.user });
+    await freshProducts(true);
+    return { id: p.id, stock: p.stock };
+  }, { staff: 'owner' });
+  route('GET', '/api/staff/stock/ledger', async ({ query }) => {
+    const id = query.get('id');
+    const list = await store.listEntries('stock', 3000);
+    return { entries: (id ? list.filter(e => e.id === id) : list).slice(0, 500) };
+  }, { staff: 'owner' });
+  route('PUT', '/api/staff/stock/threshold', async ({ body }) => {
+    const n = Number(body.lowStock);
+    if (!(Number.isInteger(n) && n >= 0 && n <= 1000)) throw new HttpError(400, 'Enter a whole number from 0 to 1,000');
+    await saveSettings({ ...await store.getSettings(), lowStock: n });
+    return { lowStock: n };
+  }, { staff: 'owner' });
+
+  // ---------- admin: my security (password, two-step sign-in) and the sign-in history ----------
+  route('GET', '/api/staff/security', async ({ staff }) => {
+    const me = await store.getStaff(staff.user);
+    const all = await store.listEntries('logins', 500);
+    return {
+      user: staff.user, mfa: Boolean(me?.mfa), lastLoginAt: me?.lastLoginAt || null,
+      logins: (staff.role === ROLES.owner ? all : all.filter(e => e.user === staff.user)).slice(0, 200),
+    };
+  }, { staff: 'owner' });
+  route('POST', '/api/staff/security/password', async ({ body, staff }) => {
+    const me = await store.getStaff(staff.user);
+    if (!checkPassword(String(body.current || ''), me)) throw new HttpError(400, 'Your current password is not right');
+    if (String(body.next || '').length < 8) throw new HttpError(400, 'Use at least 8 characters');
+    await store.putStaff(staff.user, { ...me, ...hashPassword(String(body.next)) });
+    return { ok: true };
+  }, { staff: 'owner' });
+  route('POST', '/api/staff/security/mfa/start', async ({ staff }) => {
+    const me = await store.getStaff(staff.user);
+    if (me.mfa) throw new HttpError(409, 'Two-step sign-in is already on');
+    const secret = I.newSecret();
+    await store.putStaff(staff.user, { ...me, mfaPending: secret });
+    return { secret: secret.replace(/(.{4})/g, '$1 ').trim(), url: I.otpauthUrl(secret, staff.user) };
+  }, { staff: 'owner' });
+  route('POST', '/api/staff/security/mfa/confirm', async ({ body, staff }) => {
+    const me = await store.getStaff(staff.user);
+    if (!me.mfaPending) throw new HttpError(409, 'Start again: tap Turn on');
+    if (!I.checkTotp(me.mfaPending, body.code)) throw new HttpError(400, 'That code is not right. Type the 6 digits the app shows now.');
+    const { mfaPending, ...rest } = me; // eslint-disable-line no-unused-vars
+    await store.putStaff(staff.user, { ...rest, mfa: me.mfaPending, mfaOnAt: new Date().toISOString() });
+    return { mfa: true };
+  }, { staff: 'owner' });
+  route('POST', '/api/staff/security/mfa/off', async ({ body, staff }) => {
+    const me = await store.getStaff(staff.user);
+    if (!checkPassword(String(body.password || ''), me)) throw new HttpError(400, 'Your password is not right');
+    const { mfa, mfaPending, ...rest } = me; // eslint-disable-line no-unused-vars
+    await store.putStaff(staff.user, rest);
+    return { mfa: false };
+  }, { staff: 'owner' });
+
+  // ---------- admin: the team (admin accounts with chosen areas), owner only ----------
+  async function team() {
+    const list = await store.listStaff();
+    return {
+      areas: AREAS,
+      members: Object.entries(list).filter(([, r]) => r.role === ROLES.owner || r.role === ROLES.manager)
+        .map(([user, r]) => ({ user, name: r.name || '', owner: r.role === ROLES.owner, perms: r.role === ROLES.owner ? Object.keys(AREAS) : r.perms || [],
+          mfa: Boolean(r.mfa), lastLoginAt: r.lastLoginAt || null, createdAt: r.createdAt || null }))
+        .sort((a, b) => b.owner - a.owner || a.user.localeCompare(b.user)),
+    };
+  }
+  const validPerms = v => (Array.isArray(v) ? [...new Set(v.filter(a => AREAS[a]))] : []);
+  route('GET', '/api/staff/team', () => team(), { staff: 'owner', ownerOnly: true });
+  route('POST', '/api/staff/team', async ({ body, staff }) => {
+    const user = String(body.username || '').trim().toLowerCase();
+    if (!USERNAME.test(user)) throw new HttpError(400, 'Use 3 to 30 letters, numbers, dots, dashes or underscores for the username');
+    if (String(body.password || '').length < 8) throw new HttpError(400, 'Use at least 8 characters for the password');
+    const perms = validPerms(body.perms);
+    if (!perms.length) throw new HttpError(400, 'Tick at least one area this person may open');
+    const made = await store.addStaff(user, { role: ROLES.manager, name: String(body.name || '').trim().slice(0, 60), perms,
+      ...hashPassword(String(body.password)), createdAt: new Date().toISOString(), createdBy: staff.user });
+    if (!made) throw new HttpError(409, 'That username is already taken');
+    return [201, await team()];
+  }, { staff: 'owner', ownerOnly: true });
+  route('PUT', '/api/staff/team/:user', async ({ params, body }) => {
+    const r = await store.getStaff(params.user);
+    if (!r || r.role !== ROLES.manager) throw new HttpError(404, 'No such team member');
+    const perms = validPerms(body.perms);
+    if (!perms.length) throw new HttpError(400, 'Tick at least one area this person may open');
+    const next = { ...r, perms, name: body.name === undefined ? r.name : String(body.name).trim().slice(0, 60) };
+    if (body.password) {
+      if (String(body.password).length < 8) throw new HttpError(400, 'Use at least 8 characters for the password');
+      Object.assign(next, hashPassword(String(body.password)));
+    }
+    if (body.resetMfa) { delete next.mfa; delete next.mfaPending; }
+    await store.putStaff(params.user, next);
+    if (body.password || body.resetMfa) await sessions.endAllFor(params.user);
+    return team();
+  }, { staff: 'owner', ownerOnly: true });
+  route('DELETE', '/api/staff/team/:user', async ({ params }) => {
+    const r = await store.getStaff(params.user);
+    if (!r || r.role !== ROLES.manager) throw new HttpError(404, 'No such team member');
+    await store.deleteStaff(params.user);
+    await sessions.endAllFor(params.user);
+    return team();
+  }, { staff: 'owner', ownerOnly: true });
+
+  // ---------- admin: download everything (a backup), owner only ----------
+  route('GET', '/api/staff/backup', async () => {
+    const staffList = await store.listStaff();
+    const strip = ({ hash, salt, mfa, mfaPending, ...r }) => ({ ...r, mfa: Boolean(mfa) }); // eslint-disable-line no-unused-vars
+    const data = {
+      exportedAt: new Date().toISOString(), shop: 'Kripfresh', settings: await store.getSettings(),
+      products: await store.listProducts(), orders: await store.recentOrders(100000),
+      accounts: Object.fromEntries(Object.entries(staffList).map(([u, r]) => [u, strip(r)])),
+      stockLedger: await store.listEntries('stock', 3000), auditLog: await store.listLog(1000),
+    };
+    return new RawReply('application/json; charset=utf-8', Buffer.from(JSON.stringify(data, null, 1)),
+      { 'Content-Disposition': `attachment; filename="kripfresh-backup-${OF.todayIST()}.json"`, 'Cache-Control': 'no-store' });
+  }, { staff: 'owner', ownerOnly: true });
 
   // ---------- admin: system health ----------
   const startedAt = Date.now();
@@ -1446,7 +1826,12 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       if (match.staff) {
         staff = await staffFor(req, site);
         if (!staff) throw new HttpError(401, 'Please sign in');
-        if (match.staff === 'owner' && staff.role !== ROLES.owner) throw new HttpError(403, 'Only the admin can do this');
+        if (match.ownerOnly && staff.role !== ROLES.owner) throw new HttpError(403, 'Only the owner can do this');
+        if (staff.role === ROLES.manager) { // a team member: only the areas the owner gave them
+          const r = await store.getStaff(staff.user);
+          staff.perms = r?.role === ROLES.manager ? r.perms || [] : [];
+          if (!r || !mayOpen(staff.perms, areaOf(`${req.method} ${pathname}`))) throw new HttpError(403, 'Your account cannot open this. Ask the owner.');
+        } else if (match.staff === 'owner' && staff.role !== ROLES.owner) throw new HttpError(403, 'Only the admin can do this');
         // Sellers reach only routes made for them ('seller' or 'all'), never other sellers' orders or customers.
         if (staff.role === ROLES.seller && !['seller', 'all'].includes(match.staff)) throw new HttpError(403, 'Sellers cannot do this');
         if (match.staff === 'seller' && staff.role !== ROLES.seller) throw new HttpError(403, 'This is for seller accounts');
