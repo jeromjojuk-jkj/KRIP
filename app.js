@@ -480,11 +480,18 @@ const freshDepts = () => FRESH.filter(id => byDept[id]?.length);
 const freshTab = () => (freshDepts().length ? 'fresh' : '');
 const waLink = n => `https://wa.me/${esc(String(n).replace(/[^0-9]/g, '').replace(/^(91)?/, '91'))}`;
 
+/** The end of the home page: what shopping here gives you, in four cards. */
 function renderStoreLine() {
   const t = CONFIG.freeDeliveryThreshold;
-  const pay = CONFIG.payments.online ? 'Pay online or cash on delivery.' : 'Cash on delivery.';
-  $('#storeLine .store-text').innerHTML = `${esc(CONFIG.store.name || 'Kripfresh')}, Manapakkam Main Road, Chennai. Delivered by bike from local shops. ${pay}` +
-    (t ? ` <span class="free-note">Free delivery on orders of ${inr(t)} or more.</span>` : '');
+  const cards = [
+    ['scooter', 'Delivered by bike', 'From local shops near you, straight to your door.'],
+    ['gift', t ? 'Free delivery' : 'Low delivery charge', t ? `On orders of ${inr(t)} or more.` : 'One small charge per order, shown before you pay.'],
+    ['wallet', 'Pay your way', CONFIG.payments.online ? 'UPI, cards and net banking, or cash on delivery.' : 'Cash on delivery.'],
+    ['headset', 'Help when you need it', 'Call, WhatsApp or email us about any order.', 'data-act="help"'],
+  ];
+  $('#promiseGrid').innerHTML = cards.map(([ic, title, sub, act]) => `<${act ? `button type="button" ${act}` : 'div'} class="promise-card">
+      <span class="promise-ic">${icon(ic)}</span><span class="promise-t"><b>${esc(title)}</b><small>${esc(sub)}</small></span>
+      ${act ? `<span class="promise-go">${icon('chevron-right', 'ic-sm')}</span>` : ''}</${act ? 'button' : 'div'}>`).join('');
 }
 
 // ---------- Delivery instructions ----------
@@ -1586,7 +1593,7 @@ function renderProfile() {
       ${listRow('star', 'Image and map credits', 'data-act="credits"')}
       ${u ? `<button type="button" class="prow logout" data-act="logout"><span class="prow-ic">${icon('logout', 'ic-sm')}</span><span class="prow-t">Log out</span></button>` : ''}
     </section>
-    <p class="pf-foot">Kripfresh · Manapakkam Main Road, Chennai</p>`;
+`;
 }
 
 /** Help & support: the shop's own customer care (call, WhatsApp, email), help with the latest order, and answers. */
