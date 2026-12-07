@@ -394,7 +394,7 @@ function printInvoice(o) {
     .muted{color:#555}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{text-align:left;padding:7px 6px;border-bottom:1px solid #ddd}.r{text-align:right}
     .tot td{font-weight:700;border-top:2px solid #111}.two{display:flex;gap:40px;margin-top:18px}.foot{margin-top:28px;font-size:12px;color:#555}
     @media print{body{margin:12mm}button{display:none}}</style></head><body>
-    <div class="top"><div><h1>Kripfresh</h1><div class="muted">Chennai</div></div>
+    <div class="top"><div><h1>Kripfresh</h1></div>
     <div class="r"><b>Invoice ${esc(o.id)}</b><div class="muted">${new Date(o.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</div></div></div>
     <div class="two"><div><b>Deliver to</b><div>${esc(o.customer.name)} · ${esc(o.customer.phone)}</div><div>${esc(a.line)}</div><div>${esc(a.areaName)}, Chennai ${esc(a.pin)}</div></div>
     <div><b>Payment</b><div>${o.payment.method === 'online' ? 'Paid online' : 'Cash on delivery'}</div><div class="muted">${esc((PAY[o.payment.status] || [o.payment.status])[0])}</div></div></div>
