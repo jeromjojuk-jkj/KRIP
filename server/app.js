@@ -163,10 +163,32 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   const merchandiseOf = items => P.round2(items.reduce((s, i) => s + i.total, 0));
   const weightOf = items => Math.max(0.5, Math.ceil(items.reduce((s, i) => s + i.weightKg, 0) * 2) / 2);
 
-  async function startOnlinePayment(o) {
-    const rp = await payments.createOrder({ amountPaise: Math.round(o.total * 100), receipt: o.id, notes: { order: o.id } });
-    o.payment.razorpayOrderId = rp.id;
-    return { provider: payments.name, keyId: payments.keyId, orderId: rp.id, amountPaise: rp.amountPaise, currency: rp.currency };
+  // The payment gateway's order id (orders paid before Cashfree was added stored it as razorpayOrderId).
+  const gatewayIdOf = p => p?.gatewayOrderId || p?.razorpayOrderId || null;
+  /** This site's own https address, where the payment page sends the customer back and Cashfree sends updates. */
+  function httpsOrigin(req) {
+    const forwarded = config.trustProxy ? String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() : '';
+    const proto = forwarded || (req.socket?.encrypted ? 'https' : 'http');
+    const host = String(req.headers.host || '');
+    return proto === 'https' && /^[a-z0-9.-]+(:\d+)?$/i.test(host) ? `https://${host}` : null;
+  }
+  async function startOnlinePayment(o, req) {
+    const origin = httpsOrigin(req);
+    const amountPaise = Math.round(o.total * 100);
+    const gw = await payments.createOrder({
+      amountPaise, receipt: o.id, notes: { order: o.id },
+      customer: { id: `c${o.customer.phone}`, name: o.customer.name, phone: o.customer.phone, email: o.customer.email },
+      returnUrl: origin && `${origin}/?paid=${encodeURIComponent(o.id)}`,
+      notifyUrl: origin && `${origin}/api/webhooks/${payments.name}`,
+    });
+    o.payment.gateway = payments.name;
+    o.payment.gatewayOrderId = gw.id;
+    o.payment.amountPaise = amountPaise;
+    delete o.payment.razorpayOrderId;
+    return payments.client(gw);
+  }
+  async function orderByGatewayId(id) {
+    return id ? (await store.findOrder('pay', id)) || (await store.findOrder('razorpay', id)) : null;
   }
 
   function markPaid(o, paymentId, via) {
@@ -217,7 +239,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return {
       store: { name: s.pickup.name },
       freeDeliveryThreshold: s.pricing.freeDeliveryThreshold,
-      payments: { online: Boolean(payments), provider: payments?.name || null, keyId: payments?.keyId || null },
+      payments: { online: Boolean(payments), provider: payments?.name || null, mode: payments?.mode || null },
       addressLookup: Boolean(geocoder),
       outOfStock: await outIds(),
       ...OF.publicOffers(s),
@@ -259,7 +281,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { merchandise, ...quoteForCustomer(q), discount, ...(couponError ? { couponError } : {}) };
   });
 
-  route('POST', '/api/orders', async ({ body, ip }) => {
+  route('POST', '/api/orders', async ({ body, ip, req }) => {
     if (!await limits.hit('order', ip)) throw new HttpError(429, 'Too many orders from this connection, please wait a minute');
     const customer = O.validCustomer(body.customer);
     const address = O.validAddress(body.address, catalog);
@@ -308,7 +330,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       timeline: [{ status: method === 'online' ? 'awaiting_payment' : 'placed', at: now }],
     };
     let payment = null;
-    if (method === 'online') payment = await startOnlinePayment(o);
+    if (method === 'online') payment = await startOnlinePayment(o, req);
     await store.putOrder(o);
     await moveStock(o.items, -1);
     if (discount.coupon) { // count the use (for the usage limit and the admin's numbers)
@@ -329,10 +351,11 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { orders: found.filter(Boolean).map(O.customerView) };
   });
 
-  route('POST', '/api/orders/:id/pay', async ({ params, body }) => {
+  route('POST', '/api/orders/:id/pay', async ({ params, body, req }) => {
     const o = await customerOrder(params.id, body.token);
     if (o.payment.method !== 'online' || o.status !== 'awaiting_payment') throw new HttpError(409, 'This order does not need payment');
-    const payment = await startOnlinePayment(o);
+    if (!payments) throw new HttpError(409, 'Online payment is switched off. Please call the shop.');
+    const payment = await startOnlinePayment(o, req);
     await store.putOrder(o);
     return { payment };
   });
@@ -340,12 +363,15 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   route('POST', '/api/orders/:id/pay/verify', async ({ params, body }) => {
     const o = await customerOrder(params.id, body.token);
     if (o.payment.status === 'paid') return { order: O.customerView(o) };
-    const ok = body.razorpay_order_id === o.payment.razorpayOrderId &&
-      payments?.verifyPayment({ orderId: body.razorpay_order_id, paymentId: body.razorpay_payment_id, signature: body.razorpay_signature });
-    if (!ok) throw new HttpError(400, 'We could not confirm this payment. If money was taken, it will be refunded automatically.');
-    markPaid(o, body.razorpay_payment_id, 'checkout');
+    const result = payments ? await payments.confirm(gatewayIdOf(o.payment), body, o.payment.amountPaise) : { paid: false };
+    if (!result.paid) {
+      if (body.check) return { order: O.customerView(o), paid: false }; // only asking (back from the payment page)
+      throw new HttpError(400, result.error ? `Payment not completed: ${result.error}`
+        : 'We could not confirm this payment. If money was taken, it will be refunded automatically.');
+    }
+    markPaid(o, result.paymentId, 'checkout');
     await store.putOrder(o);
-    return { order: O.customerView(o) };
+    return { order: O.customerView(o), paid: true };
   });
 
   route('POST', '/api/orders/:id/cancel', async ({ params, body }) => {
@@ -368,23 +394,28 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   });
 
   // ---------- webhooks ----------
-  route('POST', '/api/webhooks/razorpay', async ({ raw, body, req }) => {
-    if (!payments?.verifyWebhook(raw, req.headers['x-razorpay-signature'])) throw new HttpError(401, 'Bad signature');
-    const entity = body.payload?.payment?.entity || {};
-    const rpOrderId = body.payload?.order?.entity?.id || entity.order_id;
-    const o = rpOrderId ? await store.findOrder('razorpay', String(rpOrderId)) : null;
+  // Razorpay and Cashfree both tell the server about payments directly, so an order is marked paid even if the
+  // customer closes the page before coming back. Each checks its own signature.
+  async function paymentWebhook({ raw, req }) {
+    const ev = payments?.parseWebhook(raw, req.headers);
+    if (!ev) throw new HttpError(401, 'Bad signature');
+    const o = await orderByGatewayId(ev.orderId);
     if (!o) { // a seller's registration fee?
-      const user = rpOrderId ? await store.getFlag(`fee:${rpOrderId}`) : null;
+      const user = ev.orderId ? await store.getFlag(`fee:${ev.orderId}`) : null;
       const r = user ? await store.getStaff(user) : null;
       if (!r) return { ok: true, matched: false };
-      if (['payment.captured', 'order.paid'].includes(body.event) && markFeePaid(r, entity.id, 'webhook')) await store.putStaff(user, r);
+      const amountOk = ev.amountPaise === undefined || r.fee?.amountPaise === undefined || ev.amountPaise === r.fee.amountPaise;
+      if (ev.status === 'paid' && amountOk && markFeePaid(r, ev.paymentId, 'webhook')) await store.putStaff(user, r);
       return { ok: true, matched: true, seller: user };
     }
-    if (['payment.captured', 'order.paid'].includes(body.event)) markPaid(o, entity.id, 'webhook');
-    if (body.event === 'payment.failed' && o.payment.status === 'pending') o.payment.lastError = entity.error_description || 'Payment failed';
+    const amountOk = ev.amountPaise === undefined || o.payment.amountPaise === undefined || ev.amountPaise === o.payment.amountPaise;
+    if (ev.status === 'paid' && amountOk) markPaid(o, ev.paymentId, 'webhook');
+    if (ev.status === 'failed' && o.payment.status === 'pending') o.payment.lastError = ev.error || 'Payment failed';
     await store.putOrder(o);
     return { ok: true, matched: true };
-  });
+  }
+  route('POST', '/api/webhooks/razorpay', paymentWebhook);
+  route('POST', '/api/webhooks/cashfree', paymentWebhook);
 
   // ---------- test-only controls ----------
   if (config.mockControls) {
@@ -476,18 +507,22 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }
   const feeView = (r, amount) => ({ ...(r.fee || { status: 'due' }), amount: feeSettled(r) ? r.fee.amount : amount });
 
-  // Registration fee: paid online (Razorpay), confirmed by the checkout signature or the webhook.
-  route('POST', '/api/seller/fee/pay', async ({ staff }) => {
+  // Registration fee: paid online (Cashfree or Razorpay), confirmed with the gateway or by its webhook.
+  route('POST', '/api/seller/fee/pay', async ({ staff, req }) => {
     const r = await sellerRecord(staff.user);
     if (feeSettled(r)) throw new HttpError(409, 'Your registration fee is already paid');
     if (!payments) throw new HttpError(409, 'Online payment is not switched on yet. Please pay the shop directly; the admin will then activate your account.');
     const amount = feeOfSettings(await settings());
-    const rp = await payments.createOrder({ amountPaise: amount * 100, receipt: `fee-${staff.user}`.slice(0, 40), notes: { seller: staff.user, type: 'seller registration' } });
-    r.fee = { ...(r.fee || {}), status: 'due', amount, razorpayOrderId: rp.id };
+    const origin = httpsOrigin(req);
+    const gw = await payments.createOrder({ amountPaise: amount * 100, receipt: `fee-${staff.user}`.slice(0, 40),
+      notes: { seller: staff.user, type: 'seller registration' },
+      customer: { id: `s-${staff.user}`, name: r.name, phone: r.phone, email: r.email },
+      returnUrl: origin && `${origin}/?fee=paid`, notifyUrl: origin && `${origin}/api/webhooks/${payments.name}` });
+    const { razorpayOrderId, ...fee } = r.fee || {};
+    r.fee = { ...fee, status: 'due', amount, gateway: payments.name, gatewayOrderId: gw.id, amountPaise: amount * 100 };
     await store.putStaff(staff.user, r);
-    await store.setFlag(`fee:${rp.id}`, staff.user);
-    return { payment: { provider: payments.name, keyId: payments.keyId, orderId: rp.id, amountPaise: rp.amountPaise, currency: rp.currency,
-      name: r.name, phone: r.phone, email: r.email || '' } };
+    await store.setFlag(`fee:${gw.id}`, staff.user);
+    return { payment: { ...payments.client(gw), name: r.name, phone: r.phone, email: r.email || '' } };
   }, { staff: 'seller' });
 
   function markFeePaid(r, paymentId, via) {
@@ -499,10 +534,13 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   route('POST', '/api/seller/fee/verify', async ({ body, staff }) => {
     const r = await sellerRecord(staff.user);
     if (!feeSettled(r)) {
-      const ok = r.fee?.razorpayOrderId && body.razorpay_order_id === r.fee.razorpayOrderId &&
-        payments?.verifyPayment({ orderId: body.razorpay_order_id, paymentId: body.razorpay_payment_id, signature: body.razorpay_signature });
-      if (!ok) throw new HttpError(400, 'We could not confirm this payment. If money was taken, it will be refunded automatically.');
-      markFeePaid(r, String(body.razorpay_payment_id), 'checkout');
+      const result = payments ? await payments.confirm(gatewayIdOf(r.fee), body, r.fee?.amountPaise) : { paid: false };
+      if (!result.paid) {
+        if (body.check) return { fee: r.fee, paid: false };
+        throw new HttpError(400, result.error ? `Payment not completed: ${result.error}`
+          : 'We could not confirm this payment. If money was taken, it will be refunded automatically.');
+      }
+      markFeePaid(r, result.paymentId, 'checkout');
       await store.putStaff(staff.user, r);
     }
     return { fee: r.fee };
@@ -1047,7 +1085,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }, { staff: 'owner' });
 
   // ---------- admin portal only ----------
-  route('GET', '/api/staff/settings', async () => ({ settings: await settings(), payments: payments?.name || 'none' }), { staff: 'owner' });
+  route('GET', '/api/staff/settings', async () => ({ settings: await settings(), payments: payments ? (payments.mode === 'sandbox' ? 'cashfree-test' : payments.name) : 'none' }), { staff: 'owner' });
 
   route('PUT', '/api/staff/settings', async ({ body }) => {
     const s = await store.getSettings();
@@ -1343,7 +1381,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const open = await store.openOrders().catch(() => []);
     const checks = [
       { name: 'Database', ok: dbOk, note: dbOk ? `${store.kind === 'redis' ? 'Upstash Redis' : 'File on this server'} · answered in ${dbMs} ms` : dbError },
-      { name: 'Online payments', ok: Boolean(payments), warn: !payments, note: payments ? (payments.name === 'mock' ? 'Test payments (no real money)' : 'Razorpay is on') : 'Off: customers can pay cash on delivery only' },
+      { name: 'Online payments', ok: Boolean(payments), warn: !payments, note: payments ? (payments.name === 'mock' ? 'Test payments (no real money)' : payments.name === 'cashfree' ? (payments.mode === 'sandbox' ? 'Cashfree is on in test mode (no real money)' : 'Cashfree is on') : 'Razorpay is on') : 'Off: customers can pay cash on delivery only' },
       { name: 'Address lookup', ok: Boolean(geocoder), warn: !geocoder, note: geocoder ? 'On' : 'Off: customers type their address' },
       { name: 'Admin web address', ok: Boolean(config.sites.admin.host) || !config.vercel, warn: Boolean(config.vercel && !config.sites.admin.host),
         note: config.sites.admin.host || (config.vercel ? 'ADMIN_HOST is not set' : `Port ${boundPorts.admin || config.sites.admin.port}`) },

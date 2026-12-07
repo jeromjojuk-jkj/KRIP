@@ -103,7 +103,7 @@ function orderBody(over = {}) {
   };
 }
 
-/** Starts a fake third-party HTTP service; `routes` maps "METHOD /path" to (req, url, body) → [status, json]. */
+/** Starts a fake third-party HTTP service; `routes` maps "METHOD /path" (or '*' for any other) to (req, url, body) → [status, json]. */
 async function fakeService(routes) {
   const calls = [];
   const server = http.createServer(async (req, res) => {
@@ -112,7 +112,7 @@ async function fakeService(routes) {
     for await (const chunk of req) raw += chunk;
     const body = raw ? JSON.parse(raw) : null;
     calls.push({ method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), headers: req.headers, body });
-    const handler = routes[`${req.method} ${url.pathname}`];
+    const handler = routes[`${req.method} ${url.pathname}`] || routes['*'];
     const [status, json] = handler ? await handler(req, url, body) : [404, { message: 'not found' }];
     res.writeHead(status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(json));
@@ -121,7 +121,41 @@ async function fakeService(routes) {
   return { url: `http://127.0.0.1:${server.address().port}`, calls, close: () => new Promise(r => server.close(r)) };
 }
 
+/** A stand-in for Cashfree's Payment Gateway API (version 2026-01-01). Tests set an order's status with `pay`. */
+async function fakeCashfree() {
+  const orders = {};
+  const auth = req => req.headers['x-client-id'] === 'TEST-APP-1' && req.headers['x-client-secret'] === 'cfsk_ma_test_secret'
+    && req.headers['x-api-version'] === '2026-01-01';
+  const fake = await fakeService({
+    'POST /pg/orders': (req, url, body) => {
+      if (!auth(req)) return [401, { message: 'authentication Failed', code: 'request_failed' }];
+      if (!/^[A-Za-z0-9_-]{1,45}$/.test(body.order_id) || orders[body.order_id]) return [400, { message: 'order_id is invalid' }];
+      orders[body.order_id] = { cf_order_id: String(1000 + Object.keys(orders).length), order_id: body.order_id, order_amount: body.order_amount,
+        order_currency: body.order_currency, order_status: 'ACTIVE', payment_session_id: `session_${body.order_id}`, payments: [] };
+      const { payments, ...o } = orders[body.order_id];
+      return [200, o];
+    },
+    '*': (req, url) => {
+      const m = url.pathname.match(/^\/pg\/orders\/([^/]+)(\/payments)?$/);
+      const o = m && orders[decodeURIComponent(m[1])];
+      if (!auth(req) || req.method !== 'GET') return [401, { message: 'authentication Failed' }];
+      if (!o) return [404, { message: 'order not found' }];
+      const { payments, ...rest } = o;
+      return [200, m[2] ? payments : rest];
+    },
+  });
+  fake.orders = orders;
+  fake.pay = (id, status = 'SUCCESS', message) => {
+    const o = orders[id];
+    o.payments.unshift({ cf_payment_id: `55${o.payments.length + 1}`, order_id: id, payment_status: status, payment_amount: o.order_amount, payment_message: message });
+    if (status === 'SUCCESS') o.order_status = 'PAID';
+  };
+  return fake;
+}
+/** Settings that point the server at the stand-in Cashfree (test keys, so sandbox mode). */
+const CASHFREE_ENV = fake => ({ CASHFREE_APP_ID: 'TEST-APP-1', CASHFREE_SECRET_KEY: 'cfsk_ma_test_secret', CASHFREE_BASE_URL: fake.url + '/pg' });
+
 /** JSON keys that must never reach a customer's browser. */
 const PRIVATE_KEYS = /"(storeFee|courierCost|deliveryCost|courierEstimate|contribution|economics|ratePerKm|outBy)"/;
 
-module.exports = { SEED, startServer, orderBody, fakeService, MUGALIVAKKAM, PICKLE, PASSWORDS, PRIVATE_KEYS };
+module.exports = { SEED, startServer, orderBody, fakeService, fakeCashfree, CASHFREE_ENV, MUGALIVAKKAM, PICKLE, PASSWORDS, PRIVATE_KEYS };

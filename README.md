@@ -8,7 +8,7 @@ A quick-commerce shop for Kripfresh in Chennai. It is three websites, each on it
 | **Admin portal** | the owner | everything: orders, stock, vendor accounts and the links to share, prices and delivery settings, delivery report |
 | **Seller portal** | sellers (one-time registration fee) and the shop staff | sellers: their products and their part of each order; staff: orders (pack, send out with a rider, delivered, cash collected) and stock |
 
-The server handles delivery charges, orders, online payment (Razorpay) and delivery tracking. The shop delivers with its own riders. See [Deploy](#deploy) for putting the three links online.
+The server handles delivery charges, orders, online payment (Cashfree) and delivery tracking. The shop delivers with its own riders. See [Deploy](#deploy) for putting the three links online.
 
 There are no npm dependencies and no build step. The storefront is green and white and follows the quick-commerce home-screen pattern: a delivery-time header, section tabs, featured tiles, picture grids for every category, product rows, a free-delivery bar and a bottom navigation bar on phones. Light 3D motion (see [Design rules](#design-rules)) is switched off for people whose device asks for reduced motion.
 
@@ -40,7 +40,7 @@ There are no npm dependencies and no build step. The storefront is green and whi
   Customers can also search areas by name, including alternate names such as "T Nagar".
 - **Install as an app:** on Android and computers (Chrome, Edge, Samsung Internet) an **Install** bar appears and the footer has **Install the app**; on iPhone the same button shows the Share → Add to Home Screen steps. The admin and seller portals can be installed from the browser menu too. Prices, stock and orders always load fresh; offline, the app shows a "You're offline" screen.
 - **Cart:** one combined **Delivery charge** line (see below), worked out by the server, plus a savings banner and a bill summary
-- **Payment:** online (UPI, cards, net banking through Razorpay) or **cash on delivery**. A failed or cancelled online payment can be retried from the order.
+- **Payment:** online (UPI, cards, net banking and wallets through Cashfree) or **cash on delivery**. A failed or cancelled online payment can be retried from the order.
 - **Login:** phone number → 4-digit OTP → name (first time only), then an account menu with My Orders, Saved Address and Log Out
 - **Order tracking:** order placed → packed → on the way to you → delivered, with the rider's name and a Call button once the staff send the order out
 - **My Orders:** orders placed on this device, with **Track** and one-click **Reorder**
@@ -58,7 +58,7 @@ Products live in the database. `data/products.js` only names the 29 categories a
 **How a seller joins.** In the shop footer, under **Get to Know Us**: **Sell on Kripfresh** opens the seller page (`/seller`): what selling on Kripfresh offers, the fee, how it works and common questions. **Register as a seller** and **Seller sign in** open the seller portal, which the shop itself carries at `/seller/portal/`, so these links work on any hosting, with or without a separate `VENDOR_HOST`.
 
 1. **Register:** shop name, the seller's name, mobile number, email (optional), username and password, and a tick to agree to the fee.
-2. **Pay the one-time registration fee (₹1,000)** online through Razorpay: UPI, card or net banking. The account is active as soon as the payment is confirmed (by the payment page, or by Razorpay's webhook if the seller closes the page early). Until then the seller can sign in but cannot list products.
+2. **Pay the one-time registration fee (₹1,000)** online through Cashfree: UPI, card or net banking. The account is active as soon as Cashfree confirms the payment (when the payment page closes, or by Cashfree's notification if the seller closes the page early). Until then the seller can sign in but cannot list products.
 3. **Add products.** They show in the shop once Kripfresh approves the seller and each listing. Changing a product's name, photo or details sends it for review again; price and stock changes do not.
 
 The owner sets the fee in **Settings → Sellers** (0 makes registration free). A seller who pays at the shop instead can be marked **Fee paid** (or **Waive fee**) in the admin portal.
@@ -129,7 +129,7 @@ It prints the three links:
 | --- | --- |
 | Shop | http://localhost:8080 |
 | Admin portal | http://localhost:8081 (sign in as `owner`) |
-| Seller portal | http://localhost:8082 (sign in as `shop` for staff). Sellers: http://localhost:8080/seller (the test payment page stands in for Razorpay) |
+| Seller portal | http://localhost:8082 (sign in as `shop` for staff). Sellers: http://localhost:8080/seller (the test payment page stands in for Cashfree) |
 
 On the first start the server prints the `owner` and `shop` passwords, unless you set `KRIP_OWNER_PASSWORD` and `KRIP_SHOP_PASSWORD`. Change them in the admin portal. Forgot the admin password? Set `KRIP_RESET_OWNER_PASSWORD` to a new one (8+ characters) and redeploy: it replaces the old password once, signs the owner out everywhere, and is never applied again. Sign in with it, then delete the setting.
 
@@ -196,7 +196,7 @@ On Vercel the server runs as one Vercel Function ([api/index.js](api/index.js), 
    | `SHOP_HOST`, `ADMIN_HOST`, `VENDOR_HOST` | the three addresses from step 3, without `https://` |
    | `KRIP_OWNER_PASSWORD`, `KRIP_SHOP_PASSWORD` | the first admin and vendor passwords (8+ characters) |
    | `KRIP_TEST_MODE` | `1` while you try it out: test payments. Remove it when the keys below are in. |
-   | `PAYMENT_PROVIDER`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | for live online payments (see [Payments](#payments)) |
+   | `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY` | for online payments through Cashfree (see [Payments](#payments)) |
    | `NOMINATIM_EMAIL` | the shop's email, for address lookup |
 
 5. **Redeploy** (Deployments → ⋯ → Redeploy) so the new settings take effect.
@@ -208,7 +208,7 @@ On Vercel the server runs as one Vercel Function ([api/index.js](api/index.js), 
 
 After changing settings, **redeploy**: Vercel applies new settings only to new deployments.
 
-The Razorpay webhook goes to the shop address: `https://<SHOP_HOST>/api/webhooks/razorpay`. Production deployments on Vercel run in production mode: without `KRIP_TEST_MODE=1` and without Razorpay keys the shop takes cash on delivery only, so customers can never meet the test gateway by accident. If something is missing, the page says what. Preview deployments of other branches run in test mode by themselves.
+Cashfree's payment notifications go to the shop address by themselves (`https://<shop address>/api/webhooks/cashfree`); nothing to set up in Cashfree for that. Production deployments on Vercel run in production mode: without `KRIP_TEST_MODE=1` and without Cashfree keys the shop takes cash on delivery only, so customers can never meet the test gateway by accident. If something is missing, the page says what. Preview deployments of other branches run in test mode by themselves.
 
 The Vercel copy never includes `private/`, the spreadsheets, `.env` or the tests ([.vercelignore](.vercelignore)). Only `robots.txt` is served as a plain file; everything else goes through the server's own allowlist, so server code and delivery pricing are never downloadable.
 
@@ -218,7 +218,7 @@ The Vercel copy never includes `private/`, the spreadsheets, `.env` or the tests
 2. Copy `.env.example` to `.env` and set:
    - `SHOP_HOST`, `ADMIN_HOST` and `VENDOR_HOST`
    - `KRIP_OWNER_PASSWORD` and `KRIP_SHOP_PASSWORD`
-   - your Razorpay keys
+   - your Cashfree keys (`CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`)
 3. Start it:
 
    ```bash
@@ -243,22 +243,23 @@ The server then serves all three websites on its one port and tells them apart b
 
 ### Separate ports instead of addresses
 
-Without the `*_HOST` settings, the websites are on `PORT`, `ADMIN_PORT` and `VENDOR_PORT` (8080, 8081, 8082). That suits a local network or a reverse proxy you configure yourself. The Razorpay webhook always goes to the shop's address.
+Without the `*_HOST` settings, the websites are on `PORT`, `ADMIN_PORT` and `VENDOR_PORT` (8080, 8081, 8082). That suits a local network or a reverse proxy you configure yourself. Cashfree's payment notifications always go to the shop's address.
 
 ## Payments
 
-- **Online:** Razorpay. The server creates a Razorpay order, the customer pays in Razorpay Checkout, and the server checks Razorpay's signature before marking the order paid. The `/api/webhooks/razorpay` webhook (events `payment.captured` and `order.paid`) also confirms payments if the customer closes the page early. To go live, set:
-  - `PAYMENT_PROVIDER=razorpay`
-  - `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`
-  - `RAZORPAY_WEBHOOK_SECRET`
+- **Online: Cashfree.** The server creates a Cashfree order (API version 2026-01-01). The customer pays in Cashfree's pop-up (UPI, cards, net banking, wallets). The browser gets no proof of payment, so the server asks Cashfree whether the order is **PAID**, and checks the amount, before marking it paid. Cashfree also sends a signed notification to `/api/webhooks/cashfree`; the address is given with each order. The notification confirms the payment even if the customer closes the page. A forged notification, or one for a different amount, is ignored. If a bank opens a full payment page instead of the pop-up, the customer comes back to `/?paid=<order>` and the shop checks the payment. Each payment attempt is a new Cashfree order, so a failed payment can be retried. The seller registration fee works the same way.
+  - **Test first:** in the Cashfree dashboard switch to **Test mode** → Developers → API keys. In Vercel → Settings → Environment Variables add `CASHFREE_APP_ID` and `CASHFREE_SECRET_KEY`, then redeploy. Test keys run Cashfree's sandbox by themselves (no real money; Cashfree's test UPI and cards work). Admin → System health shows **Cashfree is on in test mode**.
+  - **Go live:** once Cashfree approves the account and your website, replace the two settings with the **live** keys and redeploy. Live keys switch to real payments by themselves; `CASHFREE_ENV=sandbox` or `production` forces a mode.
+  - Never paste the keys anywhere else; they belong only in the hosting settings.
+  - Razorpay is still supported (`PAYMENT_PROVIDER=razorpay` with `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`, webhook `/api/webhooks/razorpay`). With Cashfree keys set and no `PAYMENT_PROVIDER`, Cashfree is used.
 - **Cash on delivery:** the rider collects the full total (items + delivery charge); the shopkeeper marks **Cash collected**. With `PAYMENT_PROVIDER=none` the shop takes cash on delivery only.
-- **Refunds:** paid orders that are cancelled are marked **Refund due**. Issue the refund from the Razorpay dashboard.
+- **Refunds:** paid orders that are cancelled are marked **Refund due**. Issue the refund from the Cashfree dashboard (Transactions → the payment → Refund).
 
 ## Going live checklist
 
 1. Set `NODE_ENV=production`. The server then refuses test payments, turns off test controls and uses secure cookies.
 2. Serve all three websites over **HTTPS** (see [Deploy](#deploy)). Behind a proxy, set `TRUST_PROXY=1` so rate limits apply per customer. Share the seller portal link with sellers and staff, and keep the admin portal link to yourself.
-3. Set the Razorpay keys and webhook (or `PAYMENT_PROVIDER=none` for cash on delivery only).
+3. Set the live Cashfree keys (or `PAYMENT_PROVIDER=none` for cash on delivery only).
 4. Set the admin and vendor passwords, the shop phone and email, and the pickup address in the admin portal, and add one vendor account per staff member. Set the **₹/km** and **minimum delivery cost** to what your riders actually cost.
 5. Set `NOMINATIM_EMAIL`. OpenStreetMap's free address lookup allows about one request per second; for heavy traffic, switch to a paid geocoder.
 6. **Customer login is still simulated:** the OTP is shown on screen. Add an SMS provider (e.g. MSG91 or Twilio) before launch. Orders are protected by a secret per-order link stored on the customer's device.
@@ -272,10 +273,10 @@ npm test
 
 `npm test` needs only Node and covers:
 - **Checkout:** the store fee is never sent to customers, prices are checked on the server, the owner's free-delivery setting works, and bad input is rejected.
-- **Payments:** Razorpay signatures and webhooks, retrying a payment, and cash on delivery.
+- **Payments:** Cashfree (paid only when Cashfree says so, signed notifications, wrong amounts ignored, seller fee), Razorpay signatures and webhooks, retrying a payment, and cash on delivery.
 - **Admin tools:** coupons (minimum order, usage limit, once per customer, expiry), festival offers adding up with a coupon and recalculated when items change, offer tiles, store details, customers, CSV import, the audit log, the dashboard, system health and the roadmap.
 - **Delivery and tracking:** staff roles, packing, sending an order out with a rider, what the customer sees, delivered, cancellation and the owner's report.
-- **Live connections:** the real Razorpay and OpenStreetMap code, run against local fake services.
+- **Live connections:** the real Cashfree, Razorpay and OpenStreetMap code, run against local fake services.
 - **Security:**
   - private files
   - each website serving only its own pages and API
@@ -288,6 +289,7 @@ npm test
 Browser tests run the whole journey against the server:
 - address detection, a cash-on-delivery order, the shopkeeper sending it out with a rider, and tracking to the door
 - online payment, including a cancelled payment paid later
+- Cashfree's pop-up: paid, declined, closed and paid again, and coming back from a bank's full payment page
 - the admin's announcement, festival banner and offer tile in the shop, and a coupon applied at checkout
 - the owner's free-delivery setting reaching the cart
 - the admin portal adding a vendor account, and that vendor marking stock that the shop then follows
@@ -310,7 +312,7 @@ npm run test:e2e
 
 Keep to these when changing the interface:
 
-- **Colour:** green and white. The brand green `--brand` (#0a7f3f) is used for actions, prices on offer and the current selection; the header is a darker green gradient that keeps white text above 4.5:1. Featured tiles and deal cards use shades of the same green. Red and amber only carry meaning (errors, warnings).
+- **Colour:** green and white. The brand green `--brand` (#11873c, 4.6:1 on white) is used for actions, prices on offer and the current selection; the header is a light mint gradient with dark text. Featured tiles and deal cards use shades of the same green. Red and amber only carry meaning (errors, warnings).
 - **Type:** Poppins (served from `assets/fonts`, including the ₹ sign), with tabular figures for prices.
 - **Icons:** one line-icon set (`icons.js`). Never use emoji as icons. Category pictures live in `assets/categories`.
 - **Shape:** rounded cards (10–20px). Shadows only on things that float or lift: cards being tilted, the cart panel, dialogs, menus and the bottom bar.

@@ -1070,13 +1070,23 @@ async function razorpayCheckout(orderId, payment) {
       key: payment.keyId, order_id: payment.orderId, amount: payment.amountPaise, currency: payment.currency || 'INR',
       name: CONFIG.store.name || 'Kripfresh', description: `Order ${orderId}`,
       prefill: { name: u.name, contact: u.phone, email: u.email || undefined },
-      theme: { color: '#0a7f3f' },
+      theme: { color: '#11873c' },
       handler: resolve,
       modal: { ondismiss: () => reject(new Error('dismissed')) },
     });
     rzp.on('payment.failed', r => reject(new Error(r.error?.description || 'Payment failed')));
     rzp.open();
   });
+}
+
+// Cashfree opens its payment page over the shop. The browser gets no proof of payment, so afterwards the
+// server asks Cashfree whether the order is paid. (Cashfree also tells the server directly.)
+async function cashfreeCheckout(payment) {
+  await loadScript('https://sdk.cashfree.com/js/v3/cashfree.js');
+  if (typeof window.Cashfree !== 'function') throw new Error('Could not open the payment page. Please try again.');
+  const cashfree = window.Cashfree({ mode: payment.mode === 'production' ? 'production' : 'sandbox' });
+  const result = await cashfree.checkout({ paymentSessionId: payment.sessionId, redirectTarget: '_modal' });
+  return result || {};
 }
 
 // Test gateway (development only): the server signs the payment the same way Razorpay does.
@@ -1101,9 +1111,16 @@ function testCheckout(payment) {
 
 async function payOnline(orderId, payment) {
   const ref = myOrders.find(o => o.id === orderId);
+  const verify = body => api(`/api/orders/${orderId}/pay/verify`, { method: 'POST', body: { token: ref.token, ...body } });
   try {
-    const result = payment.provider === 'razorpay' ? await razorpayCheckout(orderId, payment) : await testCheckout(payment);
-    await api(`/api/orders/${orderId}/pay/verify`, { method: 'POST', body: { token: ref.token, ...result } });
+    if (payment.provider === 'cashfree') {
+      const out = await cashfreeCheckout(payment);
+      const { paid } = await verify({ check: true });
+      if (!paid) throw new Error(out.error ? `Payment not completed${out.error.message ? `: ${out.error.message}` : ''}. You can pay from this screen.` : 'dismissed');
+    } else {
+      const result = payment.provider === 'razorpay' ? await razorpayCheckout(orderId, payment) : await testCheckout(payment);
+      await verify(result);
+    }
     toast('Payment received');
     emit('krip:ordered', { id: orderId });
   } catch (e) {
@@ -1198,6 +1215,23 @@ async function renderTracking() {
       <button type="button" class="btn btn-secondary" data-act="close">Keep shopping</button>
     </div>`;
   if (!['delivered', 'cancelled'].includes(o.status)) trackTimer = setTimeout(renderTracking, 10000);
+}
+
+/** Back from the payment page (?paid=<order>): check the payment and show the order. */
+async function returnFromPayment() {
+  const params = new URLSearchParams(location.search);
+  const id = params.get('paid');
+  if (!id) return;
+  params.delete('paid');
+  history.replaceState(history.state, '', location.pathname + (params.size ? `?${params}` : '') + location.hash);
+  const ref = myOrders.find(o => o.id === id);
+  if (!ref || !ONLINE) return;
+  try {
+    const { paid } = await api(`/api/orders/${id}/pay/verify`, { method: 'POST', body: { token: ref.token, check: true } });
+    toast(paid ? 'Payment received' : 'Payment not completed. You can pay from this screen.');
+    if (paid) emit('krip:ordered', { id });
+  } catch { /* the order screen shows the payment's state */ }
+  showTracking(id);
 }
 
 async function payNow() {
@@ -2012,6 +2046,7 @@ setInterval(rotateHint, 2600);
     if ($('#drawer').classList.contains('open')) renderDrawer();
   }
   await (window.kripIntro || Promise.resolve()); // let the opening animation finish first
+  returnFromPayment();
   setTimeout(offerInstall, 2000);
   // First visit: ask for the address once and try to detect it (the browser asks the customer's permission).
   if (!addressReady() && !store.get('krip.locAsked', false)) {

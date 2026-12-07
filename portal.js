@@ -101,6 +101,7 @@ function signedIn(user) {
   $$('#staffNav [data-view]').forEach(b => { b.hidden = Boolean(b.dataset.role) && b.dataset.role !== me.role; });
   VIEWS = $$('#staffNav [data-view]').filter(b => !b.hidden).map(b => b.dataset.view);
   if ($('#signupView')) $('#signupView').hidden = true;
+  if (me.role === 'seller' && new URLSearchParams(location.search).get('fee') === 'paid') feeReturned();
   const want = location.hash.slice(1);
   show(VIEWS.includes(want) ? want : VIEWS[0], 'replace');
 }
@@ -919,12 +920,18 @@ async function razorpayFee(payment) {
       key: payment.keyId, order_id: payment.orderId, amount: payment.amountPaise, currency: payment.currency || 'INR',
       name: 'Kripfresh', description: 'Seller registration fee (one-time)',
       prefill: { name: payment.name, contact: payment.phone, email: payment.email || undefined },
-      theme: { color: '#0a7f3f' }, handler: resolve,
+      theme: { color: '#11873c' }, handler: resolve,
       modal: { ondismiss: () => reject(new Error('dismissed')) },
     });
     rzp.on('payment.failed', r => reject(new Error(r.error?.description || 'Payment failed')));
     rzp.open();
   });
+}
+async function cashfreeFee(payment) { // the server then asks Cashfree whether the fee is paid
+  await loadScript('https://sdk.cashfree.com/js/v3/cashfree.js');
+  if (typeof window.Cashfree !== 'function') throw new Error('Could not open the payment page. Please try again.');
+  const cashfree = window.Cashfree({ mode: payment.mode === 'production' ? 'production' : 'sandbox' });
+  return (await cashfree.checkout({ paymentSessionId: payment.sessionId, redirectTarget: '_modal' })) || {};
 }
 function testFee(payment) { // development only: the server signs the payment the way Razorpay does
   return new Promise((resolve, reject) => {
@@ -944,14 +951,32 @@ function testFee(payment) { // development only: the server signs the payment th
     dlg.showModal();
   });
 }
+/** Back from Cashfree's payment page (?fee=paid): check the fee with Cashfree. */
+async function feeReturned() {
+  history.replaceState(history.state, '', location.pathname + location.hash);
+  try {
+    const r = await api('/api/seller/fee/verify', { method: 'POST', body: { check: true } });
+    me.fee = r.fee;
+    toast(r.paid ? 'Payment received. Your seller account is active: add your first product!' : 'Payment not completed. You can pay any time from Home.');
+    if (!$('#shomeView').hidden) loadSellerHome();
+  } catch (err) { toast(err.message); }
+}
 let paying = false;
 async function payFee() {
   if (paying) return;
   paying = true;
   try {
     const { payment } = await api('/api/seller/fee/pay', { method: 'POST', body: {} });
-    const result = payment.provider === 'razorpay' ? await razorpayFee(payment) : await testFee(payment);
-    const { fee } = await api('/api/seller/fee/verify', { method: 'POST', body: result });
+    let fee;
+    if (payment.provider === 'cashfree') {
+      const out = await cashfreeFee(payment);
+      const r = await api('/api/seller/fee/verify', { method: 'POST', body: { check: true } });
+      if (!r.paid) throw new Error(out.error ? `Payment not completed${out.error.message ? `: ${out.error.message}` : ''}. You can pay any time from Home.` : 'dismissed');
+      fee = r.fee;
+    } else {
+      const result = payment.provider === 'razorpay' ? await razorpayFee(payment) : await testFee(payment);
+      ({ fee } = await api('/api/seller/fee/verify', { method: 'POST', body: result }));
+    }
     me.fee = fee;
     toast('Payment received. Your seller account is active: add your first product!');
     show(VIEWS.includes('products') ? 'products' : VIEWS[0]);
@@ -1466,7 +1491,7 @@ async function loadSettings() {
     $('#pkLat').value = s.pickup.lat ?? '';
     $('#pkLon').value = s.pickup.lon ?? '';
     $('#providerInfo').textContent = `Delivery: your own riders. Online payments: ${
-      { razorpay: 'Razorpay (live)', mock: 'test gateway', none: 'off (cash on delivery only)' }[payments]}.`;
+      { cashfree: 'Cashfree (live)', 'cashfree-test': 'Cashfree test mode (no real money)', razorpay: 'Razorpay (live)', mock: 'test gateway', none: 'off (cash on delivery only)' }[payments] || payments}.`;
   } catch (e) {
     toast(e.message);
   }

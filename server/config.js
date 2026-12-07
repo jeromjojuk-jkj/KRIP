@@ -42,8 +42,8 @@ const FIX = {
     + '(region Mumbai) → Connect it to this project. Then redeploy.',
   otherRedis: 'A Redis connection string was found, but not the Upstash REST details (KV_REST_API_URL and KV_REST_API_TOKEN). '
     + 'Use "Upstash for Redis" from Vercel → Storage and connect it to this project, then redeploy.',
-  payments: 'Test payments cannot run on a live site: add KRIP_TEST_MODE = 1 to try the shop, or PAYMENT_PROVIDER = razorpay '
-    + 'with RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET, or PAYMENT_PROVIDER = none for cash on delivery only.',
+  payments: 'Test payments cannot run on a live site: add KRIP_TEST_MODE = 1 to try the shop, or add CASHFREE_APP_ID and '
+    + 'CASHFREE_SECRET_KEY, or PAYMENT_PROVIDER = none for cash on delivery only.',
 };
 
 function loadConfig(env = process.env) {
@@ -84,8 +84,16 @@ function loadConfig(env = process.env) {
       ownerReset: env.KRIP_RESET_OWNER_PASSWORD || '',
     },
     payments: {
-      // razorpay = live online payments, mock = simulated (development/tests), none = cash on delivery only
-      provider: pick(env.PAYMENT_PROVIDER, ['razorpay', 'mock', 'none'], production ? 'none' : 'mock'),
+      // cashfree or razorpay = live online payments, mock = simulated (development/tests), none = cash on delivery only.
+      // With Cashfree keys and no PAYMENT_PROVIDER, Cashfree is used.
+      provider: pick(env.PAYMENT_PROVIDER, ['cashfree', 'razorpay', 'mock', 'none'],
+        env.CASHFREE_APP_ID && env.CASHFREE_SECRET_KEY ? 'cashfree' : production ? 'none' : 'mock'),
+      cashfreeAppId: (env.CASHFREE_APP_ID || '').trim(),
+      cashfreeSecretKey: (env.CASHFREE_SECRET_KEY || '').trim(),
+      // sandbox = Cashfree's test mode (no real money), production = live. Test keys are recognised by themselves.
+      cashfreeEnv: pick(env.CASHFREE_ENV, ['sandbox', 'production'],
+        /^TEST/i.test(env.CASHFREE_APP_ID || '') || /_test_/i.test(env.CASHFREE_SECRET_KEY || '') ? 'sandbox' : 'production'),
+      cashfreeBaseUrl: env.CASHFREE_BASE_URL || '',
       razorpayKeyId: env.RAZORPAY_KEY_ID || '',
       razorpayKeySecret: env.RAZORPAY_KEY_SECRET || '',
       razorpayWebhookSecret: env.RAZORPAY_WEBHOOK_SECRET || '',
@@ -101,6 +109,9 @@ function loadConfig(env = process.env) {
   };
 
   const problems = [];
+  if (config.payments.provider === 'cashfree' && !(config.payments.cashfreeAppId && config.payments.cashfreeSecretKey)) {
+    problems.push('PAYMENT_PROVIDER=cashfree needs CASHFREE_APP_ID and CASHFREE_SECRET_KEY');
+  }
   if (config.payments.provider === 'razorpay' && !(config.payments.razorpayKeyId && config.payments.razorpayKeySecret)) {
     problems.push('PAYMENT_PROVIDER=razorpay needs RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET');
   }

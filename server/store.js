@@ -73,7 +73,7 @@ function createFileStore(file) {
     async recentOrders(limit) { return Object.values(data.orders).sort(newestFirst).slice(0, limit).map(copy); },
     async ordersSince(iso) { return Object.values(data.orders).filter(o => o.createdAt >= iso).map(copy); },
     async findOrder(kind, key) {
-      const o = Object.values(data.orders).find(x => x.payment?.razorpayOrderId === key);
+      const o = Object.values(data.orders).find(x => (x.payment?.gatewayOrderId || x.payment?.razorpayOrderId) === key);
       return copy(o);
     },
 
@@ -198,6 +198,7 @@ function createRedisStore({ url, token, prefix = 'krip:' }, fetchImpl = fetch) {
         ['ZADD', k('orders'), Date.parse(o.createdAt), o.id],
         FINAL.includes(o.status) ? ['SREM', k('orders:open'), o.id] : ['SADD', k('orders:open'), o.id],
       ];
+      if (o.payment?.gatewayOrderId) commands.push(['SET', k(`idx:pay:${o.payment.gatewayOrderId}`), o.id]);
       if (o.payment?.razorpayOrderId) commands.push(['SET', k(`idx:razorpay:${o.payment.razorpayOrderId}`), o.id]);
       await pipe(commands);
     },
