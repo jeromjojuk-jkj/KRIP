@@ -1611,7 +1611,6 @@ function renderHelp() {
     h.showAsk && tile('help', h.askTitle, h.askSub, canWrite ? 'data-ask="question"' : 'data-act="contact"'),
     h.showSuggest && tile('pencil', h.suggestTitle, h.suggestSub, canWrite ? 'data-ask="suggest"' : 'data-act="contact"'),
   ].filter(Boolean);
-  const map = sf.address ? `href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(sf.address)}" rel="noopener" target="_blank"` : 'data-act="contact"';
   const PAY = SHOP_TEXT.help.faqs[3]?.a;
   const faq = h.faqs.map(({ q, a }) => [q, a === PAY && !CONFIG.payments.online ? 'Cash on delivery: pay the rider by cash or UPI.' : freeText(a)]).filter(([, a]) => a);
   const sub = h.sub || `${name}${sf.hours ? ` · ${sf.hours}` : ''}`;
@@ -1625,7 +1624,7 @@ function renderHelp() {
     <section class="plist help-links">
       ${listRow('bag', 'Your Orders', 'data-page="orders"', myOrders.length ? 'Track or order again' : 'Orders you place appear here')}
       ${listRow('pin', 'Saved Addresses', 'data-page="addresses"', 'Where your orders go')}
-      ${listRow('store', 'Shop address and hours', map, esc(sf.address || `${name}, Manapakkam Main Road, Chennai`))}
+      ${listRow('phone', 'Contact us', 'data-act="contact"', sf.hours ? `Open ${esc(sf.hours)}` : 'Call, WhatsApp or email')}
     </section>
     ${faq.length ? `<section class="plist faq"><h3>Frequently asked questions</h3>
       ${faq.map(([q, a]) => `<details><summary>${esc(q)}${icon('chevron-down', 'ic-sm')}</summary><p>${br(a)}</p></details>`).join('')}
