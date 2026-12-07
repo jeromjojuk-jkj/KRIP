@@ -623,7 +623,7 @@ test('phone: wishlist, filters, search screen, profile and help pages (Back step
   const depts = await page.evaluate(() => [...new Set([...document.querySelectorAll('#grid .card')].map(c => byId[c.dataset.pid].dept))]);
   assert.ok(depts.length && depts.every(d => ['veg', 'fruits', 'exotics', 'freshjuice'].includes(d)), `only fresh: ${depts}`);
   await page.click('.bnav-item[data-nav="help"]');
-  assert.equal(await page.textContent('#drawerTitle'), 'Help & support');
+  assert.equal(await page.textContent('#drawerTitle'), 'Help & Support');
   await page.goBack();
   await page.waitForFunction(() => !document.querySelector('#drawer').classList.contains('open'));
 
@@ -636,7 +636,7 @@ test('phone: wishlist, filters, search screen, profile and help pages (Back step
   await page.click('[data-act="drawer-back"]');
   await page.waitForFunction(() => document.querySelector('#drawerTitle').textContent === 'Profile');
   await page.click('.pf-tile[data-page="help"]');
-  assert.match(await page.innerText('#drawerBody'), /here to help[\s\S]*Frequently asked questions/);
+  assert.match(await page.innerText('#drawerBody'), /How can we help you\?[\s\S]*Ask the shop[\s\S]*Suggest a product[\s\S]*Frequently asked questions/);
   await page.goBack();
   await page.waitForFunction(() => document.querySelector('#drawerTitle').textContent === 'Profile');
   await page.goBack();

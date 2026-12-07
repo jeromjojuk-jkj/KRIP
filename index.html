@@ -402,6 +402,19 @@
     </div>
   </dialog>
 
+  <!-- Ask the shop / Suggest a product: written here, sent on WhatsApp (or email) -->
+  <dialog id="askDialog" class="modal modal-sm" aria-labelledby="askTitle">
+    <div class="modal-head"><h2 id="askTitle">Ask the shop</h2>
+      <button class="icon-btn" type="button" data-act="close-dialog" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <form class="modal-body form" id="askForm" novalidate>
+      <p class="muted" id="askHint"></p>
+      <label class="field"><span class="field-label" id="askLabel">Your question</span>
+        <textarea class="input" id="askText" rows="4" maxlength="500" required></textarea></label>
+      <p class="field-err" id="askErr" role="alert"></p>
+      <button class="btn btn-primary btn-block" type="submit" id="askSend">Send</button>
+    </form>
+  </dialog>
+
   <dialog id="creditsDialog" class="modal" aria-labelledby="creditsTitle">
     <div class="modal-head">
       <h2 id="creditsTitle">Image and map credits</h2>

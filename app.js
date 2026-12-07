@@ -1070,7 +1070,7 @@ function layoutVars() {
 // ---------- Drawer ----------
 let lastFocus = null;
 
-const PAGE_TITLES = { cart: 'My Cart', orders: 'Your orders', profile: 'Profile', help: 'Help & support', wish: 'Your wishlist',
+const PAGE_TITLES = { cart: 'My Cart', orders: 'Your orders', profile: 'Profile', help: 'Help & Support', wish: 'Your wishlist',
   addresses: 'Saved addresses', edit: 'Your information', policies: 'Policies' };
 /** Open a page in the panel. push: on top of the page already open (its ← goes back to it). */
 function openDrawer(mode = 'cart', push = false) {
@@ -1550,7 +1550,7 @@ function reorder(id) {
 
 // ---------- Profile, help, wishlist, addresses ----------
 const tel = n => String(n).replace(/[^0-9+]/g, '');
-const listRow = (ic, label, attrs, note = '') => `<button type="button" class="prow" ${attrs}><span class="prow-ic">${icon(ic, 'ic-sm')}</span><span class="prow-t">${label}${note ? `<small>${note}</small>` : ''}</span>${icon('chevron-right', 'ic-sm')}</button>`;
+const listRow = (ic, label, attrs, note = '') => { const tag = attrs.startsWith('href') ? 'a' : 'button'; return `<${tag}${tag === 'button' ? ' type="button"' : ''} class="prow" ${attrs}><span class="prow-ic">${icon(ic, 'ic-sm')}</span><span class="prow-t">${label}${note ? `<small>${note}</small>` : ''}</span>${icon('chevron-right', 'ic-sm')}</${tag}>`; };
 
 function renderProfile() {
   const u = user();
@@ -1590,12 +1590,18 @@ function renderProfile() {
 /** Help & support: the shop's own customer care (call, WhatsApp, email), help with the latest order, and answers. */
 function renderHelp() {
   const sf = CONFIG.storefront || {};
-  const last = myOrders[0];
-  const ways = [
-    sf.phone && `<a class="care-btn" href="tel:${esc(tel(sf.phone))}">${icon('phone')}<span><b>Call us</b><small>${esc(sf.phone)}</small></span></a>`,
-    sf.whatsapp && `<a class="care-btn wa" href="${waLink(sf.whatsapp)}" rel="noopener" target="_blank">${icon('whatsapp')}<span><b>WhatsApp</b><small>Chat with the shop</small></span></a>`,
-    sf.email && `<a class="care-btn" href="mailto:${esc(sf.email)}">${icon('mail')}<span><b>Email</b><small>${esc(sf.email)}</small></span></a>`,
+  const name = CONFIG.store?.name || 'Kripfresh';
+  const canWrite = !!(sf.whatsapp || sf.email);
+  const tile = (ic, title, sub, attrs, cls = '') => `<${attrs.startsWith('href') ? 'a' : 'button type="button"'} class="help-tile ${cls}" ${attrs}>
+      <span class="ht-ic">${icon(ic)}</span><b>${title}</b><small>${sub}</small></${attrs.startsWith('href') ? 'a' : 'button'}>`;
+  const tiles = [
+    sf.phone && tile('phone', 'Call the shop', esc(sf.phone), `href="tel:${esc(tel(sf.phone))}"`),
+    sf.whatsapp && tile('chat', 'WhatsApp us', esc(sf.whatsapp), `href="${waLink(sf.whatsapp)}" rel="noopener" target="_blank"`),
+    !sf.phone && !sf.whatsapp && sf.email && tile('mail', 'Email us', esc(sf.email), `href="mailto:${esc(sf.email)}"`),
+    tile('help', 'Ask the shop', "Answers from today's stock", canWrite ? 'data-ask="question"' : 'data-act="contact"'),
+    tile('pencil', 'Suggest a product', 'Tell the shop what to keep', canWrite ? 'data-ask="suggest"' : 'data-act="contact"'),
   ].filter(Boolean);
+  const map = sf.address ? `href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(sf.address)}" rel="noopener" target="_blank"` : 'data-act="contact"';
   const faq = [
     ['Where is my order?', 'Open Your orders and tap Track. You see each step, from packing to the rider at your door, and the rider\'s number once they leave the shop.'],
     ['Can I cancel my order?', 'Yes, until the shop starts packing it. Open the order and tap Cancel order. If you paid online, the money goes back to the same payment method.'],
@@ -1604,19 +1610,53 @@ function renderHelp() {
     ['An item was missing or damaged', 'Call or WhatsApp us with your order number. We will send the item again or refund it.'],
     ['Which areas do you deliver to?', 'Areas across Chennai. Set your address at the top of the shop to see the delivery time for your area.'],
   ];
+  $('#drawerTitle').textContent = 'Help & Support';
   $('#drawerBody').innerHTML = `
-    <section class="care-card">
-      <span class="care-ic">${icon('headset')}</span>
-      <h3>We're here to help</h3>
-      <p>Talk to the Kripfresh team directly${sf.hours ? `, ${esc(sf.hours)}` : ''}.</p>
-      ${ways.length ? `<div class="care-ways">${ways.join('')}</div>` : '<button type="button" class="btn btn-primary" data-act="contact">Contact us</button>'}
-      ${sf.address ? `<p class="care-addr">${icon('pin', 'ic-xs')}${esc(sf.address)}</p>` : ''}
+    <section class="help-hero">
+      <div><h3>How can we help you?</h3><p>${esc(name)}${sf.hours ? ` · ${esc(sf.hours)}` : ''}</p></div>
+      <span class="help-hero-ic">${icon('headset')}</span>
     </section>
-    ${last ? `<section class="plist"><h3>Help with your latest order</h3>${listRow('box', `Order ${esc(last.id)}`, `data-track="${esc(last.id)}"`, 'Track it, cancel it or pay for it')}</section>` : ''}
+    <div class="help-tiles">${tiles.join('')}</div>
+    <section class="plist help-links">
+      ${listRow('bag', 'Your Orders', 'data-page="orders"', myOrders.length ? 'Track or order again' : 'Orders you place appear here')}
+      ${listRow('pin', 'Saved Addresses', 'data-page="addresses"', 'Where your orders go')}
+      ${listRow('store', 'Shop address and hours', map, esc(sf.address || `${name}, Manapakkam Main Road, Chennai`))}
+    </section>
     <section class="plist faq"><h3>Frequently asked questions</h3>
       ${faq.map(([q, a]) => `<details><summary>${esc(q)}${icon('chevron-down', 'ic-sm')}</summary><p>${esc(a)}</p></details>`).join('')}
     </section>`;
 }
+
+/** Ask the shop / Suggest a product: the customer writes it here; it opens in WhatsApp (or email) ready to send. */
+let askKind = 'question';
+function openAsk(kind) {
+  askKind = kind;
+  const q = kind === 'question';
+  $('#askTitle').textContent = q ? 'Ask the shop' : 'Suggest a product';
+  $('#askHint').textContent = q ? 'Ask whether something is in stock today, about a price, or anything else. The shop replies on WhatsApp.'
+    : 'Tell the shop which product or brand you would like it to keep.';
+  $('#askLabel').textContent = q ? 'Your question' : 'Product or brand';
+  $('#askText').placeholder = q ? 'e.g. Do you have fresh curry leaves today?' : 'e.g. Aavin full cream milk 1 L';
+  $('#askText').value = '';
+  $('#askErr').textContent = '';
+  const sf = CONFIG.storefront || {};
+  $('#askSend').textContent = sf.whatsapp ? 'Send on WhatsApp' : 'Send by email';
+  $('#askDialog').showModal();
+  $('#askText').focus();
+}
+$('#askForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const text = $('#askText').value.trim();
+  if (text.length < 3) { $('#askErr').textContent = askKind === 'question' ? 'Please type your question' : 'Please type the product name'; return; }
+  const sf = CONFIG.storefront || {};
+  const u = user();
+  const msg = `${askKind === 'question' ? 'Question' : 'Product suggestion'}: ${text}${u ? `\n— ${u.name}, ${fmtPhone(u.phone)}` : ''}`;
+  const url = sf.whatsapp ? `${waLink(sf.whatsapp)}?text=${encodeURIComponent(msg)}`
+    : `mailto:${sf.email}?subject=${encodeURIComponent(askKind === 'question' ? 'Question for the shop' : 'Product suggestion')}&body=${encodeURIComponent(msg)}`;
+  window.open(url, '_blank', 'noopener');
+  $('#askDialog').close();
+  toast(sf.whatsapp ? 'Opening WhatsApp…' : 'Opening your email…');
+});
 
 function renderWish() {
   const list = wish.map(id => byId[id]).filter(Boolean);
@@ -2383,6 +2423,7 @@ document.addEventListener('click', e => {
   if (d.inc) change(d.inc, 1, flightSource(t));
   else if (d.dec) change(d.dec, -1);
   else if (d.wish) toggleWish(d.wish);
+  else if (d.ask) openAsk(d.ask);
   else if (d.page) openDrawer(d.page, true);
   else if (d.href) location.href = d.href;
   else if (d.q) { $('#search').value = d.q; syncSearchHint(); rememberSearch(d.q); runSearch(d.q); }
