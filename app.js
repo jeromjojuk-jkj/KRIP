@@ -2239,7 +2239,7 @@ function showFreeRules() {
   if (!t) return;
   $('#rulesBody').innerHTML = `
     <p>Delivery is <b>free</b> when the items in your cart add up to <b>${inr(t)}</b> or more.</p>
-    <p>Below that, one delivery charge is added at checkout. It depends on how far you are from the shop in Manapakkam, and you see the exact amount in your cart before you pay.</p>`;
+    <p>Below that, one delivery charge is added at checkout. It depends on how far you are from the shop, and you see the exact amount in your cart before you pay.</p>`;
   $('#rulesDialog').showModal();
 }
 

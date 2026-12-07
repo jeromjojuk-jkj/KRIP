@@ -38,7 +38,7 @@
       ],
     },
     policies: [
-      { title: 'Delivery', text: 'We deliver across Chennai by bike from the shop in Manapakkam. The delivery time shown is an estimate for your area. Delivery is free on orders of {free} or more.' },
+      { title: 'Delivery', text: 'We deliver across Chennai by bike from the shop. The delivery time shown is an estimate for your area. Delivery is free on orders of {free} or more.' },
       { title: 'Cancellation', text: 'You can cancel an order until the shop starts packing it, from the order page.' },
       { title: 'Refunds', text: 'If you paid online and the order is cancelled, or an item was missing or damaged, the money goes back to the same payment method. Banks usually take 5–7 working days.' },
       { title: 'Prices', text: 'Prices are in rupees and include taxes. The price you see in your cart is the price you pay.' },
