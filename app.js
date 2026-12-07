@@ -452,7 +452,7 @@ function renderPromos() {
   $('#searchChip').hidden = !fresh;
   if (fresh) {
     $('#searchChip').dataset.tab = fresh;
-    $('#searchChipPic').innerHTML = `<img src="${esc(deptById[fresh].img)}" alt="">`;
+    $('#searchChipPic').innerHTML = `<img src="${esc(deptById[freshDepts()[0]].img)}" alt="">`;
   }
   renderExplore();
   renderOfferCards();
@@ -473,7 +473,9 @@ function renderPromos() {
     sf.whatsapp && `WhatsApp <a href="${waLink(sf.whatsapp)}" rel="noopener" target="_blank">${esc(sf.whatsapp)}</a>`, sf.email && `Email <a href="mailto:${esc(sf.email)}">${esc(sf.email)}</a>`, sf.hours && `Open ${esc(sf.hours)}`]
     .filter(Boolean).map(x => `<p>${x}</p>`).join('');
 }
-const freshTab = () => ['veg', 'fruits', 'exotics'].find(id => byDept[id]?.length) || '';
+const FRESH = ['veg', 'fruits', 'exotics', 'freshjuice'];
+const freshDepts = () => FRESH.filter(id => byDept[id]?.length);
+const freshTab = () => (freshDepts().length ? 'fresh' : '');
 const waLink = n => `https://wa.me/${esc(String(n).replace(/[^0-9]/g, '').replace(/^(91)?/, '91'))}`;
 
 function renderStoreLine() {
@@ -613,6 +615,12 @@ let shown = 0;    // how many of them are on screen
 function listingFor() {
   const q = query.trim();
   if (tab === 'again') return { list: boughtList(), title: 'Buy again', side: null };
+  if (tab === 'fresh' || tab.startsWith('fresh:')) {
+    const scope = tab.split(':')[1];
+    let list = (scope ? [scope] : freshDepts()).flatMap(id => byDept[id] || []);
+    if (q) { const hits = new Set(searchProducts(q)); list = list.filter(p => hits.has(p)); }
+    return { list, title: scope ? deptById[scope].name : 'Fresh store', side: 'fresh' };
+  }
   if (tab.startsWith('under:')) {
     const n = +tab.split(':')[1];
     return { list: q ? underList(n).filter(p => searchProducts(q).includes(p)) : underList(n), title: `Under ${inr(n)}`, side: null };
@@ -668,7 +676,15 @@ function renderListing() {
     : 'Check the spelling, or try a shorter word such as “dal” or “soap”.';
   $('#listing').classList.toggle('no-side', !side);
   renderFilterChips();
-  if (side) {
+  if (side === 'fresh') {
+    const link = (id, name, pic, n) => `
+      <button type="button" class="side-link${id === tab ? ' on' : ''}" data-tab="${id}" aria-current="${id === tab ? 'page' : 'false'}">
+        <span class="sl-pic">${pic}</span><span class="sl-name">${esc(name)}</span><span class="sl-count">${n.toLocaleString('en-IN')}</span>
+      </button>`;
+    const ids = freshDepts();
+    $('#sideNav').innerHTML = link('fresh', 'All fresh', catPic(deptById[ids[0]]), ids.reduce((s, id) => s + byDept[id].length, 0)) +
+      ids.map(id => link(`fresh:${id}`, deptById[id].short || deptById[id].name, catPic(deptById[id]), byDept[id].length)).join('');
+  } else if (side) {
     $('#sideNav').innerHTML = deptsIn(side).filter(d => byDept[d.id].length).map(d => `
       <button type="button" class="side-link${d.id === tab ? ' on' : ''}" data-tab="${d.id}" aria-current="${d.id === tab ? 'page' : 'false'}">
         <span class="sl-pic">${catPic(d)}</span><span class="sl-name">${esc(d.short || d.name)}</span><span class="sl-count">${byDept[d.id].length.toLocaleString('en-IN')}</span>
@@ -736,7 +752,7 @@ function renderView() {
   document.body.classList.toggle('search-view', search || (listing && !!query.trim()));
   if (listing) renderListing();
   if (!listing && page === 'cats' && !$('#catsAll').innerHTML) renderCatsPage();
-  const nav = tab === 'again' ? 'again' : tab.startsWith('offers') ? 'offers' : listing && !query.trim() ? 'cats' : page === 'cats' ? 'cats' : 'home';
+  const nav = tab.startsWith('fresh') ? 'fresh' : tab.startsWith('offers') ? 'offers' : listing && !query.trim() ? 'cats' : page === 'cats' ? 'cats' : 'home';
   $$('.bnav-item').forEach(b => { b.classList.toggle('on', b.dataset.nav === nav); b.setAttribute('aria-current', b.dataset.nav === nav ? 'page' : 'false'); });
   layoutVars();
   syncHistory();
@@ -844,12 +860,13 @@ function goHome() {
 }
 
 function navTo(where) {
+  if (where === 'help') { openDrawer('help'); return; }
   closeDrawer();
   query = '';
   $('#search').value = '';
   syncSearchHint();
   if (where === 'offers') { setTab('offers'); return; }
-  if (where === 'again') { setTab('again'); return; }
+  if (where === 'fresh') { setTab(freshTab() || 'veg'); return; }
   page = where === 'cats' ? 'cats' : 'home';
   setTab('all');
 }
@@ -1555,6 +1572,7 @@ function renderProfile() {
     <section class="plist"><h3>Your information</h3>
       ${listRow('pin', 'Address book', 'data-page="addresses"', area ? esc(`${addrLabel}: ${withArea(addrLine, area)}`) : 'Add where we deliver')}
       ${listRow('receipt', 'Your orders', 'data-page="orders"')}
+      ${bought.length ? listRow('reorder', 'Buy again', 'data-tab="again"', 'Items you ordered before') : ''}
       ${listRow('heart', 'Your wishlist', 'data-page="wish"', wish.length ? plural(wish.length, 'item') : '')}
       ${u ? listRow('edit', 'Edit profile', 'data-page="edit"') : ''}
     </section>

@@ -23,11 +23,11 @@
       if (done) return;
       done = true;
       el.classList.add('out');
-      setTimeout(() => { el.remove(); resolve(); }, 300);
+      setTimeout(() => { el.remove(); resolve(); }, 420);
     };
     el.addEventListener('click', finish);
     addEventListener('keydown', finish, { once: true });
-    setTimeout(finish, 700); // 0.7 s on screen + 0.3 s fade = 1 second
+    setTimeout(finish, 1500);
   });
 
   // ---------- Tilt toward the pointer (mouse and trackpad) ----------

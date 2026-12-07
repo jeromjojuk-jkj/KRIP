@@ -576,3 +576,12 @@ body.shop {
   .shop .hdr-icon[data-act="wishlist"] { display: none; } /* the wishlist is in the profile page */
   .shop .loc { max-width: 220px; }
 }
+
+/* bottom bar: Home, Categories, Fresh, Deals, Help */
+.shop .bnav-5 { grid-template-columns: repeat(5, 1fr); }
+.shop .bnav-item { gap: 4px; padding: 8px 2px 7px; font-size: 11.5px; color: #3c434a; }
+.shop .bnav-item .ic { width: 24px; height: 24px; }
+.shop .bnav-item.on { color: var(--brand-deep); font-weight: 800; }
+.shop .bnav-item.on .ic { width: 52px; height: 30px; margin: -3px 0; padding: 3px 14px; border-radius: 15px; background: #dff3dc; transform: none; }
+.shop .bnav-item.on[data-nav="home"] .ic, .shop .bnav-item.on[data-nav="fresh"] .ic { fill: currentColor; }
+.shop .bnav-item.on[data-nav="home"] .ic { stroke-width: 1.6; }

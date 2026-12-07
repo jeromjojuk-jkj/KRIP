@@ -617,6 +617,16 @@ test('phone: wishlist, filters, search screen, profile and help pages (Back step
   await page.waitForFunction(() => /milk/.test(document.querySelector('#listTitle').textContent));
   assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage['krip.recent'])), ['milk']);
 
+  // bottom bar: Fresh shows only fruits and vegetables (and other fresh produce); Help opens customer care
+  await page.click('.bnav-item[data-nav="fresh"]');
+  assert.equal(await page.textContent('#listTitle'), 'Fresh store');
+  const depts = await page.evaluate(() => [...new Set([...document.querySelectorAll('#grid .card')].map(c => byId[c.dataset.pid].dept))]);
+  assert.ok(depts.length && depts.every(d => ['veg', 'fruits', 'exotics', 'freshjuice'].includes(d)), `only fresh: ${depts}`);
+  await page.click('.bnav-item[data-nav="help"]');
+  assert.equal(await page.textContent('#drawerTitle'), 'Help & support');
+  await page.goBack();
+  await page.waitForFunction(() => !document.querySelector('#drawer').classList.contains('open'));
+
   // profile → wishlist and help; Back goes Help → Profile → shop
   await page.click('.bnav-item[data-nav="home"]');
   await page.click('#accountBtn');
