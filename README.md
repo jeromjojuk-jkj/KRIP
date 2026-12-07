@@ -10,7 +10,14 @@ A quick-commerce shop for Kripfresh in Chennai. It is three websites, each on it
 
 The server handles delivery charges, orders, online payment (Cashfree) and delivery tracking. The shop delivers with its own riders. See [Deploy](#deploy) for putting the three links online.
 
-There are no npm dependencies and no build step. The storefront is green and white and follows the quick-commerce home-screen pattern: a delivery-time header, section tabs, featured tiles, picture grids for every category, product rows, a free-delivery bar and a bottom navigation bar on phones. Light 3D motion (see [Design rules](#design-rules)) is switched off for people whose device asks for reduced motion.
+There are no npm dependencies and no build step. The storefront is green and white and follows the quick-commerce app pattern (styles in `shop.css`, on top of the shared `styles.css`):
+
+- **Home:** delivery time and address on top, search with a Deal zone shortcut, section tabs, a banner, a category strip with Top deals, a deals row, Explore tiles, Offers for you, Buy again, Steal deals (price stores under ₹19 to ₹199), a theme block, category picture grids and product rows, each with a full-width **See all**.
+- **Products:** price pill, MRP, the saving in rupees, a heart for the wishlist, and ADD or a stepper on the photo.
+- **Category pages:** a title bar with wishlist and search, a left rail of categories, and Filters / Sort / Price / 10% off chips with a filter sheet. **Search** opens a screen with recent and popular searches and categories.
+- **Bottom of the screen:** "Shop for ₹X more → Unlock FREE delivery" with a progress line and the Cart button, then Home, Categories, Deals and Buy again.
+- **Cart:** savings, coupons, delivery time, items (move to wishlist), "You might also like", bill summary, delivery instructions, payment method and the pay bar.
+- **Profile:** Your orders, Help & support (the shop's own phone, WhatsApp and email, help with the latest order, and answers to common questions), wishlist, address book (Home / Work / Other, switch or delete), edit profile, policies, and deleting your data from this device. Each page is one Back step. Light 3D motion (see [Design rules](#design-rules)) is switched off for people whose device asks for reduced motion.
 
 ## Features
 

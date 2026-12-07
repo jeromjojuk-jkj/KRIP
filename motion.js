@@ -72,7 +72,7 @@
   }
   document.addEventListener('scroll', e => {
     const t = e.target;
-    if (t.classList?.contains('feat-rail') || t.classList?.contains('theme-rail')) requestAnimationFrame(() => coverflow(t));
+    if (t.classList?.contains('theme-rail')) requestAnimationFrame(() => coverflow(t));
   }, { capture: true, passive: true });
 
   // ---------- Reveal sections as they scroll into view ----------
@@ -88,10 +88,10 @@
     const fresh = $$('[data-reveal]:not(.in)');
     if (!io || !on()) { fresh.forEach(el => el.classList.add('in')); return; }
     fresh.forEach(el => io.observe(el));
-    $$('.feat-rail, .theme-rail').forEach(coverflow);
+    $$('.theme-rail').forEach(coverflow);
   }
   document.addEventListener('krip:rendered', scan);
-  addEventListener('resize', () => $$('.feat-rail, .theme-rail').forEach(coverflow));
+  addEventListener('resize', () => $$('.theme-rail').forEach(coverflow));
 
   // ---------- ADD: the button flips into the counter and the picture flies into the cart ----------
   const shown = el => !!el && !el.hidden && el.getClientRects().length > 0 && el.getBoundingClientRect().width > 0;

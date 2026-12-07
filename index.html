@@ -16,6 +16,7 @@
   <link rel="preload" href="assets/fonts/poppins-latin-400.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="assets/fonts/poppins-latin-700.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="shop.css" />
 </head>
 <body class="shop">
   <script src="icons.js"></script>
@@ -46,25 +47,16 @@
           <span class="logo-sub">Fresh. Fast. At your door.</span></span>
         </a>
         <button class="loc" id="locationBtn" type="button" aria-label="Change delivery address">
-          <span class="loc-kicker" id="locKicker">Delivery in</span>
-          <strong class="loc-eta" id="locEta">Set location</strong>
-          <span class="loc-addr"><svg class="ic ic-xs loc-pin" aria-hidden="true"><use href="#i-pin"/></svg><b id="addrArea">Chennai</b><span id="address"></span>
-            <svg class="ic ic-xs" aria-hidden="true"><use href="#i-caret"/></svg></span>
+          <span class="loc-eta-row"><svg class="ic loc-bolt" aria-hidden="true"><use href="#i-bolt"/></svg><span class="sr-only" id="locKicker">Delivery in</span><strong class="loc-eta" id="locEta">Set location</strong></span>
+          <span class="loc-addr"><b id="addrLabel">Home</b><span class="loc-sep">·</span><b id="addrArea">Chennai</b><span id="address"></span>
+            <svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-down"/></svg></span>
         </button>
         <p class="hdr-tag" aria-hidden="true">Fresh. Fast. At your door.</p>
         <div class="hdr-actions">
-          <div class="acct">
-            <button class="acct-btn" id="accountBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Log in">
-              <span class="acct-avatar"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg></span>
-              <span class="acct-label" id="accountLabel">Login</span>
-            </button>
-            <div class="menu" id="acctMenu" hidden>
-              <div class="menu-head"><strong id="acctName"></strong><span id="acctPhone"></span></div>
-              <button type="button" data-act="orders"><svg class="ic" aria-hidden="true"><use href="#i-receipt"/></svg>My orders</button>
-              <button type="button" data-act="addr"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg>Delivery address</button>
-              <button type="button" data-act="logout"><svg class="ic" aria-hidden="true"><use href="#i-logout"/></svg>Log out</button>
-            </div>
-          </div>
+          <button class="acct-btn" id="accountBtn" type="button" aria-label="Your account">
+            <span class="acct-avatar"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg></span>
+            <span class="acct-label" id="accountLabel">Login</span>
+          </button>
           <button class="cart-btn" id="cartBtn" type="button" aria-label="Open cart">
             <svg class="ic" aria-hidden="true"><use href="#i-bag"/></svg>
             <span class="cart-label" id="cartLabel">My Cart</span>
@@ -74,13 +66,17 @@
       </div>
 
       <div class="search-row">
-        <button type="button" class="back-btn" data-act="home" aria-label="Back to home"><svg class="ic" aria-hidden="true"><use href="#i-arrow-left"/></svg></button>
+        <button type="button" class="back-btn" data-act="home" aria-label="Back"><svg class="ic" aria-hidden="true"><use href="#i-arrow-left"/></svg></button>
+        <p class="hdr-title" id="hdrTitle" aria-hidden="true"></p>
         <label class="search" for="search">
           <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
           <input id="search" type="search" autocomplete="off" enterkeyhint="search" aria-label="Search products" />
           <span class="search-ph" id="searchPh" aria-hidden="true">Search <span class="ph-q">“<span class="ph-word" id="phWord">milk</span>”</span></span>
           <button type="button" class="mic" id="micBtn" aria-label="Search by voice" hidden><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></button>
+          <button type="button" class="search-chip" id="searchChip" data-tab="offers"><span class="sc-ic"><svg class="ic" aria-hidden="true"><use href="#i-offer"/></svg></span><span id="searchChipText">Deal<br>Zone</span></button>
         </label>
+        <button type="button" class="hdr-icon" data-act="wishlist" aria-label="Your wishlist"><svg class="ic" aria-hidden="true"><use href="#i-heart"/></svg></button>
+        <button type="button" class="hdr-icon" data-act="search-open" aria-label="Search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></button>
       </div>
 
       <nav class="qtabs" id="qtabs" aria-label="Shop sections"></nav>
@@ -88,36 +84,43 @@
   </header>
 
   <main id="main">
+    <!-- Search: recent searches and ideas, while the search box is empty -->
+    <section class="search-panel wrap" id="searchPanel" hidden aria-label="Search suggestions"></section>
+
     <!-- Home -->
     <div id="home">
-      <section class="feat-rail-wrap" aria-label="Featured">
-        <div class="wrap feat-rail" id="featRail"></div>
+      <section class="hero" id="heroBlock" aria-label="Today at Kripfresh">
+        <div class="wrap">
+          <div class="hero-banner" id="festBlock"></div>
+          <div class="feat-rail" id="featRail"></div>
+          <div class="hero-rail" id="heroRail"></div>
+        </div>
       </section>
 
-      <section class="wrap block" id="festBlock" hidden></section>
-      <section class="wrap block" id="tilesBlock" aria-label="Offers" hidden><div class="otiles" id="otiles"></div></section>
-
-      <section class="wrap block" id="picksBlock" aria-labelledby="picksTitle" data-reveal>
-        <h2 class="block-title" id="picksTitle">Top picks</h2>
-        <div class="picks" id="picks"></div>
+      <section class="wrap block" id="exploreBlock" aria-labelledby="exploreTitle" data-reveal>
+        <h2 class="block-title" id="exploreTitle">Explore</h2>
+        <div class="explore" id="otiles"></div>
       </section>
+
+      <section class="wrap block" id="offersBlock" aria-labelledby="offersTitle" hidden>
+        <h2 class="block-title" id="offersTitle">Offers for you</h2>
+        <div class="offer-cards" id="offerCards"></div>
+      </section>
+
+      <section class="wrap block" id="againBlock" aria-labelledby="againTitle" hidden data-reveal></section>
+
+      <section class="wrap block" id="stealBlock" aria-labelledby="stealTitle" hidden data-reveal></section>
 
       <section class="wrap block" id="themeBlock" data-reveal></section>
-
-      <section class="wrap block" id="dealsBlock" aria-labelledby="dealsTitle" data-reveal>
-        <div class="block-head">
-          <h2 class="block-title" id="dealsTitle">Deals right now</h2>
-          <button type="button" class="see-all" data-tab="offers">See all</button>
-        </div>
-        <div class="deals" id="deals"></div>
-      </section>
 
       <div class="wrap" id="catGrid"></div>
       <div id="shelves"></div>
 
-      <section class="wrap store-note" id="storeLine" data-reveal>
-        <span class="store-badge"><svg class="ic" aria-hidden="true"><use href="#i-store"/></svg></span>
-        <span class="store-text"><b>Kripfresh</b>, Manapakkam Main Road. Delivered across Chennai by bike. Pay online or cash on delivery.</span>
+      <section class="signoff wrap" id="storeLine">
+        <div class="signoff-badge"><img src="assets/brand/mark-192.png" alt="" width="64" height="64" loading="lazy" /><span>Fresh · Fast</span></div>
+        <p class="signoff-word">kripfresh</p>
+        <p class="signoff-tag">Fresh. Fast. At your door.</p>
+        <p class="store-text"></p>
       </section>
     </div>
 
@@ -136,26 +139,20 @@
             <h1 id="listTitle">All products</h1>
             <p class="muted" id="listCount"></p>
           </div>
-          <label class="sort">
-            <span>Sort by</span>
-            <select id="sort">
-              <option value="rel">Relevance</option>
-              <option value="low">Price: low to high</option>
-              <option value="high">Price: high to low</option>
-              <option value="off">Discount</option>
-            </select>
-          </label>
         </div>
+        <div class="fchips" id="fchips"></div>
         <div class="grid" id="grid"></div>
         <div class="more-wrap" id="moreWrap"></div>
         <div class="empty" id="empty" hidden>
           <svg class="ic ic-xl" aria-hidden="true"><use href="#i-search"/></svg>
           <h2>No products found</h2>
-          <p>Check the spelling, or try a shorter word such as “dal” or “soap”.</p>
+          <p id="emptyText">Check the spelling, or try a shorter word such as “dal” or “soap”.</p>
         </div>
       </div>
     </section>
   </main>
+
+  <button type="button" class="back-top" id="backTop" hidden>Back to top <svg class="ic ic-xs" aria-hidden="true"><use href="#i-arrow-up"/></svg></button>
 
   <footer class="site-footer">
     <div class="wrap footer-grid">
@@ -174,6 +171,7 @@
         <h2 id="knowTitle">Get to Know Us</h2>
         <ul>
           <li><button type="button" data-act="about">About Kripfresh</button></li>
+          <li><button type="button" data-act="help">Help &amp; support</button></li>
           <li><button type="button" data-act="contact">Contact</button></li>
           <li><button type="button" data-act="install">Install the app</button></li>
           <li><a href="/seller">Sell on Kripfresh</a></li>
@@ -183,36 +181,52 @@
     </div>
   </footer>
 
-  <!-- Bottom of the screen on phones: cart button, free-delivery bar and navigation -->
+  <!-- Bottom of the screen on phones: the free-delivery bar with the cart button, and navigation -->
   <div class="dock" id="dock">
-    <button class="cart-pill" id="cartBar" type="button" hidden>
-      <span class="cb-thumbs" id="cbThumbs"></span>
-      <span class="cb-text"><b>View cart</b><small id="cbInfo"></small></span>
-      <svg class="ic" aria-hidden="true"><use href="#i-chevron-right"/></svg>
-    </button>
-    <div class="dealbar" id="dealBar" hidden>
-      <span class="dealbar-ic"><svg class="ic" aria-hidden="true"><use href="#i-scooter"/></svg></span>
-      <button type="button" class="dealbar-text" data-act="free-rules">
-        <b id="dealTitle">Get FREE delivery</b>
-        <span id="dealSub"></span>
-        <i class="dealbar-bar" id="dealProgress" hidden><i></i></i>
+    <div class="fbar" id="fbar" hidden>
+      <div class="dealbar" id="dealBar" hidden>
+        <button type="button" class="dealbar-text" data-act="free-rules">
+          <span class="dealbar-ic" id="dealIc"><svg class="ic" aria-hidden="true"><use href="#i-scooter"/></svg></span>
+          <span class="dealbar-words"><b id="dealTitle">Get FREE delivery</b> <span id="dealSub"></span></span>
+          <i class="dealbar-bar" id="dealProgress"><i></i></i>
+        </button>
+      </div>
+      <p class="fbar-info" id="cbInfo"></p>
+      <button class="cart-pill" id="cartBar" type="button" hidden>
+        <span class="cb-thumbs" id="cbThumbs"></span>
+        <svg class="ic cb-bag" aria-hidden="true"><use href="#i-bag"/></svg>
+        <b>Cart</b><span class="cb-count" id="cbCount">0</span>
       </button>
-      <button type="button" class="dealbar-x" data-act="deal-close" aria-label="Hide free delivery message"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <nav class="bnav" id="bnav" aria-label="Main">
       <button type="button" class="bnav-item on" data-nav="home"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></button>
-      <button type="button" class="bnav-item" data-nav="again"><svg class="ic" aria-hidden="true"><use href="#i-reorder"/></svg><span>Order again</span></button>
       <button type="button" class="bnav-item" data-nav="cats"><svg class="ic" aria-hidden="true"><use href="#i-grid"/></svg><span>Categories</span></button>
-      <button type="button" class="bnav-item" data-nav="offers"><svg class="ic" aria-hidden="true"><use href="#i-offer"/></svg><span>Offers</span></button>
+      <button type="button" class="bnav-item" data-nav="offers"><svg class="ic" aria-hidden="true"><use href="#i-offer"/></svg><span>Deals</span></button>
+      <button type="button" class="bnav-item" data-nav="again"><svg class="ic" aria-hidden="true"><use href="#i-reorder"/></svg><span>Buy again</span></button>
     </nav>
   </div>
 
-  <!-- Cart / orders / tracking panel -->
+  <!-- Filters (category pages and search results) -->
+  <dialog id="filterDialog" class="modal sheet" aria-labelledby="filterTitle">
+    <div class="modal-head"><h2 id="filterTitle">Filters</h2>
+      <button class="icon-btn" type="button" data-act="close-dialog" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="filter-body" id="filterBody"></div>
+    <div class="filter-foot">
+      <button type="button" class="btn btn-ghost" data-act="filter-clear">Clear all</button>
+      <button type="button" class="btn btn-primary" data-act="filter-apply" id="filterApply">Show products</button>
+    </div>
+  </dialog>
+
+  <!-- Cart, checkout, orders, tracking, account, help, wishlist and addresses: a full page on phones, a side panel on computers -->
   <div class="overlay" id="overlay" hidden></div>
   <aside class="drawer" id="drawer" aria-hidden="true" aria-labelledby="drawerTitle" tabindex="-1">
     <div class="drawer-head">
-      <h2 id="drawerTitle">My Cart</h2>
-      <button class="icon-btn" type="button" data-act="close" aria-label="Close">
+      <button class="icon-btn drawer-back" type="button" data-act="drawer-back" aria-label="Back">
+        <svg class="ic" aria-hidden="true"><use href="#i-arrow-left"/></svg>
+      </button>
+      <div class="drawer-titles"><h2 id="drawerTitle">My Cart</h2><p class="drawer-sub" id="drawerSub"></p></div>
+      <div class="drawer-tools" id="drawerTools"></div>
+      <button class="icon-btn drawer-x" type="button" data-act="close" aria-label="Close">
         <svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>
       </button>
     </div>
@@ -304,6 +318,12 @@
       <label class="field field-pin"><span class="field-label">PIN code</span>
         <input id="pinInput" class="input" inputmode="numeric" maxlength="6" placeholder="600125" autocomplete="postal-code" />
       </label>
+      <fieldset class="addr-labels">
+        <legend class="field-label">Save as</legend>
+        <label><input type="radio" name="addrLabel" value="Home" checked /><span><svg class="ic ic-sm" aria-hidden="true"><use href="#i-home"/></svg>Home</span></label>
+        <label><input type="radio" name="addrLabel" value="Work" /><span><svg class="ic ic-sm" aria-hidden="true"><use href="#i-store"/></svg>Work</span></label>
+        <label><input type="radio" name="addrLabel" value="Other" /><span><svg class="ic ic-sm" aria-hidden="true"><use href="#i-pin"/></svg>Other</span></label>
+      </fieldset>
       <p class="field-err" id="locErr" role="alert"></p>
       <div class="actions-row">
         <button type="button" class="btn btn-secondary" data-act="close-dialog">Cancel</button>

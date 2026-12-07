@@ -78,7 +78,7 @@ test('checkout (cash on delivery): address detected, one delivery charge, sent o
   const { page, errors } = await newPage();
   await page.goto(server.base + '/');
   await acceptDetectedAddress(page);
-  assert.equal(await page.textContent('#locEta'), '15 minutes');
+  assert.equal(await page.textContent('#locEta'), '15 mins');
   assert.equal(await page.textContent('#addrArea'), 'Mugalivakkam');
 
   // Cart: a packaged item × 2 and 500 g of a loose vegetable.
@@ -96,8 +96,8 @@ test('checkout (cash on delivery): address detected, one delivery charge, sent o
   const items = round2(pack.price * 2 + loose.price * 0.5);
   const total = round2(items + 30.9); // Mugalivakkam: ₹10.90 delivery cost + ₹20 store fee, shown as one charge
   await page.click('#cartBtn');
-  await page.waitForFunction(() => /Delivery charge\s+₹30\.90/.test(document.querySelector('.bill').innerText));
-  assert.match(await page.innerText('.bill'), rx(`Grand total\n${inr(total)}`));
+  await page.waitForFunction(() => /Delivery fee\s+₹30\.90/.test(document.querySelector('.bill').innerText));
+  assert.match(await page.innerText('.bill'), rx(`To pay\n${inr(total)}`));
   assert.doesNotMatch(await page.innerText('#drawer'), /store fee|handling|courier cost/i);
 
   await page.click('input[name=pay][value=cod]');
@@ -211,11 +211,11 @@ test('owner sets free delivery in the dashboard; the cart shows FREE delivery at
     await page.waitForFunction(t => document.querySelector('#listTitle').textContent.includes(t), item.name);
     await page.click(`#grid [data-inc="${item.id}"]`);
     await page.click('#cartBtn');
-    await page.waitForFunction(() => /for free delivery/.test(document.querySelector('#drawerBody').innerText));
-    assert.match(await page.innerText('.hint'), rx(`Add items worth ${inr(round2(100 - item.price))} more`));
+    await page.waitForFunction(() => /to get FREE delivery/.test(document.querySelector('#drawerBody').innerText));
+    assert.match(await page.innerText('.hint'), rx(`Add ${inr(round2(100 - item.price))} more to get FREE delivery`));
     await page.click(`#drawerBody [data-inc="${item.id}"]`); // now at or over ₹100
-    await page.waitForFunction(() => /Delivery charge\s+₹30\.90\s*FREE/.test(document.querySelector('.bill').innerText));
-    assert.match(await page.innerText('#dealBar'), /You get FREE delivery/);
+    await page.waitForFunction(() => /Delivery fee\s+₹30\.90\s*FREE/.test(document.querySelector('.bill').innerText));
+    assert.match(await page.innerText('#dealBar'), /FREE delivery unlocked/);
     assert.deepEqual(errors, []);
   } finally {
     await owner.page.fill('#setFree', '');
@@ -265,7 +265,7 @@ test('phone screen: checkout works without sideways scrolling', { skip }, async 
   await acceptDetectedAddress(page);
   await page.click('#shelves [data-inc] >> nth=0');
   await page.click('#cartBar');
-  await page.waitForFunction(() => /Delivery charge\s+₹[\d.]+/.test(document.querySelector('.bill').innerText));
+  await page.waitForFunction(() => /Delivery fee\s+₹[\d.]+/.test(document.querySelector('.bill').innerText));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   assert.deepEqual(errors, []);
 });
@@ -283,7 +283,7 @@ test('home screen: section tabs, featured tiles, category pictures, free-deliver
     await page.waitForSelector('#locDialog[open]'); // first visit asks for the address; close it
     await page.keyboard.press('Escape');
     assert.ok(await page.locator('#featRail .feat').count() >= 3, 'featured tiles for stocked categories');
-    assert.match(await page.innerText('#dealBar'), /Get FREE delivery\s+on orders of ₹199 or more/);
+    assert.match(await page.innerText('#dealBar'), /Shop for ₹199\s+Unlock FREE delivery/);
 
     // Every category picture is served by the shop and loads.
     await page.evaluate(async () => {
@@ -301,8 +301,8 @@ test('home screen: section tabs, featured tiles, category pictures, free-deliver
     assert.equal(await page.getAttribute('.qtab.on', 'data-qtab'), 'beauty');
 
     // A featured tile opens its category; the back button returns home.
-    const first = await page.getAttribute('#featRail .feat >> nth=0', 'data-tab');
-    await page.click('#featRail .feat >> nth=0');
+    const first = await page.getAttribute('#featRail .feat:not(.feat-deals) >> nth=0', 'data-tab');
+    await page.click('#featRail .feat:not(.feat-deals) >> nth=0');
     assert.equal(await page.textContent('#listTitle'), await page.evaluate(id => deptById[id].name, first));
     await page.click('.back-btn');
     assert.equal(await page.isVisible('#home'), true);
@@ -318,7 +318,7 @@ test('home screen: section tabs, featured tiles, category pictures, free-deliver
     // Adding to cart from a category page: the cart button appears and the bar counts down to free delivery.
     await page.click('#grid [data-inc] >> nth=0');
     assert.equal(await page.isVisible('#cartBar'), true);
-    assert.match(await page.innerText('#dealBar'), /(more for FREE delivery|You get FREE delivery)/);
+    assert.match(await page.innerText('#dealBar'), /(Shop for ₹[\d.]+ more|FREE delivery unlocked)/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     assert.deepEqual(errors, []);
   } finally {
@@ -369,7 +369,7 @@ test('a seller registers from the shop footer, pays the fee, adds a product with
   await page.waitForSelector('#locDialog[open]');
   await page.keyboard.press('Escape');
   // Seller links appear only in the footer's "Get to Know Us" column.
-  assert.match(await page.innerText('.footer-know'), /Get to Know Us\s+About Kripfresh\s+Contact\s+Sell on Kripfresh\s+Seller sign in/);
+  assert.match(await page.innerText('.footer-know'), /Get to Know Us\s+About Kripfresh\s+Help & support\s+Contact\s+Sell on Kripfresh\s+Seller sign in/);
   assert.equal(await page.locator('main a[href^="/seller"]').count(), 0, 'no seller links above the footer');
   await page.click('.footer-know [data-act="about"]');
   await page.waitForSelector('#aboutDialog[open]');
@@ -429,7 +429,7 @@ test('a seller registers from the shop footer, pays the fee, adds a product with
   await shop.page.keyboard.press('Escape');
   await shop.page.fill('#search', 'paneer');
   await shop.page.waitForSelector('#grid .card');
-  assert.match(await shop.page.innerText('#grid .card'), /Fresh Paneer 200g[\s\S]*₹90/);
+  assert.match(await shop.page.innerText('#grid .card'), /₹90[\s\S]*Fresh Paneer 200g/);
   // Tapping the product shows its page with every detail, and it can be added from there.
   await shop.page.click('#grid .card .card-open');
   await shop.page.waitForSelector('#productDialog[open] .pd-list');
@@ -573,7 +573,7 @@ test('admin offers in the shop: announcement, festival banner, offer tile, and a
   await page.waitForFunction(() => /Coupon FLAT5/.test(document.querySelector('.bill').innerText));
   const festival = round2(price * 0.1);
   const total = round2(price - festival - Math.min(5, price - festival) + 30.9);
-  assert.match(await page.innerText('.bill'), rx(`Grand total\n${inr(total)}`));
+  assert.match(await page.innerText('.bill'), rx(`To pay\n${inr(total)}`));
 
   await page.click('input[name=pay][value=cod]');
   await page.click('#drawerFoot .pay');
@@ -585,4 +585,53 @@ test('admin offers in the shop: announcement, festival banner, offer tile, and a
   assert.match(await page.innerText('#drawerBody'), rx(inr(total)));
   assert.deepEqual(errors, []);
   await put('/api/staff/festivals', { festivals: [] });
+});
+
+test('phone: wishlist, filters, search screen, profile and help pages (Back steps through each)', { skip }, async () => {
+  const { page, errors } = await newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(server.base + '/');
+  await acceptDetectedAddress(page);
+  await page.waitForFunction(() => !document.querySelector('#locDialog').open);
+
+  // the heart saves a product; the wishlist page shows it
+  const id = await page.getAttribute('#heroRail [data-wish] >> nth=0', 'data-wish');
+  await page.click('#heroRail [data-wish] >> nth=0');
+  assert.equal(await page.getAttribute(`#heroRail [data-wish="${id}"]`, 'aria-pressed'), 'true');
+
+  // a category page: title bar, then a price filter from the sheet
+  await page.click('#catGrid .tile[data-tab="veg"]');
+  assert.equal(await page.isVisible('#hdrTitle'), true);
+  const all = await page.locator('#grid .card').count();
+  await page.click('#fchips [data-act="filter"] >> nth=0');
+  await page.click('input[name=f-under][value="49"]');
+  assert.match(await page.textContent('#filterApply'), /Show \d+ products?/);
+  await page.click('#filterApply');
+  const cheap = await page.evaluate(() => [...document.querySelectorAll('#grid .card')].map(c => byId[c.dataset.pid].price));
+  assert.ok(cheap.length < all && cheap.every(p => p <= 49), 'only products under ₹49');
+
+  // the search screen: popular searches run a search and are remembered
+  await page.click('.bnav-item[data-nav="home"]');
+  await page.click('#search');
+  await page.waitForSelector('#searchPanel:not([hidden])');
+  await page.click('#searchPanel [data-q="milk"]');
+  await page.waitForFunction(() => /milk/.test(document.querySelector('#listTitle').textContent));
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage['krip.recent'])), ['milk']);
+
+  // profile → wishlist and help; Back goes Help → Profile → shop
+  await page.click('.bnav-item[data-nav="home"]');
+  await page.click('#accountBtn');
+  assert.equal(await page.textContent('#drawerTitle'), 'Profile');
+  await page.click('.pf-tile[data-page="wish"]');
+  assert.equal(await page.locator(`#drawerBody .card[data-pid="${id}"]`).count(), 1, 'the hearted product is in the wishlist');
+  await page.click('[data-act="drawer-back"]');
+  await page.waitForFunction(() => document.querySelector('#drawerTitle').textContent === 'Profile');
+  await page.click('.pf-tile[data-page="help"]');
+  assert.match(await page.innerText('#drawerBody'), /here to help[\s\S]*Frequently asked questions/);
+  await page.goBack();
+  await page.waitForFunction(() => document.querySelector('#drawerTitle').textContent === 'Profile');
+  await page.goBack();
+  await page.waitForFunction(() => !document.querySelector('#drawer').classList.contains('open'));
+  assert.equal(await page.isVisible('#home'), true);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  assert.deepEqual(errors, []);
 });
