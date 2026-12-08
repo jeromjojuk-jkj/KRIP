@@ -457,7 +457,7 @@ function renderPromos() {
   $('#home').dataset.off = Object.keys(tx.sections).filter(k => !tx.sections[k]).join(' ');
   if (fresh) {
     $('#searchChip').dataset.tab = fresh;
-    $('#searchChipPic').innerHTML = `<img src="${esc(deptById[freshDepts()[0]].img)}" alt="">`;
+    $('#searchChipPic').innerHTML = `<img src="${esc(freshDept(freshDepts()[0]).img)}" alt="">`;
   }
   renderExplore();
   renderOfferCards();
@@ -475,8 +475,15 @@ function freeText(s) {
   if (t) return s.replaceAll('{free}', inr(t));
   return s.split(/(?<=[.!?])\s+/).filter(x => !x.includes('{free}')).join(' ');
 }
-const FRESH = ['veg', 'fruits', 'exotics', 'freshjuice'];
-const freshDepts = () => FRESH.filter(id => byDept[id]?.length);
+// The Fresh store: only fresh produce and eggs. No bread, snacks, juices or anything packaged or cooked.
+const FRESH = ['veg', 'fruits', 'exotics', 'eggs'];
+const NOT_FRESH = /\b(bread|bun|buns|burger|sandwich|pizza|cake|cakes|biscuits?|cookies?|chips|wafers?|juice|jam|pickle|sauce|ketchup|frozen|dried|dry|powder|mix|noodles?|nood|pasta|roll|rolls|samosa|puffs?|fries|nuggets|candied|canned|tinned|syrup|squash|crush|chutney|papad|namkeen|snacks?)\b/i;
+// Eggs to cook with (hen, country, quail…), wherever they are listed; not egg masala, egg noodles or an egg shampoo.
+const isEgg = p => /\beggs?\b/i.test(p.name) && deptById[p.dept]?.group === 'grocery'
+  && !/eggless|masala|curry|nood|milk|white|chik|kim'?s/i.test(p.name) && !NOT_FRESH.test(p.name);
+const freshOf = id => (id === 'eggs' ? PRODUCTS.filter(isEgg) : (byDept[id] || []).filter(p => !NOT_FRESH.test(p.name) && !isEgg(p)));
+const freshDept = id => deptById[id] || { id, name: 'Eggs', short: 'Eggs', img: deptById.dairy?.img };
+const freshDepts = () => FRESH.filter(id => freshOf(id).length);
 const freshTab = () => (freshDepts().length ? 'fresh' : '');
 const waLink = n => `https://wa.me/${esc(String(n).replace(/[^0-9]/g, '').replace(/^(91)?/, '91'))}`;
 
@@ -626,9 +633,9 @@ function listingFor() {
   if (tab === 'again') return { list: boughtList(), title: 'Buy again', side: null };
   if (tab === 'fresh' || tab.startsWith('fresh:')) {
     const scope = tab.split(':')[1];
-    let list = (scope ? [scope] : freshDepts()).flatMap(id => byDept[id] || []);
+    let list = (scope ? [scope] : freshDepts()).flatMap(freshOf);
     if (q) { const hits = new Set(searchProducts(q)); list = list.filter(p => hits.has(p)); }
-    return { list, title: scope ? deptById[scope].name : 'Fresh store', side: 'fresh' };
+    return { list, title: scope ? freshDept(scope).name : 'Fresh store', side: 'fresh' };
   }
   if (tab.startsWith('under:')) {
     const n = +tab.split(':')[1];
@@ -691,8 +698,8 @@ function renderListing() {
         <span class="sl-pic">${pic}</span><span class="sl-name">${esc(name)}</span><span class="sl-count">${n.toLocaleString('en-IN')}</span>
       </button>`;
     const ids = freshDepts();
-    $('#sideNav').innerHTML = link('fresh', 'All fresh', catPic(deptById[ids[0]]), ids.reduce((s, id) => s + byDept[id].length, 0)) +
-      ids.map(id => link(`fresh:${id}`, deptById[id].short || deptById[id].name, catPic(deptById[id]), byDept[id].length)).join('');
+    $('#sideNav').innerHTML = link('fresh', 'All fresh', catPic(freshDept(ids[0])), ids.reduce((s, id) => s + freshOf(id).length, 0)) +
+      ids.map(id => link(`fresh:${id}`, freshDept(id).short || freshDept(id).name, catPic(freshDept(id)), freshOf(id).length)).join('');
   } else if (side) {
     $('#sideNav').innerHTML = deptsIn(side).filter(d => byDept[d.id].length).map(d => `
       <button type="button" class="side-link${d.id === tab ? ' on' : ''}" data-tab="${d.id}" aria-current="${d.id === tab ? 'page' : 'false'}">
