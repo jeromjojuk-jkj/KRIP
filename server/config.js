@@ -106,6 +106,12 @@ function loadConfig(env = process.env) {
       nominatimUrl: env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org',
       contactEmail: env.NOMINATIM_EMAIL || '', // Nominatim asks heavy users to identify themselves
     },
+    // Madhuram Pazhamudhir Solai's product feed, listed under their seller account. Off unless MPS_API_KEY is set.
+    mps: {
+      key: env.MPS_API_KEY || '',
+      url: env.MPS_API_URL || 'https://madhurampazhamudhirsolai.com/api/v1',
+      seller: /^[a-z0-9_]{3,30}$/.test(env.MPS_SELLER || '') ? env.MPS_SELLER : 'madhuram',
+    },
     // Test-only endpoints (simulate a payment). Never on in production.
     mockControls: !production && env.KRIP_MOCK_CONTROLS !== '0',
   };

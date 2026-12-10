@@ -1122,6 +1122,32 @@
       $('#hlChecks').innerHTML = '';
     }
   }
-  VIEW_HOOKS.health = loadHealth;
+  const when = iso => new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+  function mpsWords(s) {
+    const c = s.counts;
+    const parts = [s.error ? `Last sync failed: ${s.error}.` : s.okAt ? `Last synced ${when(s.okAt)}.` : 'Not synced yet.'];
+    if (c) parts.push(`${num(c.listed)} products listed.`, c.duplicates ? `${num(c.duplicates)} skipped because Kripfresh already sells them.` : '',
+      c.noPhoto ? `${num(c.noPhoto)} in stock have no photo yet, so they are not shown.` : '');
+    return parts.filter(Boolean).join(' ');
+  }
+  async function loadMps() {
+    try {
+      const s = await api('/api/staff/mps');
+      $('#mpsPanel').hidden = !s.on;
+      if (s.on) $('#mpsNote').textContent = mpsWords(s);
+    } catch { $('#mpsPanel').hidden = true; }
+  }
+  $('#mpsSync').addEventListener('click', async () => {
+    const b = $('#mpsSync');
+    b.disabled = true; b.textContent = 'Syncing…';
+    try {
+      const s = await api('/api/staff/mps/sync', { method: 'POST', body: {} });
+      $('#mpsNote').textContent = mpsWords(s);
+      toast(s.error ? 'The sync did not finish' : 'Products synced');
+      loadHealth();
+    } catch (e) { toast(e.message); }
+    finally { b.disabled = false; b.textContent = 'Sync now'; }
+  });
+  VIEW_HOOKS.health = () => { loadHealth(); loadMps(); };
   $('#hlRefresh').addEventListener('click', loadHealth);
 })();

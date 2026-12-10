@@ -20,6 +20,7 @@ const { createGeocoder } = require('./geocode');
 const O = require('./orders');
 const OF = require('./offers');
 const I = require('./insights');
+const { createMpsFeed } = require('./mps-feed');
 
 const FINAL = ['delivered', 'cancelled'];
 const SETTINGS_FRESH_MS = 5000; // each copy of the server re-reads the owner's settings at least this often
@@ -68,6 +69,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   const limits = createLimits(store);
   const payments = createPayments(config.payments, fetchImpl);
   const geocoder = createGeocoder(config.geocoder, fetchImpl);
+  const mps = createMpsFeed({ config, store, catalog, fetchImpl, log, onChange: () => freshProducts(true) });
 
   let cachedSettings = null;
   async function settings() {
@@ -1182,6 +1184,22 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (!b64) throw new HttpError(404, 'No photo');
     return new RawReply(info.type, Buffer.from(b64, 'base64'), { 'Cache-Control': 'public, max-age=31536000, immutable' });
   }, { sites: ['shop', 'admin', 'vendor'] });
+  // Photos of Madhuram Pazhamudhir Solai's products: fetched from their website once, then kept by the browser and
+  // Vercel's cache (their guide asks shops not to link to their photos directly).
+  route('GET', '/api/mps-photos/:id', async ({ params }) => {
+    const p = /^\d{1,9}$/.test(params.id) ? await store.getProduct('mps' + params.id) : null;
+    const got = p ? await mps.photo(p).catch(() => null) : null;
+    if (!got) throw new HttpError(404, 'No photo');
+    return new RawReply(got.type, got.body, { 'Cache-Control': 'public, max-age=31536000, s-maxage=31536000, immutable' });
+  }, { sites: ['shop', 'admin', 'vendor'] });
+
+  // ---------- admin: Madhuram Pazhamudhir Solai's product feed ----------
+  route('GET', '/api/staff/mps', async () => mps.status(), { staff: 'owner' });
+  route('POST', '/api/staff/mps/sync', async () => {
+    if (!mps.on) throw new HttpError(400, 'The product feed is off: add MPS_API_KEY in Vercel and redeploy');
+    const r = await mps.run({ force: true });
+    return { ...await mps.status(), result: r };
+  }, { staff: 'owner' });
 
   // ---------- admin: listing review ----------
   route('GET', '/api/staff/listings/review', async () => {
@@ -1523,6 +1541,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     [/^POST \/api\/staff\/security\/mfa\/start$/, 'Started setting up two-step sign-in'],
     [/^POST \/api\/staff\/notifications\/seen$/, 'Read the notifications'],
     [/^PUT \/api\/staff\/roadmap$/, 'Changed the roadmap'],
+    [/^POST \/api\/staff\/mps\/sync$/, 'Synced Madhuram Pazhamudhir Solai products'],
   ];
   function audit(staff, site, method, pathname) {
     const key = `${method} ${pathname}`;
@@ -2080,6 +2099,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         note: config.sites.admin.host || (config.vercel ? 'ADMIN_HOST is not set' : `Port ${boundPorts.admin || config.sites.admin.port}`) },
       { name: 'Password reset setting', ok: !config.staff.ownerReset, warn: Boolean(config.staff.ownerReset),
         note: config.staff.ownerReset ? 'KRIP_RESET_OWNER_PASSWORD is still set: remove it now that you can sign in' : 'Not set (good)' },
+      ...(mps.on ? [await mps.status().then(s => ({ name: `${s.shopName} products`, ok: !s.error, warn: Boolean(s.error) || !s.okAt,
+        note: s.error ? `Last sync failed: ${s.error}` : s.okAt ? `${(s.counts?.listed ?? 0).toLocaleString('en-IN')} listed · synced ${new Date(s.okAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}` : 'Not synced yet' }))] : []),
       { name: 'Products in the shop', ok: catalog.products.size > 0, warn: catalog.products.size === 0, note: `${catalog.products.size.toLocaleString('en-IN')} listed` },
     ];
     return {
@@ -2121,6 +2142,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       }
       if (pathname === '/data/products.js' && (req.method === 'GET' || req.method === 'HEAD')) {
         await ready;
+        await mps.maybeRun();
         await freshProducts();
         const body = Buffer.from(catalog.script());
         res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Content-Length': body.length,
@@ -2173,7 +2195,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
 
   const listening = (site, port) => { boundPorts[site] = port; };
 
-  return { handle, listening, ready, store, payments, sessions, catalog, config };
+  return { handle, listening, ready, store, payments, sessions, catalog, config, mps };
 }
 
 module.exports = { createApp };

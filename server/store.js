@@ -88,6 +88,7 @@ function createFileStore(file) {
     async listProducts() { return Object.values(data.products).map(copy); },
     async getProduct(id) { return copy(data.products[id]); },
     async putProduct(p) { data.products[p.id] = copy(p); save(); },
+    async putProducts(list) { for (const p of list) data.products[p.id] = copy(p); save(); },
     async deleteProduct(id) { delete data.products[id]; delete data.photos.index[id]; delete data.photos.files[id]; delete data.stock.out[id]; save(); },
 
     // Product photos the shop uploaded or hid: index { id: { v, type, hidden, at, by } }, files { id: base64 }.
@@ -227,6 +228,11 @@ function createRedisStore({ url, token, prefix = 'krip:' }, fetchImpl = fetch) {
     async listProducts() { return Object.values(hash(await cmd('HGETALL', k('products')))); },
     async getProduct(id) { return parse(await cmd('HGET', k('products'), id)); },
     async putProduct(p) { await cmd('HSET', k('products'), p.id, JSON.stringify(p)); },
+    async putProducts(list) {
+      for (let i = 0; i < list.length; i += 100) {
+        await cmd('HSET', k('products'), ...list.slice(i, i + 100).flatMap(p => [p.id, JSON.stringify(p)]));
+      }
+    },
     async deleteProduct(id) {
       await pipe([['HDEL', k('products'), id], ['HDEL', k('photos'), id], ['DEL', k(`photo:${id}`)], ['HDEL', k('stock:out'), id]]);
     },

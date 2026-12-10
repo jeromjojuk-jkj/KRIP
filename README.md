@@ -70,6 +70,17 @@ Products live in the database. `data/products.js` only names the 29 categories a
 
 The owner sets the fee in **Settings → Sellers** (0 makes registration free). A seller who pays at the shop instead can be marked **Fee paid** (or **Waive fee**) in the admin portal.
 
+### Madhuram Pazhamudhir Solai's products (product feed)
+
+With `MPS_API_KEY` set (in Vercel: Settings → Environment Variables, Production), the shop lists Madhuram Pazhamudhir Solai's products from their product API, under the seller account **madhuram** ("Madhuram Pazhamudhir Solai"). The server makes that account by itself on the first sync: approved, no registration fee. Seller commission and Seller payouts apply to it like any other seller.
+
+- **What is listed:** every product they have in stock, at their price (GST and today's offer included). If their price is ever above the MRP, the MRP is charged. Products sold by weight are sold per kg. Products without a photo are not shown until they add one.
+- **No doubles:** a product Kripfresh already sells (the same barcode, or the same name) is not added again. Existing products are not changed.
+- **Updates by itself:** all products every 15 minutes, stock and prices every 5 minutes, checked when customers open the shop. A product that sells out or leaves their list is taken off the shop. If their API fails or suddenly lists nothing, the products already listed stay.
+- **Photos** are fetched from their website once and then kept by the browser and Vercel's cache (their guide asks shops not to link to their photos directly).
+- **Admin:** System health shows when it last synced and how many products are listed, with a **Sync now** button. To pause the whole feed, suspend the **madhuram** seller in Sellers, or remove `MPS_API_KEY` and redeploy.
+- **Orders** with their products show in the admin portal's Orders like any seller's. The account has no password anyone knows, so nobody signs in to it.
+
 **What a seller can do** (seller portal):
 - **Home:** orders to prepare, orders today, sales this month, the balance due to them, products live and out of stock, a getting-started checklist, recent orders and low stock.
 - **Products:** add a product with a **photo** (required), name, category, selling price, MRP, pack size and an optional **stock quantity**, or mark it as sold loose by the kg. Change any of these later, delete, or mark out of stock / back in stock. Up to 2,000 products per seller.
