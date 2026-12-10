@@ -780,3 +780,21 @@ button.todo:hover { background: var(--canvas); }
 .handoff-line > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; flex: 1; min-width: 0; }
 .hl-track { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: 999px; background: var(--brand-tint); color: var(--brand-deep); font-weight: 600; font-size: 12px; text-decoration: none; }
 @media (max-width: 560px) { .hf-grid { grid-template-columns: 1fr; } }
+
+/* shop location field (seller portal) */
+.loc-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.loc-row .input { flex: 1 1 180px; min-width: 0; }
+.loc-row .btn { flex: 0 0 auto; }
+
+/* add a product: find it in Kripfresh's list first */
+.find-dlg .modal-body { display: grid; gap: 12px; }
+.fd-list { display: grid; gap: 8px; max-height: 50vh; overflow: auto; }
+.fd-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.fd-row .mp-photo { width: 48px; height: 48px; aspect-ratio: 1; }
+.fd-row b { display: block; overflow-wrap: anywhere; }
+.fd-sell { display: grid; gap: 12px; }
+.fd-pick { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--canvas); }
+.fd-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.fd-new { justify-self: start; }
+.alert-btn { white-space: nowrap; }
+@media (max-width: 560px) { .alert-btn { padding-inline: 10px; font-size: 12px; } }

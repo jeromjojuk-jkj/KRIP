@@ -5,15 +5,17 @@ const P = require('../pricing.js');
 
 function createQuoter({ catalog, getSettings }) {
   /** @returns full internal quote (server use) — see customerView() for what a browser may see. */
-  async function quote({ areaId, merchandise }) {
+  // km: the road distance of this delivery (from the store, or the farthest store of a split order).
+  async function quote({ areaId, merchandise, km }) {
     const area = catalog.areas.get(areaId);
     if (!area) return null;
     const settings = await getSettings();
-    const q = P.deliveryQuote({ km: area.km, merchandise }, settings.pricing);
+    const dist = Number.isFinite(km) ? km : area.km;
+    const q = P.deliveryQuote({ km: dist, merchandise }, settings.pricing);
     return {
       ...q,
-      area: { id: area.id, name: area.name, km: area.km },
-      etaMinutes: P.etaMinutes(area.km),
+      area: { id: area.id, name: area.name, km: dist },
+      etaMinutes: P.etaMinutes(dist),
       amountToFreeDelivery: P.amountToFreeDelivery(merchandise, settings.pricing),
     };
   }

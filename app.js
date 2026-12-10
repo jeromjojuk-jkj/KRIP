@@ -96,6 +96,22 @@ let cart = store.get('krip.cart', {});        // { productId: qty } — qty is p
 let cartOrder = store.get('krip.cartOrder', []); // product ids in the order they were added (object keys that look
                                                  // like numbers are always listed in numeric order, not insertion order)
 let area = areaById.get(store.get('krip.area', null)) || null;          // chosen Chennai locality
+// Many supermarkets: the customer's area goes to the server in a cookie, so the products, prices and stock shown
+// come from the stores near them. When a different set of stores serves the new area, the product list reloads.
+function setAreaCookie(id) { try { document.cookie = `krip_area=${encodeURIComponent(id)}; path=/; max-age=31536000; samesite=lax`; } catch { /* cookies off */ } }
+async function followArea() {
+  if (!area || !ONLINE) return;
+  setAreaCookie(area.id);
+  const cov = CATALOG.coverage;
+  if (!cov || cov.areaId === area.id) return;
+  try {
+    const now = await api(`/api/coverage?areaId=${encodeURIComponent(area.id)}`);
+    if (now.storeKey === cov.storeKey) return;
+    if (sessionStorage.getItem('krip.reloadedFor') === area.id) return; // once per area, never in a loop
+    sessionStorage.setItem('krip.reloadedFor', area.id);
+    location.reload();
+  } catch { /* offline: keep what is shown */ }
+}
 let addrLine = store.get('krip.addrLine', store.get('krip.addr', ''));  // house / street (older versions kept one free-text address)
 let addrPin = store.get('krip.addrPin', '');                            // 6-digit PIN code (for the rider)
 let addrGeo = store.get('krip.addrGeo', null);                          // { lat, lon } when the customer let us detect it
@@ -285,6 +301,12 @@ const maxOff = list => list.reduce((m, p) => Math.max(m, pct(p)), 0);
 
 function renderHome() {
   const cfg = HOME[qtab] || HOME.all;
+  const noStore = $('#noStore');
+  if (noStore) {
+    const none = Boolean(area && CATALOG.coverage && CATALOG.coverage.areaId === area.id && CATALOG.coverage.stores === 0);
+    noStore.hidden = !none;
+    if (none) noStore.innerHTML = `<b>We don't deliver to ${esc(area.name)} yet</b><span>Kripfresh is coming to more areas soon. Try another delivery address.</span>`;
+  }
   const groups = qtab === 'all' ? GROUPS.map(g => g.id) : [qtab];
   const inScope = p => qtab === 'all' || deptById[p.dept].group === qtab;
   const scoped = PRODUCTS.filter(inScope);
@@ -1776,6 +1798,7 @@ function useAddress(i) {
 }
 function saveAddress() {
   store.set('krip.area', area.id);
+  followArea();
   store.set('krip.addrLine', addrLine);
   store.set('krip.addrPin', addrPin);
   store.set('krip.addrGeo', addrGeo);
@@ -2546,6 +2569,7 @@ if (window.ResizeObserver) new ResizeObserver(() => layoutVars()).observe($('#hd
 // ---------- Init ----------
 renderQtabs();
 renderHome();
+followArea();
 renderView();
 renderHeader();
 renderCartSummary();

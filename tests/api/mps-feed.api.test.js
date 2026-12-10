@@ -19,7 +19,7 @@ async function startFeed() {
       item(2, 'Tomato', 'veg', 28, null, { unit: 'kg' }), // Kripfresh already sells "Tomato"
       item(3, 'Carrot Ooty', 'veg', 80, null, { unit: 'kg' }),
       item(4, 'No Photo Thing', 'staples', 50, 55, { image: null }),
-      item(5, 'Sunfeast Marie 250g', 'biscuits', 40, 45, { barcodes: [{ code: '8901725000001', qty: 1 }] }), // same barcode as a Kripfresh product
+      item(5, 'Sunfeast Marie 250g', 'biscuits', 42, 45, { barcodes: [{ code: '8901725000001', qty: 1 }] }), // same barcode as a Kripfresh product
       item(6, 'Odd Price Ghee 200ml', 'dairy', 120, 100),
       item(7, 'Some Unknown Section', 'nosuchsection', 10, 10),
     ],
@@ -45,7 +45,7 @@ async function startFeed() {
   return feed;
 }
 
-test('the feed lists in-stock products under their seller account, without doubles', async t => {
+test('the feed lists in-stock products under their seller account, mapped to products already listed', async t => {
   const feed = await startFeed();
   const s = await startServer({ MPS_API_KEY: KEY, MPS_API_URL: feed.url });
   t.after(async () => { await s.close(); await feed.close(); });
@@ -58,6 +58,9 @@ test('the feed lists in-stock products under their seller account, without doubl
   assert.match(js.text, /Carrot Ooty/);
   assert.doesNotMatch(js.text, /No Photo Thing|Sunfeast Marie|Some Unknown Section/);
   assert.equal(js.text.match(/"Tomato"/g).length, 1, 'Tomato is listed once (Kripfresh already sells it)');
+  // ...because their Tomato and Marie are mapped to the products already listed (one listing, two stores)
+  assert.equal((await s.app.store.getProduct('mps2')).master, '107');
+  assert.equal((await s.app.store.getProduct('mps5')).master, 'pmarie');
 
   const seller = await s.app.store.getStaff('madhuram');
   assert.equal(seller.role, 'seller');
@@ -77,7 +80,7 @@ test('the feed lists in-stock products under their seller account, without doubl
   await s.login('owner');
   let st = await s.get('/api/staff/mps', { as: 'owner' });
   assert.equal(st.data.on, true);
-  assert.equal(st.data.counts.listed, 3);
+  assert.equal(st.data.counts.listed, 5);
   assert.equal(st.data.counts.duplicates, 2);
   assert.equal(st.data.counts.noPhoto, 1);
   feed.products = feed.products.filter(p => p.id !== 3);
@@ -156,7 +159,7 @@ test('Madhuram Pazhamudhir Solai registers with their own username and password;
 
   const linked = await s.post('/api/staff/mps/seller', { user: 'mps-murugan' }, { as: 'owner' });
   assert.equal(linked.status, 200);
-  assert.equal(linked.data.moved, 4);
+  assert.equal(linked.data.moved, 5);
   assert.equal((await s.app.store.getProduct('mps1')).seller, 'mps-murugan');
   assert.equal(await s.app.store.getStaff('madhuram'), null, 'the account the sync made is gone (it never sold anything)');
   assert.equal((await s.app.store.getStaff('mps-murugan')).feed, 'mps');

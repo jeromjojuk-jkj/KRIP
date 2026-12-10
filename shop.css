@@ -650,3 +650,8 @@ button.promise-card:hover { border-color: var(--brand); }
 .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand-bright); box-shadow: 0 0 0 4px rgba(34, 177, 76, .2); }
 @media (prefers-reduced-motion: no-preference) { .live-dot { animation: livepulse 1.6s ease-in-out infinite; } }
 @keyframes livepulse { 50% { box-shadow: 0 0 0 7px rgba(34, 177, 76, .08); } }
+
+/* many stores: the customer's area has no store in range */
+.no-store { display: grid; gap: 2px; margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; background: #fff7e6; color: #7a4b00; border: 1px solid #f3d9a4; }
+.no-store b { font-size: 15px; }
+.no-store span { font-size: 13px; }

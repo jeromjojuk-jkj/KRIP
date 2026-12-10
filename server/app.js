@@ -21,6 +21,7 @@ const O = require('./orders');
 const OF = require('./offers');
 const I = require('./insights');
 const { createMpsFeed } = require('./mps-feed');
+const M = require('./market');
 
 const FINAL = ['delivered', 'cancelled'];
 const SETTINGS_FRESH_MS = 5000; // each copy of the server re-reads the owner's settings at least this often
@@ -120,7 +121,46 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (!force && Date.now() - productsAt < SETTINGS_FRESH_MS) return;
     const [list, staff] = await Promise.all([store.listProducts(), store.listStaff()]);
     catalog.setProducts(list.filter(p => listed(p, staff)));
+    staffNow = staff;
+    market = M.createMarket({ products: [...catalog.products.values()], staff, shopSeller: SHOP_SELLER, radiusKm: radiusOf(await settings()) });
     productsAt = Date.now();
+  }
+  let staffNow = {};
+  let market = M.createMarket({ products: [], staff: {}, shopSeller: SHOP_SELLER });
+  const radiusOf = s => (Number(s?.radiusKm) > 0 ? Number(s.radiusKm) : M.DEFAULT_RADIUS_KM);
+
+  // ---------- many stores: which store serves which product for a customer ----------
+  // The customer's area travels in a cookie (set by the shop when they choose where to deliver), so the product
+  // list, the product page and stock all show the nearest store's offer. Before an area is chosen: the shop's area.
+  async function areaFor(req, areaId) {
+    const a = catalog.areas.get(String(areaId || parseCookies(req?.headers?.cookie || '').krip_area || ''));
+    if (a) return a;
+    const s = await settings();
+    return { id: '', name: '', km: 0, lat: s.pickup.lat, lon: s.pickup.lon };
+  }
+  /** The customer-facing id of a product: its group (the same item sold by several stores). */
+  const keyOfId = id => (catalog.products.has(String(id)) ? M.groupOf(catalog.products.get(String(id))) : String(id));
+  const nameOfKey = key => market.groups.get(key)?.[0]?.name || 'An item';
+  /** Customer cart lines (group ids) to the stores' products that serve them. */
+  function routeCart(items, area, out) {
+    if (!Array.isArray(items) || !items.length) throw new HttpError(400, 'Your cart is empty');
+    const back = {};
+    const routed = items.map(({ id, qty } = {}) => {
+      const key = keyOfId(id);
+      if (!market.groups.has(key)) throw new HttpError(409, 'An item in your cart is no longer available. Please remove it and try again.', { unavailable: [String(id)] });
+      const o = market.offerFor(key, area, out);
+      if (!o) throw new HttpError(409, `Sorry, ${nameOfKey(key)} is not delivered to ${area.name || 'your area'}. Please remove it to continue.`, { unavailable: [String(id)] });
+      back[o.p.id] = String(id);
+      return { id: o.p.id, qty };
+    });
+    return { routed, back };
+  }
+  /** Road km of the delivery: the farthest store in the order. */
+  const deliveryKm = (items, area) => Math.max(0, ...[...new Set(items.map(i => i.seller))].map(u => market.reach(u, area).km));
+  /** Out-of-stock products as the customer sees them (group ids, for their area). */
+  async function outKeysFor(area) {
+    const out = new Set(await outIds());
+    return market.offersFor(area, out).filter(o => !o.inStock).map(o => o.key);
   }
 
   // ---------- seller approval and listing review ----------
@@ -278,19 +318,26 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   const codOn = s => !payments || s.cod !== false;
 
   // ---------- public: storefront ----------
-  route('GET', '/api/config', async () => {
+  route('GET', '/api/config', async ({ req }) => {
     const s = await settings();
     return {
       store: { name: s.pickup.name },
       freeDeliveryThreshold: s.pricing.freeDeliveryThreshold,
       payments: { online: Boolean(payments), provider: payments?.name || null, mode: payments?.mode || null, cod: codOn(s) },
       addressLookup: Boolean(geocoder),
-      outOfStock: await outIds(),
+      outOfStock: await outKeysFor(await areaFor(req)),
       ...OF.publicOffers(s),
     };
   });
 
-  route('GET', '/api/stock', async () => ({ outOfStock: await outIds() }));
+  route('GET', '/api/stock', async ({ req }) => ({ outOfStock: await outKeysFor(await areaFor(req)) }));
+
+  /** Which stores deliver to an area: the shop reloads its product list when this changes. */
+  route('GET', '/api/coverage', async ({ query }) => {
+    const area = catalog.areas.get(String(query.get('areaId') || ''));
+    if (!area) throw new HttpError(400, 'Choose your delivery area');
+    return market.storesFor(area);
+  });
 
   /** The discount on an order: today's festival offer, plus a coupon code if one was typed (and can be used). */
   async function discountOn(merchandise, code, phone) {
@@ -316,10 +363,12 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
 
   route('POST', '/api/quote', async ({ body, ip }) => {
     if (!await limits.hit('quote', ip)) throw new HttpError(429, 'Too many requests, please slow down');
-    const items = Array.isArray(body.items) && body.items.length ? O.pricedItems(body.items, catalog) : [];
+    const area = catalog.areas.get(String(body.areaId || ''));
+    if (!area) throw new HttpError(400, 'Choose your delivery area');
+    const items = Array.isArray(body.items) && body.items.length
+      ? O.pricedItems(routeCart(body.items, area, new Set(await outIds())).routed, catalog) : [];
     const merchandise = items.length ? merchandiseOf(items) : Math.max(0, Number(body.merchandise) || 0);
-    const q = await quoter.quote({ areaId: body.areaId, merchandise });
-    if (!q) throw new HttpError(400, 'Choose your delivery area');
+    const q = await quoter.quote({ areaId: area.id, merchandise, km: items.length ? deliveryKm(items, area) : undefined });
     const phone = String(body.phone || '').replace(/\D/g, '').slice(-10);
     const { discount, couponError } = await discountOn(merchandise, body.coupon, phone);
     return { merchandise, ...quoteForCustomer(q), discount, ...(couponError ? { couponError } : {}) };
@@ -329,20 +378,23 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (!await limits.hit('order', ip)) throw new HttpError(429, 'Too many orders from this connection, please wait a minute');
     const customer = O.validCustomer(body.customer);
     const address = O.validAddress(body.address, catalog);
-    const items = O.pricedItems(body.items, catalog);
+    const area = catalog.areas.get(address.areaId);
+    const out = new Set(await outIds());
+    // each item goes to the nearest store that has it (the order is split when they are different stores)
+    const { routed, back } = routeCart(body.items, area, out);
+    const items = O.pricedItems(routed, catalog);
     const comm = commissionOf(await settings());
     for (const i of items) if (i.seller && i.seller !== SHOP_SELLER) i.commissionPct = pctFor(i.price, comm);
-    const out = new Set(await outIds());
     const gone = items.filter(i => out.has(i.id));
     if (gone.length) {
       throw new HttpError(409, gone.length === 1
         ? `Sorry, ${gone[0].name} is out of stock. Please remove it to continue.`
-        : `Sorry, ${gone.length} items in your cart are out of stock. Please remove them to continue.`, { outOfStock: gone.map(i => i.id) });
+        : `Sorry, ${gone.length} items in your cart are out of stock. Please remove them to continue.`, { outOfStock: gone.map(i => back[i.id] || i.id) });
     }
     for (const i of items) { // counted stock: never sell more than is left
       const left = catalog.products.get(i.id).stock;
       if (left !== null && left !== undefined && i.qty * i.step > left) {
-        throw new HttpError(409, `Sorry, only ${i.kg ? `${left} kg` : left} of ${i.name} left. Please change the quantity.`, { stockLeft: { [i.id]: left } });
+        throw new HttpError(409, `Sorry, only ${i.kg ? `${left} kg` : left} of ${i.name} left. Please change the quantity.`, { stockLeft: { [back[i.id] || i.id]: left } });
       }
     }
     const tip = 0; // no rider tips (orders from before may still carry one)
@@ -353,7 +405,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
 
     const merchandise = merchandiseOf(items);
     const weightKg = weightOf(items);
-    const q = await quoter.quote({ areaId: address.areaId, merchandise });
+    const km = deliveryKm(items, area);
+    const q = await quoter.quote({ areaId: address.areaId, merchandise, km });
     const { discount, couponError } = await discountOn(merchandise, body.coupon, customer.phone);
     if (couponError) throw new HttpError(400, couponError, { couponError });
     const total = P.round2(merchandise - discount.total + q.deliveryCharge + tip);
@@ -370,6 +423,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       delivery: {
         charge: q.deliveryCharge, paidDelivery: q.paidDelivery, free: q.free, courierCost: q.courierCost,
         storeFee: q.storeFee, km: q.area.km,
+        stores: [...new Set(items.map(i => i.seller))].map(u => ({ user: u, name: items.find(i => i.seller === u).sellerName || u, km: market.reach(u, area).km })),
       },
       payment: { method, status: method === 'cod' ? 'cod_due' : 'pending' },
       timeline: [{ status: method === 'online' ? 'awaiting_payment' : 'placed', at: now }],
@@ -693,7 +747,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   const accountView = r => ({
     shopName: r.shopName, name: r.name, phone: r.phone, email: r.email || '', address: r.address || '', pin: r.pin || '',
     gstin: r.gstin || '', fssai: r.fssai || '', payout: { upi: '', holder: '', bank: '', account: '', ifsc: '', ...(r.payout || {}) },
-    createdAt: r.createdAt, feed: Boolean(r.feed), autoMade: Boolean(r.autoMade || r.fee?.note === 'Product feed'),
+    createdAt: r.createdAt, geo: r.geo || null, feed: Boolean(r.feed), autoMade: Boolean(r.autoMade || r.fee?.note === 'Product feed'),
   });
 
   route('GET', '/api/seller/dashboard', async ({ staff }) => {
@@ -760,6 +814,14 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       const v = String(body.phone).replace(/[\s-]/g, '').replace(/^(\+91|0)/, '');
       if (!/^[6-9]\d{9}$/.test(v)) throw new HttpError(400, 'Enter a 10-digit mobile number');
       next.phone = v;
+    }
+    if (body.location !== undefined) {
+      if (String(body.location ?? '').trim() === '' && typeof body.location !== 'object') delete next.geo;
+      else {
+        const geo = M.parseLocation(body.location);
+        if (!geo) throw new HttpError(400, 'Shop location: tap "Use my current location" at the shop, or paste the numbers from Google Maps (like 13.0123, 80.1765)');
+        next.geo = geo;
+      }
     }
     if (body.address !== undefined) next.address = String(body.address).trim().replace(/\s+/g, ' ').slice(0, 200);
     for (const [k, [rx, msg]] of Object.entries(PROFILE_RULES)) {
@@ -866,6 +928,11 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const mine = (await store.listProducts()).filter(p => p.seller === seller).length;
     if (!owner && mine >= 2000) throw new HttpError(409, 'You can list up to 2,000 products');
     const fields = productFields(body);
+    // One list of products for every store: a product Kripfresh already lists is mapped, not added again.
+    const same = [...catalog.products.values()].find(p => M.normName(p.name) === M.normName(fields.name));
+    if (same) {
+      throw new HttpError(409, `Kripfresh already lists "${same.name}". Search for it and tap "Sell this" to add your price and stock.`, { existing: M.groupOf(same) });
+    }
     const photo = photoFrom(body);
     const r = owner ? null : await store.getStaff(staff.user);
     const now = new Date().toISOString();
@@ -878,12 +945,52 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return [201, { product: productView(p, {}) }];
   }
 
+  // ---------- one list of products: a store finds a product Kripfresh already lists and sells it too ----------
+  const catalogueCard = (key, user) => {
+    const list = market.groups.get(key) || [];
+    const p = list.find(x => x.id === key) || list[0];
+    return { key, name: p.name, dept: p.dept, deptName: catalog.departments.find(d => d.id === p.dept)?.name || '', size: p.size || '',
+      kg: Boolean(p.kg), img: imageOf(p), stores: new Set(list.map(x => x.seller)).size, mine: list.some(x => x.seller === user) };
+  };
+  route('GET', '/api/seller/catalogue', async ({ query, staff }) => {
+    const words = M.normName(query.get('q')).split(' ').filter(Boolean);
+    if (!words.length) return { products: [] };
+    const found = [];
+    for (const [key, list] of market.groups) {
+      const name = M.normName(list[0].name);
+      if (!words.every(w => name.includes(w))) continue;
+      found.push({ key, starts: name.startsWith(words[0]) ? 0 : 1, len: name.length });
+      if (found.length > 400) break;
+    }
+    found.sort((a, b) => a.starts - b.starts || a.len - b.len);
+    return { products: found.slice(0, 20).map(f => catalogueCard(f.key, staff.user)) };
+  }, { staff: 'seller' });
+  route('POST', '/api/seller/products/map', async ({ body, staff }) => {
+    const rec = await store.getStaff(staff.user);
+    if (['rejected', 'suspended'].includes(sellerStatus(rec))) throw new HttpError(403, 'Your seller account cannot list products. Please contact Kripfresh.');
+    if (!feeSettled(rec)) throw new HttpError(402, `Pay the one-time ${rupees(feeOfSettings(await settings()))} registration fee to start listing products`);
+    const key = String(body.key || '');
+    const list = market.groups.get(key);
+    if (!list) throw new HttpError(404, 'That product is no longer listed');
+    if (list.some(x => x.seller === staff.user)) throw new HttpError(409, 'You already sell this product. Change its price or stock in My products.');
+    const root = await store.getProduct(list.find(x => x.id === key)?.id || list[0].id);
+    const fields = productFields({ price: body.price, mrp: body.mrp, stock: body.stock }, root);
+    const now = new Date().toISOString();
+    const p = { ...fields, id: 'p' + crypto.randomBytes(5).toString('hex'), seller: staff.user, sellerName: rec.shopName || staff.user, master: key,
+      img: imageOf(root), review: 'approved', createdAt: now, updatedAt: now };
+    await store.putProduct(p);
+    if (p.stock !== null) await ledger(p, null, 'New product', { by: staff.user });
+    await freshProducts(true);
+    return [201, { product: productView(p, {}) }];
+  }, { staff: 'seller' });
+
   // Products from a seller's own billing system (Madhuram Pazhamudhir Solai's product feed) are changed there, not
   // here: the next sync would undo the change. The seller can still mark them out of stock.
   const FEED_LOCKED = 'This product updates from your own billing system. Change its name, price or stock there and Kripfresh shows it within 15 minutes. You can still mark it out of stock here.';
   async function editProduct(id, body, staff) {
     const old = await myProduct(id, staff);
     if (staff.role === ROLES.seller && old.feedId) throw new HttpError(400, FEED_LOCKED);
+    if (staff.role === ROLES.seller && old.master) body = { price: body.price, mrp: body.mrp, stock: body.stock }; // the rest is Kripfresh's listing
     const p = { ...old, ...productFields(body, old), updatedAt: new Date().toISOString() };
     // A seller changing what the listing says or shows sends it back for review; price and stock changes do not.
     const CONTENT = ['name', 'dept', 'size', 'kg', 'brand', 'description', 'shelfLife', 'origin', 'manufacturer', 'ingredients'];
@@ -1166,15 +1273,16 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }, { staff: 'all' });
 
   // ---------- product page: everything a customer may want to know before buying ----------
-  route('GET', '/api/products/:id', async ({ params }) => {
+  route('GET', '/api/products/:id', async ({ params, req }) => {
     await freshProducts();
-    const p = catalog.products.has(String(params.id)) ? await store.getProduct(String(params.id)) : null;
-    if (!p) throw new HttpError(404, 'This product is no longer sold');
     const out = new Set(await outIds());
+    const offer = market.offerFor(keyOfId(params.id), await areaFor(req), out);
+    const p = offer ? await store.getProduct(offer.p.id) : null;
+    if (!p) throw new HttpError(404, 'This product is no longer sold');
     return {
       product: {
-        id: p.id, name: p.name, dept: p.dept, price: p.price, mrp: p.mrp, size: p.size || '', kg: Boolean(p.kg), img: imageOf(p),
-        inStock: !out.has(p.id), stock: p.stock ?? null,
+        id: String(params.id), name: p.name, dept: p.dept, price: p.price, mrp: p.mrp, size: p.size || '', kg: Boolean(p.kg), img: imageOf(p),
+        inStock: offer.inStock, stock: p.stock ?? null,
         brand: p.brand || '', description: p.description || '', features: p.features || [], shelfLife: p.shelfLife || '',
         origin: p.origin || '', manufacturer: p.manufacturer || '', ingredients: p.ingredients || '',
         updatedAt: p.updatedAt || p.createdAt || null,
@@ -1313,13 +1421,30 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       if (!(Number.isInteger(sellerFee) && sellerFee >= 0 && sellerFee <= 100000)) throw new HttpError(400, 'The seller registration fee must be whole rupees, 0 to 1,00,000');
     }
     const next = { ...s, pricing, pickup, sellerFee };
+    if (body.radiusKm !== undefined && body.radiusKm !== '') {
+      const km = Number(body.radiusKm);
+      if (!(km >= 0.5 && km <= 50)) throw new HttpError(400, 'The delivery radius must be 0.5 to 50 km');
+      next.radiusKm = Math.round(km * 10) / 10;
+    }
     if (body.cod !== undefined) {
       if (body.cod === false && !payments) throw new HttpError(400, 'Cash on delivery is the only way to pay until online payment is set up');
       next.cod = body.cod !== false;
     }
     delete next.liveQuotes; // live courier fares are gone
     await saveSettings(next);
+    await freshProducts(true);
     return { settings: next };
+  }, { staff: 'owner' });
+
+  // The owner sets a store's location (from Google Maps), e.g. for a supermarket that has not done it yet.
+  route('PUT', '/api/staff/sellers/:user/location', async ({ params, body }) => {
+    const r = await sellerRecord(params.user);
+    const geo = String(body.location ?? '').trim() === '' ? null : M.parseLocation(body.location);
+    if (geo === undefined) throw new HttpError(400, 'Paste the numbers from Google Maps (like 13.0123, 80.1765) or a Google Maps link that has them');
+    if (geo) r.geo = geo; else delete r.geo;
+    await store.putStaff(params.user, r);
+    await freshProducts(true);
+    return { users: await accounts() };
   }, { staff: 'owner' });
 
   route('POST', '/api/staff/password', async ({ body }) => {
@@ -1575,6 +1700,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     [/^POST \/api\/staff\/notifications\/seen$/, 'Read the notifications'],
     [/^PUT \/api\/staff\/roadmap$/, 'Changed the roadmap'],
     [/^POST \/api\/staff\/mps\/sync$/, 'Synced Madhuram Pazhamudhir Solai products'],
+    [/^PUT \/api\/staff\/sellers\/(.+)\/location$/, 'Set the shop location of seller $1'],
     [/^POST \/api\/staff\/mps\/seller$/, 'Moved Madhuram Pazhamudhir Solai products to another seller account'],
   ];
   function audit(staff, site, method, pathname) {
@@ -2178,7 +2304,11 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         await ready;
         await mps.maybeRun();
         await freshProducts();
-        const body = Buffer.from(catalog.script());
+        const area = await areaFor(req);
+        const offers = market.offersFor(area, new Set(await outIds()));
+        // one row per product (group), from the store that serves it; photos keep their own path
+        const chosen = offers.map(o => ({ ...o.p, id: o.key, img: imageOf(o.p), photo: undefined }));
+        const body = Buffer.from(catalog.script(chosen, { coverage: { areaId: area.id, ...market.storesFor(area) } }));
         res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Content-Length': body.length,
           'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
         return res.end(req.method === 'HEAD' ? undefined : body);

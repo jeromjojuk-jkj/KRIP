@@ -34,6 +34,7 @@
         <button type="button" class="tab" data-view="stock" data-role="shopkeeper">Stock</button>
       </nav>
       <div class="staff-user">
+        <button type="button" class="btn btn-secondary btn-sm alert-btn" id="alertBtn" hidden>Turn on order alerts</button>
         <span id="staffUser" class="muted small"></span>
         <button type="button" class="btn btn-secondary btn-sm" id="signOut" hidden>Sign out</button>
       </div>
@@ -161,6 +162,10 @@
             <label class="field"><span class="field-label">Email</span><input id="acEmail" class="input" type="email" maxlength="120" /></label>
             <label class="field span-2"><span class="field-label">Shop address</span><input id="acAddress" class="input" maxlength="200" placeholder="Door no., street, area" /></label>
             <label class="field"><span class="field-label">PIN code</span><input id="acPin" class="input" inputmode="numeric" maxlength="6" /></label>
+            <div class="field span-2"><label class="field-label" for="acLocation">Shop location on the map</label>
+              <div class="loc-row"><input id="acLocation" class="input" placeholder="13.0123, 80.1765" autocomplete="off" />
+                <button type="button" class="btn btn-secondary" id="acLocBtn">Use my current location</button></div>
+              <span class="muted small" id="acLocNote">Customers near your shop get their products from you. Stand in your shop and tap the button, or paste the numbers from Google Maps (press and hold on your shop).</span></div>
             <label class="field"><span class="field-label">GSTIN (optional)</span><input id="acGstin" class="input" maxlength="15" autocapitalize="characters" /></label>
             <label class="field"><span class="field-label">FSSAI licence no. (food sellers)</span><input id="acFssai" class="input" inputmode="numeric" maxlength="14" /></label>
           </div>

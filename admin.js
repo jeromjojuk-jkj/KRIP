@@ -1126,7 +1126,7 @@
   function mpsWords(s) {
     const c = s.counts;
     const parts = [s.error ? `Last sync failed: ${s.error}.` : s.okAt ? `Last synced ${when(s.okAt)}.` : 'Not synced yet.'];
-    if (c) parts.push(`${num(c.listed)} products listed.`, c.duplicates ? `${num(c.duplicates)} skipped because Kripfresh already sells them.` : '',
+    if (c) parts.push(`${num(c.listed)} products listed.`, c.duplicates ? `${num(c.duplicates)} matched to products Kripfresh already lists.` : '',
       c.noPhoto ? `${num(c.noPhoto)} in stock have no photo yet, so they are not shown.` : '');
     return parts.filter(Boolean).join(' ');
   }

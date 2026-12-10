@@ -70,12 +70,23 @@ Products live in the database. `data/products.js` only names the 29 categories a
 
 The owner sets the fee in **Settings → Sellers** (0 makes registration free). A seller who pays at the shop instead can be marked **Fee paid** (or **Waive fee**) in the admin portal.
 
+### Many supermarkets, one list of products
+
+Kripfresh connects nearby supermarkets. Customers see **one list of products**; each product can be sold by several stores.
+
+- **Adding a product (seller portal):** **+ Add product** first asks for the name. If Kripfresh already lists it (typing "apple" shows Apple Shimla), the seller taps **Sell this** and enters only their price, MRP and stock: no review needed, as the listing is already approved. If it is not listed, **Not in the list? Add a new product** adds it with a photo (reviewed by Kripfresh as before). A new product with the same name as one already listed is refused and the seller is shown the existing one. On a shared listing a seller changes only their price and stock.
+- **Shop location:** each store sets it in the seller portal (Account → Shop location: **Use my current location** at the shop, or the numbers from Google Maps). The owner can set or change it in Sellers → **Set location**. A store without a location delivers to every area (as before) until it sets one.
+- **Delivery radius:** only the owner sets it, in **Delivery & charges → Delivery radius** (3 km to start). Distances are straight-line × 1.3 for roads.
+- **Which store serves a customer:** for every product, the nearest store within the radius that has it in stock (an out-of-stock store is skipped). The customer sees that store's price. A cart with products from different stores is one order for the customer, split between the stores (each sees and sends its own part). The delivery charge uses the farthest store's distance. An area no store reaches shows "We don't deliver to … yet".
+- **New-order alert:** the seller portal checks for new orders every 20 seconds and rings (sound, vibration, a phone notification and the tab title) once the seller taps **Turn on order alerts**. The portal has to be open, or added to the phone's home screen.
+- The customer's area is sent to the server in a `krip_area` cookie when they choose where to deliver, so the product list, product pages and stock come from their nearest stores.
+
 ### Madhuram Pazhamudhir Solai's products (product feed)
 
 With `MPS_API_KEY` set (in Vercel: Settings → Environment Variables, Production), the shop lists Madhuram Pazhamudhir Solai's products from their product API, under the seller account **madhuram** ("Madhuram Pazhamudhir Solai"). The server makes that account by itself on the first sync: approved, no registration fee. Seller commission and Seller payouts apply to it like any other seller.
 
 - **What is listed:** every product they have in stock, at their price (GST and today's offer included). If their price is ever above the MRP, the MRP is charged. Products sold by weight are sold per kg. Products without a photo are not shown until they add one.
-- **No doubles:** a product Kripfresh already sells (the same barcode, or the same name) is not added again. Existing products are not changed.
+- **No doubles:** a product Kripfresh already lists (the same barcode, or the same name) is not listed again: their offer is added to that listing (shared listing), so the customer sees one product and gets it from the nearest store.
 - **Updates by itself:** all products every 15 minutes, stock and prices every 5 minutes, checked when customers open the shop. A product that sells out or leaves their list is taken off the shop. If their API fails or suddenly lists nothing, the products already listed stay.
 - **Photos** are fetched from their website once and then kept by the browser and Vercel's cache (their guide asks shops not to link to their photos directly).
 - **Admin:** System health shows when it last synced and how many products are listed, with a **Sync now** button. To pause the whole feed, suspend the **madhuram** seller in Sellers, or remove `MPS_API_KEY` and redeploy.

@@ -75,6 +75,8 @@ function toast(msg) {
 // ---------- Sign in ----------
 function showLogin() {
   me = null;
+  clearInterval(alertTimer);
+  if ($('#alertBtn')) $('#alertBtn').hidden = true;
   currentView = '';
   clearTimeout(refreshTimer);
   ALL_VIEWS.forEach(v => { $(`#${v}View`).hidden = true; });
@@ -106,6 +108,7 @@ function signedIn(user) {
   VIEWS = $$('#staffNav [data-view]').filter(b => !b.hidden).map(b => b.dataset.view);
   if ($('#signupView')) $('#signupView').hidden = true;
   if (me.role === 'seller' && new URLSearchParams(location.search).get('fee') === 'paid') feeReturned();
+  if (me.role === 'seller') startOrderAlerts();
   const want = location.hash.slice(1);
   show(VIEWS.includes(want) ? want : VIEWS[0], 'replace');
 }
@@ -711,6 +714,7 @@ function renderMyProducts() {
         <span class="cell-sub">${esc([deptName(p.dept), p.size].filter(Boolean).join(' · '))}</span>
         <span class="mp-price">${inr(p.price)}${p.mrp > p.price ? ` <s>${inr(p.mrp)}</s>` : ''}${p.kg ? ' <small>/kg</small>' : ''} ${stockText(p)}</span>
         ${admin ? `<span class="cell-sub">${p.demo ? 'Demo product' : `Sold by ${esc(p.sellerName || p.seller)}`}</span>` : ''}
+        ${p.master && !admin ? '<span class="tag">Shared listing</span>' : ''}
         ${p.review === 'pending' ? '<span class="tag warn">In review: not in the shop yet</span>'
           : p.review === 'rejected' ? `<span class="tag bad">Not approved${p.reviewNote ? `: ${esc(p.reviewNote)}` : ''}. Edit it to send it again.</span>` : ''}
       </div>
@@ -825,13 +829,98 @@ function photoTile(html) {
 }
 const setPhotoTile = src => photoTile(src ? `<img src="${esc(src)}" alt="Product photo">` : `<span class="ph-empty">${icon('plus')}<br>Add photo</span>`);
 
-function openProduct(p = null) {
+// ---------- one list of products: a seller first looks for the product in Kripfresh's list ----------
+function findDialog() {
+  let dlg = $('#findDlg');
+  if (dlg) return dlg;
+  document.body.insertAdjacentHTML('beforeend', `
+    <dialog id="findDlg" class="modal find-dlg" aria-labelledby="fdTitle">
+      <div class="modal-head"><h2 id="fdTitle">Add a product</h2><button type="button" class="icon-btn" id="fdClose" aria-label="Close">${icon('x')}</button></div>
+      <div class="modal-body">
+        <p class="muted small" id="fdIntro">Type the product's name. If Kripfresh already lists it, tap <b>Sell this</b> and add your price: one listing, many stores.</p>
+        <input id="fdQ" class="input" type="search" placeholder="e.g. apple, tomato, Aashirvaad atta" autocomplete="off" />
+        <div id="fdList" class="fd-list" aria-live="polite"></div>
+        <div id="fdSell" class="fd-sell" hidden>
+          <div class="fd-pick" id="fdPick"></div>
+          <div class="hf-grid">
+            <label class="field"><span class="field-label">Your price (₹)</span><input id="fdPrice" class="input" type="number" min="1" step="0.01" inputmode="decimal" /></label>
+            <label class="field"><span class="field-label">MRP (₹, optional)</span><input id="fdMrp" class="input" type="number" min="1" step="0.01" inputmode="decimal" /></label>
+            <label class="field"><span class="field-label">Stock (empty = not counted)</span><input id="fdStock" class="input" type="number" min="0" step="0.25" inputmode="decimal" /></label>
+          </div>
+          <p class="field-err" id="fdErr" role="alert"></p>
+          <div class="fd-actions"><button type="button" class="btn btn-secondary" id="fdBack">Back</button><button type="button" class="btn btn-primary" id="fdSave">Start selling</button></div>
+        </div>
+        <button type="button" class="btn btn-secondary fd-new" id="fdNew">Not in the list? Add a new product</button>
+      </div>
+    </dialog>`);
+  dlg = $('#findDlg');
+  let timer;
+  let picked = null;
+  $('#fdClose').addEventListener('click', () => dlg.close());
+  const show = list => {
+    const q = $('#fdQ').value.trim();
+    $('#fdList').innerHTML = !q ? '' : list.length ? list.map(p => `
+      <div class="fd-row">
+        <span class="mp-photo">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` : icon('box')}</span>
+        <div><b>${esc(p.name)}</b><span class="cell-sub">${esc([p.deptName, p.kg ? 'per kg' : p.size].filter(Boolean).join(' · '))} · ${p.stores} ${p.stores === 1 ? 'store' : 'stores'}</span></div>
+        ${p.mine ? '<span class="tag ok">You sell this</span>' : `<button type="button" class="btn btn-sm btn-primary" data-fd="${esc(p.key)}">Sell this</button>`}
+      </div>`).join('') : `<p class="muted">Nothing called “${esc(q)}” yet. Add it as a new product below.</p>`;
+    dlg._list = list;
+  };
+  $('#fdQ').addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const q = $('#fdQ').value.trim();
+      if (q.length < 2) return show([]);
+      try { show((await api(`/api/seller/catalogue?q=${encodeURIComponent(q)}`)).products); } catch (e) { $('#fdList').innerHTML = `<p class="field-err">${esc(e.message)}</p>`; }
+    }, 250);
+  });
+  $('#fdList').addEventListener('click', e => {
+    const b = e.target.closest('[data-fd]');
+    if (!b) return;
+    picked = dlg._list.find(p => p.key === b.dataset.fd);
+    $('#fdPick').innerHTML = `<b>${esc(picked.name)}</b><span class="cell-sub">${esc([picked.deptName, picked.kg ? 'price per kg' : picked.size].filter(Boolean).join(' · '))}</span>`;
+    $('#fdPrice').value = ''; $('#fdMrp').value = ''; $('#fdStock').value = ''; $('#fdErr').textContent = '';
+    $('#fdList').hidden = true; $('#fdQ').hidden = true; $('#fdNew').hidden = true; $('#fdIntro').hidden = true;
+    $('#fdSell').hidden = false;
+    $('#fdPrice').focus();
+  });
+  $('#fdBack').addEventListener('click', () => {
+    $('#fdSell').hidden = true; $('#fdList').hidden = false; $('#fdQ').hidden = false; $('#fdNew').hidden = false; $('#fdIntro').hidden = false;
+  });
+  $('#fdSave').addEventListener('click', async () => {
+    $('#fdErr').textContent = '';
+    $('#fdSave').disabled = true;
+    try {
+      const price = Number($('#fdPrice').value);
+      await api('/api/seller/products/map', { method: 'POST', body: { key: picked.key, price, mrp: $('#fdMrp').value ? Number($('#fdMrp').value) : price,
+        stock: $('#fdStock').value === '' ? null : Number($('#fdStock').value) } });
+      dlg.close();
+      toast(`You now sell ${picked.name}. Customers near your shop see your price.`);
+      await loadMyProducts();
+    } catch (err) { $('#fdErr').textContent = err.message; }
+    finally { $('#fdSave').disabled = false; }
+  });
+  $('#fdNew').addEventListener('click', () => { dlg.close(); openProduct(null, $('#fdQ').value.trim()); });
+  return dlg;
+}
+function openFind(q = '') {
+  const dlg = findDialog();
+  $('#fdSell').hidden = true; $('#fdList').hidden = false; $('#fdQ').hidden = false; $('#fdNew').hidden = false; $('#fdIntro').hidden = false;
+  $('#fdQ').value = q;
+  $('#fdList').innerHTML = '';
+  dlg.showModal();
+  if (q) $('#fdQ').dispatchEvent(new Event('input'));
+  $('#fdQ').focus();
+}
+
+function openProduct(p = null, name = '') {
   const dlg = productDialog();
   editing = p || {};
   newPhoto = null;
   $('#pdTitle').textContent = p ? 'Edit product' : 'Add product';
   $('#pdDept').innerHTML = `<option value="">Choose a category</option>${deptOptions(p?.dept)}`;
-  $('#pdName').value = p?.name || '';
+  $('#pdName').value = p?.name || name;
   $('#pdPrice').value = p?.price ?? '';
   $('#pdMrp').value = p && p.mrp > p.price ? p.mrp : '';
   $('#pdKg').checked = Boolean(p?.kg);
@@ -882,9 +971,23 @@ async function saveProduct(e) {
     await loadMyProducts();
   } catch (err) {
     $('#pdErr').textContent = err.message;
+    if (/already lists/.test(err.message) && PORTAL === 'vendor') { $('#productDlg').close(); openFind(body.name); toast(err.message); }
   } finally {
     $('#pdSave').disabled = false;
   }
+}
+
+/** A product the seller sells from Kripfresh's list: they change only their price and stock. */
+async function editMapped(p) {
+  const price = window.prompt(`Your price for ${p.name} (₹${p.kg ? ' per kg' : ''})`, String(p.price));
+  if (price === null) return;
+  const stock = window.prompt('Stock left (leave empty if you do not count it)', p.stock ?? '');
+  if (stock === null) return;
+  try {
+    await api(`${PRODUCTS_API}/${encodeURIComponent(p.id)}`, { method: 'PUT', body: { price: Number(price), mrp: Math.max(Number(price), p.mrp || 0), stock: stock === '' ? null : Number(stock) } });
+    toast('Price and stock saved');
+    await loadMyProducts();
+  } catch (err) { toast(err.message); }
 }
 
 // Loads a product photo the way the shop does. 'bad': missing, broken or too small (the shop hides these);
@@ -945,7 +1048,8 @@ if ($('#productsView')) {
     const b = e.target.closest('[data-mp]');
     if (!b || b.disabled) return;
     const p = myProducts.find(x => x.id === b.dataset.id);
-    if (b.dataset.mp === 'add') return PORTAL === 'vendor' && me?.fee && !feeOk(me.fee) ? payFee() : openProduct();
+    if (b.dataset.mp === 'add') return PORTAL === 'vendor' && me?.fee && !feeOk(me.fee) ? payFee() : PORTAL === 'vendor' ? openFind() : openProduct();
+    if (b.dataset.mp === 'edit' && p.master && PORTAL === 'vendor') return editMapped(p);
     if (b.dataset.mp === 'edit') return openProduct(p);
     if (b.dataset.mp === 'delete' && !window.confirm(`Delete "${p.name}" from the shop?`)) return;
     b.disabled = true;
@@ -1149,6 +1253,7 @@ async function loadAccount() {
     const set = (id, v) => { $('#' + id).value = v || ''; };
     set('acShop', a.shopName); set('acName', a.name); set('acPhone', a.phone); set('acEmail', a.email); set('acAddress', a.address);
     set('acPin', a.pin); set('acGstin', a.gstin); set('acFssai', a.fssai);
+    set('acLocation', a.geo ? `${a.geo.lat}, ${a.geo.lon}` : '');
     set('acUpi', a.payout.upi); set('acHolder', a.payout.holder); set('acBank', a.payout.bank); set('acAccount', a.payout.account); set('acIfsc', a.payout.ifsc);
     const f = d.fee;
     $('#acFee').innerHTML = f.status === 'paid' ? `<p class="pay-ok">${icon('check', 'ic-xs')} Registration fee paid: <b>${inr(f.amount)}</b></p>
@@ -1176,8 +1281,20 @@ if ($('#accountView')) {
       btn.disabled = false;
     }
   });
+  $('#acLocBtn')?.addEventListener('click', () => {
+    if (!navigator.geolocation) return toast('This phone cannot share its location. Paste the numbers from Google Maps instead.');
+    $('#acLocBtn').disabled = true;
+    navigator.geolocation.getCurrentPosition(pos => {
+      $('#acLocation').value = `${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}`;
+      $('#acLocBtn').disabled = false;
+      toast('Location filled in. Tap Save to keep it.');
+    }, () => {
+      $('#acLocBtn').disabled = false;
+      toast('Could not get your location. Allow location for this site, or paste the numbers from Google Maps.');
+    }, { enableHighAccuracy: true, timeout: 15000 });
+  });
   saveForm($('#acctShop'), 'acShopErr', () => ({ data: { shopName: val('acShop'), name: val('acName'), phone: val('acPhone'), email: val('acEmail'),
-    address: val('acAddress'), pin: val('acPin'), gstin: val('acGstin'), fssai: val('acFssai') } }), r => {
+    address: val('acAddress'), pin: val('acPin'), gstin: val('acGstin'), fssai: val('acFssai'), location: val('acLocation') } }), r => {
     me.shopName = r.account.shopName;
     $('#staffUser').textContent = me.shopName;
     toast('Shop details saved');
@@ -1199,6 +1316,78 @@ if ($('#signupView')) {
     applyCommission(info.commission);
   }).catch(() => {});
 }
+
+// ---------- new-order alert (seller portal): sound, phone notification and vibration ----------
+// Checks every 20 seconds while the portal is open (or installed on the home screen). Browsers only play sound
+// after a tap, so the seller taps "Turn on order alerts" once.
+let alertTimer = null;
+let alertKnown = null;
+let audioCtx = null;
+function ring() {
+  try {
+    audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = audioCtx.currentTime;
+    for (let i = 0; i < 3; i += 1) {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = 'square';
+      o.frequency.value = i % 2 ? 660 : 880;
+      g.gain.setValueAtTime(0.0001, t0 + i * 0.35);
+      g.gain.exponentialRampToValueAtTime(0.4, t0 + i * 0.35 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.35 + 0.3);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(t0 + i * 0.35);
+      o.stop(t0 + i * 0.35 + 0.32);
+    }
+  } catch { /* no sound on this device */ }
+  try { navigator.vibrate?.([300, 150, 300, 150, 300]); } catch { /* no vibration */ }
+}
+function alertsOn() { return Boolean(audioCtx) || (typeof Notification !== 'undefined' && Notification.permission === 'granted'); }
+function paintAlertBtn() {
+  const b = $('#alertBtn');
+  if (!b) return;
+  b.hidden = !me || me.role !== 'seller';
+  b.textContent = alertsOn() ? 'Order alerts on' : 'Turn on order alerts';
+  b.classList.toggle('btn-tint', alertsOn());
+}
+$('#alertBtn')?.addEventListener('click', async () => {
+  try { audioCtx ||= new (window.AudioContext || window.webkitAudioContext)(); await audioCtx.resume(); } catch { /* no sound */ }
+  if (typeof Notification !== 'undefined' && Notification.permission === 'default') await Notification.requestPermission().catch(() => {});
+  ring();
+  paintAlertBtn();
+  toast('Order alerts are on. Keep this page open (or add it to your home screen) to hear new orders.');
+});
+async function checkNewOrders() {
+  if (!me || me.role !== 'seller') return;
+  try {
+    const { orders } = await api('/api/seller/orders');
+    const open = orders.filter(o => ['placed', 'packed'].includes(o.status));
+    const ids = new Set(open.map(o => o.id));
+    if (alertKnown) {
+      const fresh = open.filter(o => !alertKnown.has(o.id));
+      if (fresh.length) {
+        ring();
+        const text = fresh.length === 1 ? `New order ${fresh[0].id}: ${fresh[0].items.length} item${fresh[0].items.length === 1 ? '' : 's'}` : `${fresh.length} new orders`;
+        toast(text);
+        document.title = `🔔 ${text} · Kripfresh`;
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          try { new Notification('Kripfresh: new order', { body: text, tag: 'krip-order', renotify: true }); } catch { /* some phones need the service worker */ }
+          navigator.serviceWorker?.ready.then(r => r.showNotification('Kripfresh: new order', { body: text, tag: 'krip-order', renotify: true })).catch(() => {});
+        }
+        if (currentView === 'sorders') { sellerOrders = orders; renderSellerOrders(); }
+      }
+    }
+    alertKnown = ids;
+  } catch { /* try again next time */ }
+}
+function startOrderAlerts() {
+  clearInterval(alertTimer);
+  alertKnown = null;
+  paintAlertBtn();
+  checkNewOrders();
+  alertTimer = setInterval(checkNewOrders, 20000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { document.title = 'Seller portal · Kripfresh'; checkNewOrders(); } });
 
 // ---------- Sellers: orders with my products ----------
 let sellerOrders = [];
@@ -1426,6 +1615,8 @@ function renderSellers() {
             ${u.gstin ? 'GSTIN ' + esc(u.gstin) + ' · ' : ''}${u.fssai ? 'FSSAI ' + esc(u.fssai) : 'No FSSAI number yet'}</p>
           <p>Orders ${u.money.orders} · Earned ${inr(u.money.earned)} · On the way ${inr(u.money.pending)} · Paid out ${inr(u.money.paidOut)}<br>
             ${payTo ? `Pay to: ${payTo}` : 'No payout details yet'}</p>
+          <p>${u.geo ? `Shop location: <a href="https://www.google.com/maps?q=${u.geo.lat},${u.geo.lon}" target="_blank" rel="noopener">${u.geo.lat}, ${u.geo.lon}</a>`
+            : '<span class="due-text">No shop location yet: delivers to every area until it is set.</span>'}</p>
           ${u.feed ? '<p class="sl-reason">Madhuram Pazhamudhir Solai products update on this account from their billing system.</p>' : ''}
           ${u.statusNote ? `<p class="sl-reason">Reason given: “${esc(u.statusNote)}”</p>` : ''}
         </div>
@@ -1433,6 +1624,7 @@ function renderSellers() {
           ${u.status !== 'approved' ? act('approve', u.status === 'suspended' ? 'Reactivate' : 'Approve', 'btn-primary') : ''}
           ${u.status === 'pending' ? act('reject', 'Reject') : ''}
           ${u.status === 'approved' ? act('suspend', 'Suspend') : ''}
+          ${act('location', u.geo ? 'Change location' : 'Set location')}
           ${act('reset', u.autoMade ? 'Set password' : 'Reset password')}
           ${mpsOn && !u.feed && u.status === 'approved' ? act('mpslink', 'Give it the Madhuram Pazhamudhir Solai products') : ''}
           ${act('payout', 'Record payout', u.status === 'approved' ? 'btn-tint' : 'btn-secondary').replace('data-uact', `data-balance="${u.money.balance}" data-uact`)}
@@ -1519,6 +1711,13 @@ if (PORTAL === 'admin') {
         const { users } = await api(`/api/staff/sellers/${encodeURIComponent(user)}/status`, { method: 'POST', body: { status, note } });
         renderUsers(users);
         return toast({ approved: `"${user}" approved. Their approved products are now in the shop.`, rejected: `"${user}" rejected`, suspended: `"${user}" suspended` }[status]);
+      }
+      if (b.dataset.uact === 'location') {
+        const location = window.prompt(`Shop location of "${user}": open the shop in Google Maps, press and hold on it, and paste the numbers shown (like 13.0123, 80.1765). Leave empty to remove.`, '');
+        if (location === null) return;
+        const { users } = await api(`/api/staff/sellers/${encodeURIComponent(user)}/location`, { method: 'PUT', body: { location } });
+        renderUsers(users);
+        return toast(location.trim() ? 'Shop location saved' : 'Shop location removed');
       }
       if (b.dataset.uact === 'mpslink') {
         if (!window.confirm(`Move all Madhuram Pazhamudhir Solai products to "${user}"? From now on they update on this account, and its owner manages them in the seller portal.`)) return;
@@ -1646,6 +1845,7 @@ if (PORTAL === 'admin') {
         body: {
           pricing: { freeDeliveryThreshold: val('setFree'), storeFee: val('setStoreFee'), ratePerKm: val('setRate'), courierMinimum: val('setMin') },
           sellerFee: val('setSellerFee'),
+          radiusKm: val('setRadius'),
           cod: $('#setCod').checked,
           pickup: {
             name: val('pkName'), phone: val('pkPhone'), address: val('pkAddress'), pin: val('pkPin'), email: val('pkEmail'),
@@ -1690,6 +1890,7 @@ async function loadSettings() {
     $('#setRate').value = s.pricing.ratePerKm ?? '';
     $('#setMin').value = s.pricing.courierMinimum ?? '';
     $('#setSellerFee').value = Number.isInteger(s.sellerFee) ? s.sellerFee : 1000;
+    $('#setRadius').value = s.radiusKm || 3;
     const online = Boolean(payments) && payments !== 'none';
     $('#setCod').checked = !online || s.cod !== false;
     $('#setCod').disabled = !online;

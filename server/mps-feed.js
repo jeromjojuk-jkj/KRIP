@@ -46,7 +46,7 @@ function mapItem(item, deptIndex) {
 }
 
 // The fields the feed owns. Anything else on the product (the admin's review, a photo they uploaded) is kept.
-const FEED_FIELDS = ['name', 'dept', 'price', 'mrp', 'size', 'kg', 'stock', 'barcodes', 'feedImg', 'img'];
+const FEED_FIELDS = ['master', 'name', 'dept', 'price', 'mrp', 'size', 'kg', 'stock', 'barcodes', 'feedImg', 'img'];
 const sameFeed = (a, b) => FEED_FIELDS.every(k => JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null));
 
 function createMpsFeed({ config, store, catalog, fetchImpl = fetch, log = console.log, onChange = async () => {} }) {
@@ -120,8 +120,14 @@ function createMpsFeed({ config, store, catalog, fetchImpl = fetch, log = consol
     const all = await store.listProducts();
     const mine = new Map(all.filter(p => isFeedProduct(p, seller)).map(p => [p.id, p]));
     const others = all.filter(p => !isFeedProduct(p, seller)); // includes products the seller added by hand
-    const otherCodes = new Set(others.flatMap(p => [...(p.barcodes || []), p.barcode].filter(Boolean).map(String)));
-    const otherNames = new Set(others.map(p => normName(p.name)));
+    // A product another store already lists is the same product: theirs is mapped to it (one listing, two stores).
+    const groupOf = p => p.master || p.id;
+    const byCode = new Map();
+    const byName = new Map();
+    for (const p of others) {
+      for (const c of [...(p.barcodes || []), p.barcode].filter(Boolean)) if (!byCode.has(String(c))) byCode.set(String(c), groupOf(p));
+      if (!byName.has(normName(p.name))) byName.set(normName(p.name), groupOf(p));
+    }
     const now = new Date().toISOString();
     const counts = { listed: 0, added: 0, updated: 0, removed: 0, duplicates: 0, noPhoto: 0, otherSection: 0 };
     const keep = new Set();
@@ -131,7 +137,8 @@ function createMpsFeed({ config, store, catalog, fetchImpl = fetch, log = consol
       if (m.skip === 'photo') { counts.noPhoto += 1; continue; }
       if (m.skip === 'section') { counts.otherSection += 1; continue; }
       if (m.skip) continue;
-      if (m.barcodes.some(c => otherCodes.has(c)) || otherNames.has(normName(m.name))) { counts.duplicates += 1; continue; }
+      const match = m.barcodes.map(c => byCode.get(c)).find(Boolean) || byName.get(normName(m.name));
+      if (match) { m.master = match; counts.duplicates += 1; }
       if (keep.has(m.id)) continue;
       keep.add(m.id);
       counts.listed += 1;
