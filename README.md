@@ -160,14 +160,16 @@ Online orders can only be sent out once the payment is confirmed.
 
 A third portal, just for the delivery riders, made for a phone. The shop carries it at **`/rider/`** (for example `https://kripfresh.com/rider/`), so it works on any hosting; `RIDER_HOST` gives it its own address if you want one. Riders can add it to their home screen like an app.
 
-- **The owner adds riders** in the admin portal → **Staff & roles → Delivery riders**: name and mobile (the customer sees both once the order is on the way), username and password. **Edit** changes them, unticking **Can sign in** switches a rider off at once, and **Remove** deletes the account. The table shows who is on the road with which orders, and each rider's deliveries and cash for today.
+- **Riders register themselves** like on the big delivery apps: the rider portal opens on "Deliver with Kripfresh" with **Sign in** and **Join as a rider**. Joining asks for their name, mobile, the area they want to deliver in, vehicle (motorbike, scooter, electric scooter or bicycle), vehicle number and driving licence number (not needed for a bicycle), an optional UPI ID for their earnings, and a username and password. They are signed in straight away and see "We're checking your details" until approved.
+- **The owner approves them** in the admin portal → **Staff & roles → Delivery riders**. New riders are listed first as **Waiting for you**, and the bell shows "Riders waiting". **Check** shows their vehicle, licence, area and UPI ID; call them and see the original licence, RC and an ID proof, then **Approve**. **Rejected** riders see your note when they sign in. The owner can also add a rider directly (approved at once).
+- **Edit** changes a rider's name, mobile or password; unticking **Can sign in** switches a rider off at once, and **Remove** deletes the account. The table shows each rider's deliveries and cash for today and who is on the road with which orders.
 - **Riders see three tabs:** **To pick up** (orders placed or packed, and online orders only once paid; refreshed every 30 s), **My deliveries** and **Done today** with the cash collected.
 - **Take this order** puts the rider's name and phone on the order, and the customer sees "On the way to you". Two riders cannot take the same order.
 - On a delivery: **Call** the customer, **Map** (Google Maps directions to the pinned location), the customer's drop-off note and change needed, then **Delivered**. For cash on delivery the rider must tick "I collected ₹… cash" first.
 - **Can't deliver** (customer not answering, wrong address…) marks the order "Delivery problem" so the shop calls the customer; **Give back to shop** returns it to To pick up.
 - Riders see nothing else: no prices, settings, other riders' orders, or the admin and seller portals. Their account does not open the other portals, and staff accounts do not open the rider portal.
 
-Until you add a rider, the portal just shows a sign-in page; shop staff and the admin can still send orders out themselves as before.
+Until you approve a rider, nobody takes orders from the rider portal; shop staff and the admin can still send orders out themselves as before.
 
 ### The admin sidebar
 

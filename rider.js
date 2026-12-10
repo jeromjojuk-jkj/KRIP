@@ -34,11 +34,68 @@
   function showSignin() {
     clearInterval(timer);
     $('#signin').hidden = false;
+    $('#waiting').hidden = true;
     $('#work').hidden = true;
     $('#tabs').hidden = true;
     $('#me').hidden = true;
   }
+  // Registered but not approved yet (or not approved): a status screen instead of the orders.
+  function showWaiting(me) {
+    clearInterval(timer);
+    $('#signin').hidden = true;
+    $('#work').hidden = true;
+    $('#tabs').hidden = true;
+    $('#waiting').hidden = false;
+    $('#me').hidden = false;
+    $('#meName').textContent = me.name || me.user;
+    const bad = me.status === 'rejected';
+    $('#waiting').classList.toggle('bad', bad);
+    $('#waitTitle').textContent = bad ? 'Your registration was not approved' : `Thanks, ${me.name || me.user}! We're checking your details`;
+    $('#waitText').textContent = bad
+      ? (me.statusNote ? `${me.statusNote} ` : '') + 'Please contact the shop if you think this is a mistake.'
+      : `The shop will call you on ${me.phone} to check your licence and vehicle papers. Once you are approved, orders to deliver show here.`;
+    $('#waitCheck').hidden = bad;
+  }
+  const enter = me => (me.status && me.status !== 'approved' ? showWaiting(me) : showWork(me));
+  $('#waitCheck').addEventListener('click', async () => {
+    const s = await api('GET', 'staff/session').catch(() => null);
+    if (!s?.signedIn) return showSignin();
+    if (s.status === 'approved') toast('You are approved. Welcome!');
+    else toast('Not approved yet. Please check again later.');
+    enter(s);
+  });
+
+  // Sign in / Join switch, and the vehicle fields only for motor vehicles.
+  function mode(m) {
+    document.querySelectorAll('.rd-switch button').forEach(b => { b.classList.toggle('on', b.dataset.mode === m); b.setAttribute('aria-selected', b.dataset.mode === m); });
+    $('#signinForm').hidden = m !== 'login';
+    $('#joinForm').hidden = m !== 'join';
+  }
+  $('#signin').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) mode(b.dataset.mode); });
+  $('#vehicles').addEventListener('change', () => { $('#motorFields').hidden = $('#joinForm').vehicle.value === 'cycle'; });
+  $('#joinForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target;
+    const err = $('#joinError');
+    err.hidden = true;
+    const btn = f.querySelector('button[type=submit]');
+    btn.disabled = true;
+    const v = k => f.elements[k].value.trim();
+    try {
+      const me = await api('POST', 'rider/signup', { name: v('name'), phone: v('phone'), area: v('area'), vehicle: f.vehicle.value,
+        vehicleNo: v('vehicleNo'), licence: v('licence'), upi: v('upi'), username: v('username'), password: f.password.value, agree: f.agree.checked });
+      f.reset();
+      $('#motorFields').hidden = false;
+      enter(me);
+      scrollTo({ top: 0 });
+    } catch (x) {
+      err.textContent = x.message;
+      err.hidden = false;
+    } finally { btn.disabled = false; }
+  });
+
   function showWork(me) {
+    $('#waiting').hidden = true;
     $('#signin').hidden = true;
     $('#work').hidden = false;
     $('#tabs').hidden = false;
@@ -58,7 +115,7 @@
     try {
       const me = await api('POST', 'staff/login', { username: f.username.value, password: f.password.value });
       f.password.value = '';
-      showWork(me);
+      enter(me);
     } catch (x) {
       err.textContent = x.message;
       err.hidden = false;
@@ -74,7 +131,10 @@
     try {
       data = await api('GET', 'rider/jobs');
       render();
-    } catch (x) { if ($('#signin').hidden) toast(x.message); }
+    } catch (x) {
+      if (/being checked|not approved/.test(x.message)) return api('GET', 'staff/session').then(s => (s.signedIn ? enter(s) : showSignin())).catch(() => {});
+      if ($('#signin').hidden) toast(x.message);
+    }
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#work').hidden) load(); });
 
@@ -220,6 +280,6 @@
   });
 
   // ---------- start ----------
-  api('GET', 'staff/session').then(s => (s.signedIn ? showWork(s) : showSignin())).catch(showSignin);
+  api('GET', 'staff/session').then(s => (s.signedIn ? enter(s) : showSignin())).catch(showSignin);
   if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 })();

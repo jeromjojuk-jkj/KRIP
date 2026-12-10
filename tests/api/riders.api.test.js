@@ -41,7 +41,7 @@ test('the owner adds, edits and lists riders; riders are not shop accounts', asy
 test('the rider portal is served at /rider/ on the shop and its API only works there', async () => {
   const page = await fetch(s.base + '/rider/');
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /Rider sign in/);
+  assert.match(await page.text(), /Deliver with Kripfresh/);
   const redirect = await fetch(s.base + '/rider', { redirect: 'manual' });
   assert.equal(redirect.status, 301);
   assert.equal(redirect.headers.get('location'), '/rider/');
@@ -125,4 +125,49 @@ test('riders reach nothing but their own routes, and a switched-off rider is sig
   assert.equal(r.status, 200);
   assert.ok(!r.data.riders.some(x => x.user === 'kumar'));
   assert.equal((await s.post('/api/staff/riders', { username: 'x1', password: 'rider-pass-1', name: 'X', phone: '9840000000' }, { as: 'shop' })).status, 404);
+});
+
+test('anyone can register as a rider; they wait for the owner to approve them', async () => {
+  const form = { name: 'Selvam R', phone: '9840077777', area: 'Porur', vehicle: 'bike', vehicleNo: 'tn 09 ab 1234', licence: 'TN09 20190012345',
+    upi: 'selvam@okaxis', username: 'selvam', password: 'selvam-pass-1', agree: true };
+  let r = await s.call('POST', '/api/rider/signup', { ...form, vehicleNo: '' }, as('selvam'));
+  assert.equal(r.status, 400);
+  assert.match(r.data.error, /vehicle number/);
+  r = await s.call('POST', '/api/rider/signup', { ...form, agree: false }, as('selvam'));
+  assert.equal(r.status, 400);
+  assert.equal((await s.post('/api/rider/signup', form)).status, 404, 'only on the rider portal');
+  r = await s.call('POST', '/api/rider/signup', form, as('selvam'));
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  assert.equal(r.data.status, 'pending');
+  assert.equal((await s.call('POST', '/api/rider/signup', form, as('x'))).status, 409, 'username taken');
+  // a bicycle needs no vehicle number or licence
+  r = await s.call('POST', '/api/rider/signup', { ...form, vehicle: 'cycle', vehicleNo: '', licence: '', username: 'cyclist', phone: '9840077778' }, as('cyclist'));
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+
+  // signed in straight away, but no orders until approved
+  assert.equal((await s.get('/api/staff/session', as('selvam'))).data.status, 'pending');
+  r = await s.get('/api/rider/jobs', as('selvam'));
+  assert.equal(r.status, 403);
+  assert.match(r.data.error, /being checked/);
+
+  const list = (await s.get('/api/staff/riders', { as: 'owner' })).data.riders;
+  const me = list.find(x => x.user === 'selvam');
+  assert.equal(list[0].status, 'pending', 'waiting riders come first');
+  assert.equal(me.vehicleNo, 'TN09AB1234');
+  assert.equal(me.vehicle, 'Motorbike');
+  assert.equal(me.self, true);
+  const bell = (await s.get('/api/staff/notifications', { as: 'owner' })).data.items;
+  assert.ok(bell.some(n => /Riders waiting: 2/.test(n.title)));
+
+  r = await s.put('/api/staff/riders/selvam', { status: 'approved' }, { as: 'owner' });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal((await s.get('/api/rider/jobs', as('selvam'))).status, 200);
+
+  r = await s.put('/api/staff/riders/cyclist', { status: 'rejected', statusNote: 'We need motor vehicles for now.' }, { as: 'owner' });
+  assert.equal(r.status, 200);
+  r = await s.post('/api/staff/login', { username: 'cyclist', password: 'selvam-pass-1' }, as('cyclist'));
+  assert.equal(r.status, 200, 'can still sign in to see why');
+  assert.equal(r.data.status, 'rejected');
+  assert.equal(r.data.statusNote, 'We need motor vehicles for now.');
+  assert.equal((await s.get('/api/rider/jobs', as('cyclist'))).status, 403);
 });

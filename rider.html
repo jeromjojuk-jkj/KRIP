@@ -36,14 +36,58 @@
 
   <main class="rd-main">
     <section id="signin" class="rd-signin" hidden>
-      <h1>Rider sign in</h1>
-      <p class="rd-muted">Use the username and password the shop gave you.</p>
-      <form id="signinForm" novalidate>
+      <div class="rd-hero">
+        <h1>Deliver with Kripfresh</h1>
+        <p>Deliver fresh groceries to homes near you in Chennai. Register in two minutes; the shop checks your details and calls you before your first delivery.</p>
+        <ul class="rd-perks">
+          <li><b>Work near home</b><span>Pick the area you know best</span></li>
+          <li><b>Choose your hours</b><span>Take orders when you are free</span></li>
+          <li><b>Simple app</b><span>Call, map and cash in one place</span></li>
+        </ul>
+      </div>
+      <div class="rd-switch" role="tablist">
+        <button type="button" role="tab" class="on" data-mode="login" aria-selected="true">Sign in</button>
+        <button type="button" role="tab" data-mode="join" aria-selected="false">Join as a rider</button>
+      </div>
+      <form id="signinForm" class="rd-form" novalidate>
         <label>Username<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required /></label>
         <label>Password<input name="password" type="password" autocomplete="current-password" required /></label>
         <p class="rd-error" id="signinError" role="alert" hidden></p>
-        <button type="submit" class="rd-btn rd-primary">Sign in</button>
+        <button type="submit" class="rd-btn rd-primary rd-big">Sign in</button>
+        <p class="rd-muted rd-center">New here? <button type="button" class="rd-inline" data-mode="join">Join as a rider</button></p>
       </form>
+      <form id="joinForm" class="rd-form" novalidate hidden>
+        <h2>Your details</h2>
+        <label>Full name<input name="name" autocomplete="name" maxlength="60" required /></label>
+        <label>Mobile number<input name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="14" placeholder="10-digit number" required /></label>
+        <label>Area you want to deliver in<input name="area" maxlength="60" placeholder="e.g. Porur, Valasaravakkam" required /></label>
+        <h2>Your vehicle</h2>
+        <div class="rd-vehicles" id="vehicles">
+          <label><input type="radio" name="vehicle" value="bike" checked /><span>Motorbike</span></label>
+          <label><input type="radio" name="vehicle" value="scooter" /><span>Scooter</span></label>
+          <label><input type="radio" name="vehicle" value="ev" /><span>Electric scooter</span></label>
+          <label><input type="radio" name="vehicle" value="cycle" /><span>Bicycle</span></label>
+        </div>
+        <div id="motorFields" class="rd-form-sub">
+          <label>Vehicle number<input name="vehicleNo" autocapitalize="characters" maxlength="14" placeholder="TN 09 AB 1234" /></label>
+          <label>Driving licence number<input name="licence" autocapitalize="characters" maxlength="22" placeholder="TN09 20190012345" /></label>
+        </div>
+        <label>UPI ID for your earnings <span class="rd-opt">(optional)</span><input name="upi" autocapitalize="none" spellcheck="false" placeholder="name@okbank" /></label>
+        <h2>Your sign-in</h2>
+        <label>Choose a username<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="e.g. kumar98" required /></label>
+        <label>Choose a password <span class="rd-opt">(8 or more characters)</span><input name="password" type="password" autocomplete="new-password" required /></label>
+        <label class="rd-agree"><input type="checkbox" name="agree" /><span>My details are true. I will bring my licence, vehicle RC and an ID proof when the shop asks, and I agree to deliver orders safely and hand over cash collected the same day.</span></label>
+        <p class="rd-error" id="joinError" role="alert" hidden></p>
+        <button type="submit" class="rd-btn rd-primary rd-big">Register</button>
+        <p class="rd-muted rd-center">Already registered? <button type="button" class="rd-inline" data-mode="login">Sign in</button></p>
+      </form>
+    </section>
+
+    <section id="waiting" class="rd-signin rd-wait" hidden>
+      <div class="rd-wait-icon" aria-hidden="true"></div>
+      <h1 id="waitTitle"></h1>
+      <p id="waitText"></p>
+      <button type="button" class="rd-btn rd-big" id="waitCheck">Check again</button>
     </section>
 
     <section id="work" hidden>

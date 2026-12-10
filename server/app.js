@@ -509,7 +509,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }, { sites: ['admin', 'vendor', 'rider'] });
 
   /** For rider accounts: the name and phone shown to customers. */
-  const riderSelf = r => (r?.role === ROLES.rider ? { name: r.name || '', phone: r.phone || '' } : {});
+  const riderStatus = r => r?.status || 'approved'; // riders the owner added before sign-up existed are approved
+  const riderSelf = r => (r?.role === ROLES.rider ? { name: r.name || '', phone: r.phone || '', status: riderStatus(r), statusNote: r.statusNote || '' } : {});
 
   /** For admin accounts: the name, the areas they may open and whether two-step sign-in is on. */
   function adminSelf(r) {
@@ -1538,6 +1539,9 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         go: a.go, at: day, tone: a.key === 'refunds' ? 'bad' : 'warn' });
     }
     if (staff.role === ROLES.owner) {
+      const waiting = Object.values(await store.listStaff()).filter(r => r.role === ROLES.rider && r.status === 'pending');
+      if (waiting.length) n.push({ id: `riders-${waiting.length}`, title: `Riders waiting: ${waiting.length}`, detail: 'New riders registered. Check their details and approve them',
+        go: 'staff', at: waiting.map(r => r.createdAt || '').sort().pop(), tone: 'warn' });
       const fails = (await store.listEntries('logins', 200)).filter(e => e.outcome !== 'success' && e.site === 'admin' && Date.parse(e.at) > Date.now() - 864e5);
       if (fails.length >= 5) n.push({ id: `signin-${fails.length}`, title: `${fails.length} failed admin sign-ins in 24 hours`, detail: 'Check the sign-in history', go: 'security', at: fails[0].at, tone: 'bad' });
     }
@@ -1708,8 +1712,49 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   async function riderRecord(staff) {
     const r = await store.getStaff(staff.user);
     if (!r || r.role !== ROLES.rider || r.active === false) throw new HttpError(403, 'This rider account is switched off. Please contact the shop.');
+    if (riderStatus(r) === 'pending') throw new HttpError(403, 'Your registration is still being checked. You can take orders once the shop approves you.');
+    if (riderStatus(r) === 'rejected') throw new HttpError(403, 'Your registration was not approved. Please contact the shop.');
     return r;
   }
+
+  // Anyone can register as a rider; the owner checks the details and approves them before they take orders.
+  const VEHICLES = { bike: 'Motorbike', scooter: 'Scooter', ev: 'Electric scooter', cycle: 'Bicycle' };
+  const VEHICLE_NO = /^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{1,4}$/;
+  const LICENCE = /^[A-Z]{2}[0-9A-Z]{6,18}$/;
+  const UPI = /^[\w.-]{2,64}@[a-z][a-z0-9.]{1,30}$/i;
+  function riderProfile(body) {
+    const name = String(body.name || '').replace(/\s+/g, ' ').trim();
+    const phone = String(body.phone || '').replace(/[\s-]/g, '').replace(/^(\+91|0)/, '');
+    const vehicle = String(body.vehicle || '');
+    const vehicleNo = String(body.vehicleNo || '').toUpperCase().replace(/[\s-]/g, '');
+    const licence = String(body.licence || '').toUpperCase().replace(/[\s-]/g, '');
+    const area = String(body.area || '').replace(/\s+/g, ' ').trim();
+    const upi = String(body.upi || '').trim();
+    if (name.length < 2 || name.length > 60) throw new HttpError(400, 'Enter your full name');
+    if (!PHONE.test(phone)) throw new HttpError(400, 'Enter your 10-digit mobile number');
+    if (!VEHICLES[vehicle]) throw new HttpError(400, 'Choose your vehicle');
+    const motor = vehicle !== 'cycle';
+    if (motor && !VEHICLE_NO.test(vehicleNo)) throw new HttpError(400, 'Enter your vehicle number, like TN 09 AB 1234');
+    if (motor && !LICENCE.test(licence)) throw new HttpError(400, 'Enter your driving licence number');
+    if (area.length < 2 || area.length > 60) throw new HttpError(400, 'Enter the area where you want to deliver');
+    if (upi && !UPI.test(upi)) throw new HttpError(400, 'Check your UPI ID (like name@okbank), or leave it blank');
+    return { name, phone, vehicle, vehicleNo: motor ? vehicleNo : '', licence: motor ? licence : '', area, upi };
+  }
+  route('POST', '/api/rider/signup', async ({ body, ip, res, site }) => {
+    const user = String(body.username || '').trim().toLowerCase();
+    const profile = riderProfile(body);
+    if (!USERNAME.test(user)) throw new HttpError(400, 'Use 3 to 30 letters, numbers, dots, dashes or underscores for the username');
+    if (String(body.password || '').length < 8) throw new HttpError(400, 'Use at least 8 characters for the password');
+    if (body.agree !== true) throw new HttpError(400, 'Please accept the rider terms');
+    if (!await limits.hit('signup', ip)) throw new HttpError(429, 'Too many sign-ups from this connection, please wait a few minutes');
+    const made = await store.addStaff(user, { role: ROLES.rider, active: true, status: 'pending', ...profile,
+      ...hashPassword(String(body.password)), createdAt: new Date().toISOString(), createdBy: 'self' });
+    if (!made) throw new HttpError(409, 'That username is already taken');
+    const token = await sessions.start(user, ROLES.rider, site);
+    res.setHeader('Set-Cookie', cookie(PORTALS[site].cookie, token, { maxAge: sessions.maxAgeSeconds, secure: config.cookieSecure }));
+    return [201, { user, role: ROLES.rider, portal: site, ...riderSelf(await store.getStaff(user)) }];
+  }, { sites: ['rider'] });
+
   const readyToGo = o => ['placed', 'packed'].includes(o.status) && !(o.payment.method === 'online' && o.payment.status !== 'paid');
   const cashToCollect = o => (o.payment.method === 'cod' && o.payment.status !== 'cod_collected' ? o.total : 0);
   const sinceIST = () => new Date(`${OF.todayIST()}T00:00:00+05:30`).toISOString();
@@ -1819,6 +1864,11 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       Object.assign(out, hashPassword(String(body.password)));
     }
     if (body.active !== undefined) out.active = Boolean(body.active);
+    if (body.status !== undefined) {
+      if (!['pending', 'approved', 'rejected'].includes(body.status)) throw new HttpError(400, 'Unknown status');
+      out.status = body.status;
+      out.statusNote = String(body.statusNote || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    }
     return out;
   }
   async function riderList() {
@@ -1831,10 +1881,12 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         ([...o.timeline].reverse().find(t => t.status === 'delivered')?.at || '') >= since);
       return {
         user, name: r.name || '', phone: r.phone || '', active: r.active !== false, createdAt: r.createdAt || null, lastLoginAt: r.lastLoginAt || null,
+        status: riderStatus(r), statusNote: r.statusNote || '', self: r.createdBy === 'self',
+        vehicle: VEHICLES[r.vehicle] || '', vehicleNo: r.vehicleNo || '', licence: r.licence || '', area: r.area || '', upi: r.upi || '',
         onRoad: open.filter(o => o.riderUser === user && O.OUT_FOR_DELIVERY.includes(o.status)).map(o => o.id),
         today: { delivered: done.length, cash: P.round2(done.filter(o => o.payment.method === 'cod').reduce((s, o) => s + o.total, 0)) },
       };
-    }).sort((a, b) => b.active - a.active || a.name.localeCompare(b.name));
+    }).sort((a, b) => (b.status === 'pending') - (a.status === 'pending') || b.active - a.active || a.name.localeCompare(b.name));
   }
   async function riderOrThrow(user) {
     const r = await store.getStaff(String(user));
@@ -1846,7 +1898,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const user = String(body.username || '').trim().toLowerCase();
     if (!USERNAME.test(user)) throw new HttpError(400, 'Use 3 to 30 letters, numbers, dots, dashes or underscores for the username');
     if (String(body.password || '').length < 8) throw new HttpError(400, 'Use at least 8 characters for the password');
-    const made = await store.addStaff(user, { role: ROLES.rider, active: true, ...riderFields(body, false), createdAt: new Date().toISOString(), createdBy: staff.user });
+    const made = await store.addStaff(user, { role: ROLES.rider, active: true, status: 'approved', ...riderFields(body, false), createdAt: new Date().toISOString(), createdBy: staff.user });
     if (!made) throw new HttpError(409, 'That username is already taken');
     return [201, { riders: await riderList() }];
   }, { staff: 'owner', ownerOnly: true });
@@ -1854,7 +1906,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const r = await riderOrThrow(params.user);
     const changes = riderFields(body, true);
     await store.putStaff(params.user, { ...r, ...changes });
-    if (changes.hash || changes.active === false) await sessions.endAllFor(params.user); // signed out everywhere
+    if (changes.hash || changes.active === false || changes.status === 'rejected') await sessions.endAllFor(params.user); // signed out everywhere
     return { riders: await riderList() };
   }, { staff: 'owner', ownerOnly: true });
   route('DELETE', '/api/staff/riders/:user', async ({ params }) => {

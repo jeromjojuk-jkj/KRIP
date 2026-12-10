@@ -756,3 +756,6 @@ button.todo:hover { background: var(--canvas); }
 .modal.cust-dlg { width: min(760px, calc(100vw - 24px)); max-width: none; }
 .cust-dlg td { white-space: nowrap; }
 #mfaPanel > .btn, #mfaPanel form { margin-top: 14px; }
+.rider-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px 16px; margin: 4px 0 0; padding: 12px 14px; background: var(--canvas); border-radius: var(--radius); }
+.rider-facts dt { font-size: 12px; color: var(--muted); }
+.rider-facts dd { margin: 0; font-weight: 600; word-break: break-word; }

@@ -945,14 +945,17 @@
     if (me?.role !== 'owner') { $('#riderPanel').hidden = true; return; }
     try {
       ({ riders } = await api('/api/staff/riders'));
-      $('#riderTable').innerHTML = riders.length ? `<thead><tr><th>Rider</th><th>Phone</th><th>On the road</th><th>Today</th><th>Last sign-in</th><th></th></tr></thead><tbody>${riders.map(r => `
-        <tr><td><b>${esc(r.name)}</b><span class="cell-sub">${esc(r.user)}${r.active ? '' : ' · <span class="tag warn">Switched off</span>'}</span></td>
+      const STATUS = { pending: ['Waiting for you', 'warn'], approved: ['Approved', 'ok'], rejected: ['Rejected', 'bad'] };
+      const vehicleOf = r => [r.vehicle, r.vehicleNo].filter(Boolean).join(' · ');
+      $('#riderTable').innerHTML = riders.length ? `<thead><tr><th>Rider</th><th>Phone</th><th>Vehicle and area</th><th>Status</th><th>Deliveries</th><th></th></tr></thead><tbody>${riders.map(r => `
+        <tr><td><b>${esc(r.name)}</b><span class="cell-sub">${esc(r.user)}${r.self ? ` · registered ${fmtTime(r.createdAt)}` : ''}</span></td>
         <td><a href="tel:+91${esc(r.phone)}">${esc(r.phone)}</a></td>
-        <td class="small">${r.onRoad.length ? r.onRoad.map(esc).join(', ') : '<span class="muted">None</span>'}</td>
-        <td class="small">${r.today.delivered} delivered${r.today.cash ? ` · ${inr(r.today.cash)} cash` : ''}</td>
-        <td class="muted">${r.lastLoginAt ? fmtTime(r.lastLoginAt) : 'Never'}</td>
-        <td class="row-actions"><button type="button" class="btn btn-sm btn-secondary" data-rider="${esc(r.user)}">Edit</button></td></tr>`).join('')}</tbody>`
-        : '<tbody><tr><td class="muted">No riders yet. Add one to give them their own sign-in.</td></tr></tbody>';
+        <td class="small">${esc(vehicleOf(r)) || '<span class="muted">Not given</span>'}${r.area ? `<span class="cell-sub">${esc(r.area)}</span>` : ''}</td>
+        <td><span class="tag ${STATUS[r.status][1]}">${STATUS[r.status][0]}</span>${r.active ? '' : ' <span class="tag warn">Switched off</span>'}</td>
+        <td class="small">${r.today.delivered} today${r.today.cash ? ` · ${inr(r.today.cash)} cash` : ''}${r.onRoad.length ? `<span class="cell-sub">On the road: ${r.onRoad.map(esc).join(', ')}</span>` : ''}</td>
+        <td class="row-actions">${r.status === 'pending' ? `<button type="button" class="btn btn-sm btn-primary" data-approve="${esc(r.user)}">Approve</button>` : ''}
+          <button type="button" class="btn btn-sm btn-secondary" data-rider="${esc(r.user)}">${r.status === 'pending' ? 'Check' : 'Edit'}</button></td></tr>`).join('')}</tbody>`
+        : '<tbody><tr><td class="muted">No riders yet. Riders register themselves at the rider link below, or you can add one here.</td></tr></tbody>';
     } catch (e) { toast(e.message); }
   }
   function riderDialog(r) {
@@ -966,7 +969,15 @@
         ${r ? '' : '<label class="field"><span class="field-label">Username</span><input class="input" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. kumar" /></label>'}
         <label class="field"><span class="field-label">${r ? 'New password (leave blank to keep)' : 'Password (8 or more characters)'}</span><input class="input" name="password" type="password" autocomplete="new-password" /></label>
       </div>
-      ${r ? `<label class="fd-check"><input type="checkbox" name="active" ${r.active ? 'checked' : ''} /><span>Can sign in (untick when they stop working with you)</span></label>` : ''}
+      ${r && (r.vehicle || r.area || r.upi) ? `<dl class="rider-facts">
+        <div><dt>Vehicle</dt><dd>${esc(r.vehicle || '—')}</dd></div><div><dt>Vehicle number</dt><dd>${esc(r.vehicleNo || '—')}</dd></div>
+        <div><dt>Driving licence</dt><dd>${esc(r.licence || '—')}</dd></div><div><dt>Area</dt><dd>${esc(r.area || '—')}</dd></div>
+        <div><dt>UPI ID</dt><dd>${esc(r.upi || '—')}</dd></div><div><dt>Registered</dt><dd>${r.createdAt ? fmtTime(r.createdAt) : '—'}</dd></div></dl>
+        <p class="muted small">Before approving, call them and check the original licence, vehicle RC and an ID proof.</p>` : ''}
+      ${r ? `<label class="field"><span class="field-label">Status</span><select class="input" name="status">
+          ${[['pending', 'Waiting for approval'], ['approved', 'Approved: can take orders'], ['rejected', 'Rejected']].map(([k, l]) => `<option value="${k}" ${r.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="field"><span class="field-label">Note to the rider (shown if rejected)</span><input class="input" name="statusNote" maxlength="200" value="${esc(r.statusNote || '')}" /></label>
+        <label class="fd-check"><input type="checkbox" name="active" ${r.active ? 'checked' : ''} /><span>Can sign in (untick when they stop working with you)</span></label>` : ''}
       <p class="field-err" role="alert"></p>
       <div class="modal-foot">${r ? '<button type="button" class="btn btn-danger" data-remove>Remove</button>' : ''}<span class="spacer"></span>
         <button type="submit" class="btn btn-primary">${r ? 'Save' : 'Add rider'}</button></div>
@@ -984,7 +995,8 @@
       e.preventDefault();
       const v = Object.fromEntries(['username', 'name', 'phone', 'password'].map(k => [k, f.elements[k]?.value.trim() || '']));
       try {
-        if (r) await api(`/api/staff/riders/${encodeURIComponent(r.user)}`, { method: 'PUT', body: { name: v.name, phone: v.phone, password: v.password || undefined, active: f.elements.active.checked } });
+        if (r) await api(`/api/staff/riders/${encodeURIComponent(r.user)}`, { method: 'PUT', body: { name: v.name, phone: v.phone, password: v.password || undefined, active: f.elements.active.checked,
+          status: f.elements.status.value, statusNote: f.elements.statusNote.value } });
         else await api('/api/staff/riders', { method: 'POST', body: v });
         dlg.close();
         toast(r ? 'Saved' : `${v.name} can sign in at the rider link now`);
@@ -994,7 +1006,17 @@
     dlg.showModal();
   }
   $('#riderAdd').addEventListener('click', () => riderDialog(null));
-  $('#riderTable').addEventListener('click', e => { const b = e.target.closest('[data-rider]'); if (b) riderDialog(riders.find(r => r.user === b.dataset.rider)); });
+  $('#riderTable').addEventListener('click', async e => {
+    const ok = e.target.closest('[data-approve]');
+    if (ok) {
+      const r = riders.find(x => x.user === ok.dataset.approve);
+      if (!confirm(`Approve ${r.name}? They can take orders straight away. Check their licence and vehicle papers first.`)) return;
+      try { await api(`/api/staff/riders/${encodeURIComponent(r.user)}`, { method: 'PUT', body: { status: 'approved' } }); toast(`${r.name} is approved`); loadRiders(); } catch (err) { toast(err.message); }
+      return;
+    }
+    const b = e.target.closest('[data-rider]');
+    if (b) riderDialog(riders.find(r => r.user === b.dataset.rider));
+  });
   VIEW_HOOKS.staff = () => { loadVendors(); loadTeam(); loadRiders(); };
 
   // ---------- security: two-step sign-in, my password, sign-in history ----------
