@@ -1763,7 +1763,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const open = await store.openOrders().catch(() => []);
     const checks = [
       { name: 'Database', ok: dbOk, note: dbOk ? `${store.kind === 'redis' ? 'Upstash Redis' : 'File on this server'} · answered in ${dbMs} ms` : dbError },
-      { name: 'Online payments', ok: Boolean(payments), warn: !payments, note: payments ? (payments.name === 'mock' ? 'Test payments (no real money)' : payments.name === 'cashfree' ? (payments.mode === 'sandbox' ? 'Cashfree is on in test mode (no real money)' : 'Cashfree is on') : 'Razorpay is on') : 'Off: customers can pay cash on delivery only' },
+      { name: 'Online payments', ok: Boolean(payments), warn: !payments, note: payments ? (payments.name === 'mock' ? 'Test payments (no real money)' : payments.name === 'cashfree' ? (payments.mode === 'sandbox' ? 'Cashfree is on in test mode (no real money)' : 'Cashfree is on in live mode (real payments)') : 'Razorpay is on') : 'Off: customers can pay cash on delivery only' },
       { name: 'Address lookup', ok: Boolean(geocoder), warn: !geocoder, note: geocoder ? 'On' : 'Off: customers type their address' },
       { name: 'Admin web address', ok: Boolean(config.sites.admin.host) || !config.vercel, warn: Boolean(config.vercel && !config.sites.admin.host),
         note: config.sites.admin.host || (config.vercel ? 'ADMIN_HOST is not set' : `Port ${boundPorts.admin || config.sites.admin.port}`) },
