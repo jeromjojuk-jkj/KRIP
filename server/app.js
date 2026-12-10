@@ -693,7 +693,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   const accountView = r => ({
     shopName: r.shopName, name: r.name, phone: r.phone, email: r.email || '', address: r.address || '', pin: r.pin || '',
     gstin: r.gstin || '', fssai: r.fssai || '', payout: { upi: '', holder: '', bank: '', account: '', ifsc: '', ...(r.payout || {}) },
-    createdAt: r.createdAt, feed: Boolean(r.feed),
+    createdAt: r.createdAt, feed: Boolean(r.feed), autoMade: Boolean(r.autoMade || r.fee?.note === 'Product feed'),
   });
 
   route('GET', '/api/seller/dashboard', async ({ staff }) => {
@@ -1206,6 +1206,34 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { ...await mps.status(), result: r };
   }, { staff: 'owner' });
 
+  // The seller registers on the seller portal with their own username and password (like any seller); the owner
+  // then gives that account the feed's products. The account the sync made is removed if it never sold anything.
+  route('POST', '/api/staff/mps/seller', async ({ body }) => {
+    if (!mps.on) throw new HttpError(400, 'The product feed is off: add MPS_API_KEY in Vercel and redeploy');
+    const user = String(body.user || '');
+    const r = USERNAME.test(user) ? await store.getStaff(user) : null;
+    if (!r || r.role !== ROLES.seller) throw new HttpError(404, 'No such seller');
+    if (sellerStatus(r) !== 'approved') throw new HttpError(400, 'Approve this seller first');
+    const { before, moved } = await mps.linkSeller(user, r.shopName);
+    if (before !== user) {
+      const old = await store.getStaff(before);
+      if (old) {
+        const auto = old.autoMade || old.fee?.note === 'Product feed';
+        const sold = (await sellerSales())[before];
+        if (auto && !sold) {
+          await store.deleteStaff(before);
+          await sessions.endAllFor(before);
+        } else {
+          delete old.feed;
+          await store.putStaff(before, old);
+        }
+      }
+    }
+    await store.putStaff(user, { ...await store.getStaff(user), feed: 'mps' });
+    await freshProducts(true);
+    return { moved, users: await accounts() };
+  }, { staff: 'owner' });
+
   // ---------- admin: listing review ----------
   route('GET', '/api/staff/listings/review', async () => {
     const staffList = await store.listStaff();
@@ -1327,7 +1355,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       .sort((a, b) => a.portal.localeCompare(b.portal) || a.seller - b.seller || a.user.localeCompare(b.user));
   }
 
-  route('GET', '/api/staff/users', async () => ({ users: await accounts(), commission: commissionText(commissionOf(await settings())),
+  route('GET', '/api/staff/users', async () => ({ users: await accounts(), mps: mps.on, commission: commissionText(commissionOf(await settings())),
     review: (await store.listProducts()).filter(p => p.seller !== SHOP_SELLER && reviewOf(p) === 'pending').length }), { staff: 'owner' });
 
   route('POST', '/api/staff/users', async ({ body, staff }) => {
@@ -1547,6 +1575,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     [/^POST \/api\/staff\/notifications\/seen$/, 'Read the notifications'],
     [/^PUT \/api\/staff\/roadmap$/, 'Changed the roadmap'],
     [/^POST \/api\/staff\/mps\/sync$/, 'Synced Madhuram Pazhamudhir Solai products'],
+    [/^POST \/api\/staff\/mps\/seller$/, 'Moved Madhuram Pazhamudhir Solai products to another seller account'],
   ];
   function audit(staff, site, method, pathname) {
     const key = `${method} ${pathname}`;

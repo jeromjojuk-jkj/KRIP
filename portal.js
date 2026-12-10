@@ -1371,7 +1371,8 @@ const val = id => $('#' + id).value.trim();
 
 async function loadVendors() {
   try {
-    const [{ users, commission, review }, links] = await Promise.all([api('/api/staff/users'), api('/api/staff/links')]);
+    const [{ users, commission, review, mps }, links] = await Promise.all([api('/api/staff/users'), api('/api/staff/links')]);
+    mpsOn = Boolean(mps);
     const missing = name => `Not set yet: add ${name} in your hosting settings`;
     $('#vendorLink').textContent = links.vendor || (links.shop ? `${links.shop}/seller/portal/` : missing('VENDOR_HOST'));
     $('#shopLink').textContent = links.shop || missing('SHOP_HOST');
@@ -1390,6 +1391,7 @@ const openSellers = new Set();
 const SELLER_STATUS = { pending: ['Needs review', 'warn'], approved: ['Approved', 'ok'], rejected: ['Rejected', 'bad'], suspended: ['Suspended', 'bad'] };
 const sellerMatches = (u, f) => f === 'all' || (f === 'feedue' ? u.fee.status === 'due' : u.status === f);
 
+let mpsOn = false;
 function renderSellers() {
   const counts = {};
   for (const b of $$('#sellerFilter [data-sf]')) {
@@ -1424,13 +1426,15 @@ function renderSellers() {
             ${u.gstin ? 'GSTIN ' + esc(u.gstin) + ' · ' : ''}${u.fssai ? 'FSSAI ' + esc(u.fssai) : 'No FSSAI number yet'}</p>
           <p>Orders ${u.money.orders} · Earned ${inr(u.money.earned)} · On the way ${inr(u.money.pending)} · Paid out ${inr(u.money.paidOut)}<br>
             ${payTo ? `Pay to: ${payTo}` : 'No payout details yet'}</p>
+          ${u.feed ? '<p class="sl-reason">Madhuram Pazhamudhir Solai products update on this account from their billing system.</p>' : ''}
           ${u.statusNote ? `<p class="sl-reason">Reason given: “${esc(u.statusNote)}”</p>` : ''}
         </div>
         <div class="user-actions">
           ${u.status !== 'approved' ? act('approve', u.status === 'suspended' ? 'Reactivate' : 'Approve', 'btn-primary') : ''}
           ${u.status === 'pending' ? act('reject', 'Reject') : ''}
           ${u.status === 'approved' ? act('suspend', 'Suspend') : ''}
-          ${act('reset', u.feed ? 'Set password' : 'Reset password')}
+          ${act('reset', u.autoMade ? 'Set password' : 'Reset password')}
+          ${mpsOn && !u.feed && u.status === 'approved' ? act('mpslink', 'Give it the Madhuram Pazhamudhir Solai products') : ''}
           ${act('payout', 'Record payout', u.status === 'approved' ? 'btn-tint' : 'btn-secondary').replace('data-uact', `data-balance="${u.money.balance}" data-uact`)}
           ${u.fee.status === 'due' ? act('feepaid', 'Mark fee paid', 'btn-tint') + act('waive', 'Waive fee') : ''}
           <a class="btn btn-sm btn-secondary" href="tel:${esc(u.phone)}">Call</a>
@@ -1515,6 +1519,12 @@ if (PORTAL === 'admin') {
         const { users } = await api(`/api/staff/sellers/${encodeURIComponent(user)}/status`, { method: 'POST', body: { status, note } });
         renderUsers(users);
         return toast({ approved: `"${user}" approved. Their approved products are now in the shop.`, rejected: `"${user}" rejected`, suspended: `"${user}" suspended` }[status]);
+      }
+      if (b.dataset.uact === 'mpslink') {
+        if (!window.confirm(`Move all Madhuram Pazhamudhir Solai products to "${user}"? From now on they update on this account, and its owner manages them in the seller portal.`)) return;
+        const { users, moved } = await api('/api/staff/mps/seller', { method: 'POST', body: { user } });
+        renderUsers(users);
+        return toast(`${moved} products moved to "${user}"`);
       }
       if (b.dataset.uact === 'feepaid' || b.dataset.uact === 'waive') {
         const paid = b.dataset.uact === 'feepaid';

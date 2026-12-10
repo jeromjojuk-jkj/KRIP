@@ -53,7 +53,10 @@ function createMpsFeed({ config, store, catalog, fetchImpl = fetch, log = consol
   const conf = config.mps || {};
   const on = Boolean(conf.key);
   const base = String(conf.url || '').replace(/\/+$/, '');
-  const seller = conf.seller || 'madhuram';
+  const defaultSeller = conf.seller || 'madhuram';
+  // The account the products belong to: the one the sync made, or the seller's own account once the owner links it.
+  const sellerUser = async () => (await store.kvGet('mps:seller')) || defaultSeller;
+  const isFeedProduct = (p, user) => p.seller === user && Boolean(p.feedId);
   const feedHost = (() => { try { return new URL(base).hostname; } catch { return ''; } })();
   let lookedAt = 0;
   let running = null;
@@ -90,7 +93,7 @@ function createMpsFeed({ config, store, catalog, fetchImpl = fetch, log = consol
   }
 
   /** The seller account the feed's products belong to; made once, approved, no sign-up fee. */
-  async function ensureSeller() {
+  async function ensureSeller(seller) {
     const r = await store.getStaff(seller);
     if (r) return r;
     const now = new Date().toISOString();
@@ -98,7 +101,7 @@ function createMpsFeed({ config, store, catalog, fetchImpl = fetch, log = consol
     const record = {
       role: 'seller', shopName: SHOP_NAME, name: SHOP_NAME, phone: '', email: '', feed: 'mps',
       salt, hash: crypto.scryptSync(crypto.randomBytes(24).toString('hex'), salt, 32).toString('hex'), // set a real password in the admin portal to sign in
-      createdAt: now, status: 'approved', statusNote: '', fee: { status: 'waived', amount: 0, at: now, note: 'Product feed' },
+      autoMade: true, createdAt: now, status: 'approved', statusNote: '', fee: { status: 'waived', amount: 0, at: now, note: 'Product feed' },
     };
     await store.addStaff(seller, record);
     log(`[krip] Made the seller account "${seller}" for ${SHOP_NAME}'s product feed`);
@@ -112,10 +115,11 @@ function createMpsFeed({ config, store, catalog, fetchImpl = fetch, log = consol
   async function syncProducts(st, force) {
     const got = await getAll('/products?in_stock=1', force ? '' : st.productsEtag);
     if (!got) return { unchanged: true };
-    const r = await ensureSeller();
+    const seller = await sellerUser();
+    const r = await ensureSeller(seller);
     const all = await store.listProducts();
-    const mine = new Map(all.filter(p => p.seller === seller).map(p => [p.id, p]));
-    const others = all.filter(p => p.seller !== seller);
+    const mine = new Map(all.filter(p => isFeedProduct(p, seller)).map(p => [p.id, p]));
+    const others = all.filter(p => !isFeedProduct(p, seller)); // includes products the seller added by hand
     const otherCodes = new Set(others.flatMap(p => [...(p.barcodes || []), p.barcode].filter(Boolean).map(String)));
     const otherNames = new Set(others.map(p => normName(p.name)));
     const now = new Date().toISOString();
@@ -150,7 +154,8 @@ function createMpsFeed({ config, store, catalog, fetchImpl = fetch, log = consol
   async function syncStock(st) {
     const got = await getAll('/stock', st.stockEtag);
     if (!got) return { unchanged: true };
-    const mine = new Map((await store.listProducts()).filter(p => p.seller === seller).map(p => [p.id, p]));
+    const seller = await sellerUser();
+    const mine = new Map((await store.listProducts()).filter(p => isFeedProduct(p, seller)).map(p => [p.id, p]));
     const writes = [];
     const gone = [];
     const now = new Date().toISOString();
@@ -208,7 +213,20 @@ function createMpsFeed({ config, store, catalog, fetchImpl = fetch, log = consol
   }
 
   return {
-    on, seller, feedHost, shopName: SHOP_NAME,
+    on, feedHost, shopName: SHOP_NAME, sellerUser,
+    /**
+     * Moves the feed's products to a seller account the seller made themselves (with their own username and
+     * password). Returns the account they were on before.
+     */
+    async linkSeller(user, shopName) {
+      const before = await sellerUser();
+      const now = new Date().toISOString();
+      const moved = (await store.listProducts()).filter(p => p.feedId && p.seller !== user)
+        .map(p => ({ ...p, seller: user, sellerName: shopName, updatedAt: now }));
+      if (moved.length) await store.putProducts(moved);
+      await store.kvSet('mps:seller', user);
+      return { before, moved: moved.length };
+    },
     /** Called on catalogue requests: cheap unless a sync is due. */
     async maybeRun() {
       if (!on || Date.now() - lookedAt < LOOK_EVERY_MS) return;
@@ -220,7 +238,7 @@ function createMpsFeed({ config, store, catalog, fetchImpl = fetch, log = consol
     run,
     async status() {
       const st = on ? await state() : {};
-      return { on, seller, shopName: SHOP_NAME, okAt: st.okAt || null, tryAt: st.lastTryAt || null, error: st.error || '', counts: st.counts || null };
+      return { on, seller: await sellerUser(), shopName: SHOP_NAME, okAt: st.okAt || null, tryAt: st.lastTryAt || null, error: st.error || '', counts: st.counts || null };
     },
     /** A product photo from the feed, for the shop's photo route (only from the feed's own website). */
     async photo(product) {

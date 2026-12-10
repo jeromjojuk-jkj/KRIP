@@ -136,6 +136,49 @@ test('the feed lists in-stock products under their seller account, without doubl
   assert.equal((await s.get('/api/mps-photos/abc')).status, 404);
 });
 
+test('Madhuram Pazhamudhir Solai registers with their own username and password; the owner gives that account the products', async t => {
+  const feed = await startFeed();
+  const s = await startServer({ MPS_API_KEY: KEY, MPS_API_URL: feed.url });
+  t.after(async () => { await s.close(); await feed.close(); });
+  await s.login('owner');
+  await s.post('/api/staff/mps/sync', {}, { as: 'owner' });
+  assert.ok(await s.app.store.getStaff('madhuram'));
+
+  // They sign up on the seller portal like any seller, with a username and password they choose.
+  const up = await s.call('POST', '/api/seller/signup', { shopName: 'Madhuram Pazhamudhir Solai', name: 'Murugan', phone: '9123411111',
+    username: 'mps-murugan', password: 'murugan-pass-1', agree: true }, { as: 'murugan' });
+  assert.equal(up.status, 201);
+  assert.equal((await s.post('/api/staff/mps/seller', { user: 'mps-murugan' }, { as: 'owner' })).status, 400, 'approve first');
+  await s.post('/api/staff/sellers/mps-murugan/status', { status: 'approved' }, { as: 'owner' });
+  // a product they add by hand stays theirs through every sync
+  await s.app.store.putProduct({ id: 'phand', seller: 'mps-murugan', sellerName: 'Madhuram Pazhamudhir Solai', name: 'Fresh Coconut Water', dept: 'drinks',
+    price: 50, mrp: 50, size: '1 pc', img: 'assets/brand/mark-192.png', review: 'approved', createdAt: '2026-12-01T00:00:00.000Z' });
+
+  const linked = await s.post('/api/staff/mps/seller', { user: 'mps-murugan' }, { as: 'owner' });
+  assert.equal(linked.status, 200);
+  assert.equal(linked.data.moved, 4);
+  assert.equal((await s.app.store.getProduct('mps1')).seller, 'mps-murugan');
+  assert.equal(await s.app.store.getStaff('madhuram'), null, 'the account the sync made is gone (it never sold anything)');
+  assert.equal((await s.app.store.getStaff('mps-murugan')).feed, 'mps');
+  assert.equal(linked.data.users.find(u => u.user === 'mps-murugan').feed, true);
+
+  // Later syncs keep the products on their account, and never touch their own products.
+  feed.products[0] = { ...feed.products[0], price: 499 };
+  const again = await s.post('/api/staff/mps/sync', {}, { as: 'owner' });
+  assert.equal(again.data.error, '');
+  assert.equal(again.data.seller, 'mps-murugan');
+  assert.equal(await s.app.store.getStaff('madhuram'), null);
+  const p1 = await s.app.store.getProduct('mps1');
+  assert.deepEqual([p1.seller, p1.price], ['mps-murugan', 499]);
+  assert.ok(await s.app.store.getProduct('phand'));
+  assert.match((await s.get('/data/products.js')).text, /Fresh Coconut Water/);
+
+  // They sign in with their own password and see the products.
+  await s.login('mps-murugan', 'murugan-pass-1');
+  const mine = await s.get('/api/seller/products', { as: 'mps-murugan' });
+  assert.ok(mine.data.products.some(p => p.id === 'mps1'));
+});
+
 test('without MPS_API_KEY the feed is off', async t => {
   const s = await startServer();
   t.after(() => s.close());
