@@ -693,7 +693,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   const accountView = r => ({
     shopName: r.shopName, name: r.name, phone: r.phone, email: r.email || '', address: r.address || '', pin: r.pin || '',
     gstin: r.gstin || '', fssai: r.fssai || '', payout: { upi: '', holder: '', bank: '', account: '', ifsc: '', ...(r.payout || {}) },
-    createdAt: r.createdAt,
+    createdAt: r.createdAt, feed: Boolean(r.feed),
   });
 
   route('GET', '/api/seller/dashboard', async ({ staff }) => {
@@ -878,8 +878,12 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return [201, { product: productView(p, {}) }];
   }
 
+  // Products from a seller's own billing system (Madhuram Pazhamudhir Solai's product feed) are changed there, not
+  // here: the next sync would undo the change. The seller can still mark them out of stock.
+  const FEED_LOCKED = 'This product updates from your own billing system. Change its name, price or stock there and Kripfresh shows it within 15 minutes. You can still mark it out of stock here.';
   async function editProduct(id, body, staff) {
     const old = await myProduct(id, staff);
+    if (staff.role === ROLES.seller && old.feedId) throw new HttpError(400, FEED_LOCKED);
     const p = { ...old, ...productFields(body, old), updatedAt: new Date().toISOString() };
     // A seller changing what the listing says or shows sends it back for review; price and stock changes do not.
     const CONTENT = ['name', 'dept', 'size', 'kg', 'brand', 'description', 'shelfLife', 'origin', 'manufacturer', 'ingredients'];
@@ -912,7 +916,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     for (let i = 0; i < ids.length; i += 20) {
       await Promise.all(ids.slice(i, i + 20).map(async id => {
         const p = await myProduct(id, staff).catch(() => null);
-        if (!p) return;
+        if (!p || (staff.role === ROLES.seller && p.feedId)) return;
         await store.deleteProduct(p.id);
         deleted.push(p.id);
       }));
@@ -925,6 +929,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
 
   route('DELETE', '/api/seller/products/:id', async ({ params, staff }) => {
     const p = await myProduct(params.id, staff);
+    if (p.feedId) throw new HttpError(400, FEED_LOCKED);
     await store.deleteProduct(p.id);
     await freshProducts(true);
     return { id: p.id, deleted: true };

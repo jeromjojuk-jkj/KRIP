@@ -716,8 +716,9 @@ function renderMyProducts() {
       </div>
       <div class="mp-actions">
         <button type="button" class="btn btn-sm ${p.inStock ? 'btn-secondary' : 'btn-tint'}" data-mp="stock" ${p.stock !== null && p.stock !== undefined && p.stock <= 0 ? 'hidden' : ''} data-id="${esc(p.id)}">${p.inStock ? 'Mark out of stock' : 'Back in stock'}</button>
+        ${p.feedId && !admin ? '<span class="cell-sub mp-feed">Updates from your billing system</span>' : `
         <button type="button" class="btn btn-sm btn-secondary" data-mp="edit" data-id="${esc(p.id)}">Edit</button>
-        <button type="button" class="btn btn-sm btn-danger" data-mp="delete" data-id="${esc(p.id)}">Delete</button>
+        <button type="button" class="btn btn-sm btn-danger" data-mp="delete" data-id="${esc(p.id)}">Delete</button>`}
       </div>
     </article>`).join('') : q ? '<p class="empty-state">No products match your search.</p>' : `
     <div class="mp-empty">
@@ -1429,6 +1430,7 @@ function renderSellers() {
           ${u.status !== 'approved' ? act('approve', u.status === 'suspended' ? 'Reactivate' : 'Approve', 'btn-primary') : ''}
           ${u.status === 'pending' ? act('reject', 'Reject') : ''}
           ${u.status === 'approved' ? act('suspend', 'Suspend') : ''}
+          ${act('reset', u.feed ? 'Set password' : 'Reset password')}
           ${act('payout', 'Record payout', u.status === 'approved' ? 'btn-tint' : 'btn-secondary').replace('data-uact', `data-balance="${u.money.balance}" data-uact`)}
           ${u.fee.status === 'due' ? act('feepaid', 'Mark fee paid', 'btn-tint') + act('waive', 'Waive fee') : ''}
           <a class="btn btn-sm btn-secondary" href="tel:${esc(u.phone)}">Call</a>

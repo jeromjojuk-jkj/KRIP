@@ -115,6 +115,22 @@ test('the feed lists in-stock products under their seller account, without doubl
   assert.ok(await s.app.store.getProduct('mps1'));
   feed.products = saved;
 
+  // The owner gives Madhuram Pazhamudhir Solai a password; they sign in to the seller portal like any seller.
+  // Products from their billing system cannot be edited or deleted there (the next sync would undo it),
+  // but they can mark one out of stock.
+  assert.equal((await s.post('/api/staff/password', { user: 'madhuram', password: 'madhuram-pass-1' }, { as: 'owner' })).status, 200);
+  await s.login('madhuram', 'madhuram-pass-1');
+  const mineList = await s.get('/api/seller/products', { as: 'madhuram' });
+  assert.ok(mineList.data.products.some(p => p.id === 'mps1' && p.feedId === 1));
+  const edit = await s.call('PUT', '/api/seller/products/mps1', { price: 1 }, { as: 'madhuram' });
+  assert.equal(edit.status, 400);
+  assert.match(edit.data.error, /billing system/);
+  assert.equal((await s.call('DELETE', '/api/seller/products/mps1', undefined, { as: 'madhuram' })).status, 400);
+  await s.post('/api/seller/products/delete', { ids: ['mps1'] }, { as: 'madhuram' });
+  assert.ok(await s.app.store.getProduct('mps1'));
+  const sellers = await s.get('/api/staff/users', { as: 'owner' });
+  assert.equal(sellers.data.users.find(u => u.user === 'madhuram').feed, true);
+
   // Photos come only from their own website; anything else is a 404.
   assert.equal((await s.get('/api/mps-photos/999')).status, 404);
   assert.equal((await s.get('/api/mps-photos/abc')).status, 404);

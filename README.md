@@ -79,7 +79,7 @@ With `MPS_API_KEY` set (in Vercel: Settings → Environment Variables, Productio
 - **Updates by itself:** all products every 15 minutes, stock and prices every 5 minutes, checked when customers open the shop. A product that sells out or leaves their list is taken off the shop. If their API fails or suddenly lists nothing, the products already listed stay.
 - **Photos** are fetched from their website once and then kept by the browser and Vercel's cache (their guide asks shops not to link to their photos directly).
 - **Admin:** System health shows when it last synced and how many products are listed, with a **Sync now** button. To pause the whole feed, suspend the **madhuram** seller in Sellers, or remove `MPS_API_KEY` and redeploy.
-- **Orders** with their products show in the admin portal's Orders like any seller's. The account has no password anyone knows, so nobody signs in to it.
+- **Their seller account:** in Sellers, open Madhuram Pazhamudhir Solai and click **Set password**. They then sign in to the seller portal with the username **madhuram** and that password, like any seller: orders, sending orders out (Rapido etc.), earnings, payouts and their shop profile. Products that come from their billing system show "Updates from your billing system": they change name, price and stock in their own system, not on Kripfresh, but can still **Mark out of stock** here. Products they add by hand in the seller portal work like any seller's.
 
 **What a seller can do** (seller portal):
 - **Home:** orders to prepare, orders today, sales this month, the balance due to them, products live and out of stock, a getting-started checklist, recent orders and low stock.

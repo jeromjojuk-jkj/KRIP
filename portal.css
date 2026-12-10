@@ -246,6 +246,7 @@ dialog.photo-dlg { width: min(520px, calc(100% - 24px)); }
 .mp-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .mp-actions .btn:first-child { flex-basis: 100%; }
 .mp-actions .btn { flex: 1; }
+.mp-actions .mp-feed { flex-basis: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .mp-empty { grid-column: 1 / -1; display: grid; justify-items: center; gap: 10px; padding: 56px 20px; text-align: center; background: var(--surface); border: 1.5px dashed var(--line-2); border-radius: 18px; }
 .mp-empty-ic { width: 64px; height: 64px; display: grid; place-items: center; border-radius: 50%; background: var(--brand-tint); color: var(--brand); }
 .mp-empty-ic .ic { width: 30px; height: 30px; }
