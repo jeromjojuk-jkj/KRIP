@@ -271,13 +271,16 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     try { return new URL(origin).host === req.headers.host; } catch { return false; }
   }
 
+  /** Cash on delivery: on unless the owner turned it off, and always on when there is no online payment. */
+  const codOn = s => !payments || s.cod !== false;
+
   // ---------- public: storefront ----------
   route('GET', '/api/config', async () => {
     const s = await settings();
     return {
       store: { name: s.pickup.name },
       freeDeliveryThreshold: s.pricing.freeDeliveryThreshold,
-      payments: { online: Boolean(payments), provider: payments?.name || null, mode: payments?.mode || null },
+      payments: { online: Boolean(payments), provider: payments?.name || null, mode: payments?.mode || null, cod: codOn(s) },
       addressLookup: Boolean(geocoder),
       outOfStock: await outIds(),
       ...OF.publicOffers(s),
@@ -343,6 +346,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const method = body.payment;
     if (method !== 'cod' && method !== 'online') throw new HttpError(400, 'Choose how you want to pay');
     if (method === 'online' && !payments) throw new HttpError(400, 'Online payment is not available. Please choose cash on delivery.');
+    if (method === 'cod' && !codOn(await settings())) throw new HttpError(400, 'Cash on delivery is not available right now. Please pay online.');
 
     const merchandise = merchandiseOf(items);
     const weightKg = weightOf(items);
@@ -1181,6 +1185,10 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       if (!(Number.isInteger(sellerFee) && sellerFee >= 0 && sellerFee <= 100000)) throw new HttpError(400, 'The seller registration fee must be whole rupees, 0 to 1,00,000');
     }
     const next = { ...s, pricing, pickup, sellerFee };
+    if (body.cod !== undefined) {
+      if (body.cod === false && !payments) throw new HttpError(400, 'Cash on delivery is the only way to pay until online payment is set up');
+      next.cod = body.cod !== false;
+    }
     delete next.liveQuotes; // live courier fares are gone
     await saveSettings(next);
     return { settings: next };

@@ -1494,6 +1494,7 @@ if (PORTAL === 'admin') {
         body: {
           pricing: { freeDeliveryThreshold: val('setFree'), storeFee: val('setStoreFee'), ratePerKm: val('setRate'), courierMinimum: val('setMin') },
           sellerFee: val('setSellerFee'),
+          cod: $('#setCod').checked,
           pickup: {
             name: val('pkName'), phone: val('pkPhone'), address: val('pkAddress'), pin: val('pkPin'), email: val('pkEmail'),
             lat: val('pkLat'), lon: val('pkLon'),
@@ -1537,6 +1538,11 @@ async function loadSettings() {
     $('#setRate').value = s.pricing.ratePerKm ?? '';
     $('#setMin').value = s.pricing.courierMinimum ?? '';
     $('#setSellerFee').value = Number.isInteger(s.sellerFee) ? s.sellerFee : 1000;
+    const online = Boolean(payments) && payments !== 'none';
+    $('#setCod').checked = !online || s.cod !== false;
+    $('#setCod').disabled = !online;
+    $('#setCodNote').textContent = online ? 'Customers can pay the rider by cash or UPI. Turn it off to take online payments only.'
+      : 'Always on until online payment is set up: it is the only way to pay.';
     $('#pkName').value = s.pickup.name || '';
     $('#pkPhone').value = s.pickup.phone || '';
     $('#pkAddress').value = s.pickup.address || '';

@@ -189,3 +189,19 @@ test('backup: everything as one file, without passwords or two-step secrets', as
   assert.ok(r.data.accounts.owner);
   assert.doesNotMatch(r.text, /"(hash|salt|mfaPending)"/);
 });
+
+test('cash on delivery can be turned off: the shop offers online payment only', async () => {
+  assert.equal((await s.get('/api/config')).data.payments.cod, true);
+  const off = await s.put('/api/staff/settings', { cod: false }, { as: 'owner' });
+  assert.equal(off.status, 200, JSON.stringify(off.data));
+  assert.equal(off.data.settings.cod, false);
+  assert.equal((await s.get('/api/config')).data.payments.cod, false);
+  const cod = await s.post('/api/orders', orderBody({ payment: 'cod' }));
+  assert.equal(cod.status, 400);
+  assert.match(cod.data.error, /Cash on delivery is not available/);
+  assert.equal((await s.post('/api/orders', orderBody({ payment: 'online' }))).status, 201);
+  // saving other settings keeps it off; turning it back on works
+  assert.equal((await s.put('/api/staff/settings', { sellerFee: 1000 }, { as: 'owner' })).data.settings.cod, false);
+  assert.equal((await s.put('/api/staff/settings', { cod: true }, { as: 'owner' })).data.settings.cod, true);
+  assert.equal((await s.post('/api/orders', orderBody({ payment: 'cod' }))).status, 201);
+});

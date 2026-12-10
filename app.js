@@ -377,7 +377,7 @@ function renderOfferCards() {
     f && { ic: 'sparkle', b: `${f.name}: ${f.pct}% off`, s: f.minOrder ? `On orders of ${inr(f.minOrder)} or more` : 'Taken off at checkout', tab: 'offers' },
     t && { ic: 'scooter', b: 'Free delivery', s: `On orders of ${inr(t)} or more`, act: 'free-rules' },
     CONFIG.coupons && { ic: 'tag', b: 'Have a coupon code?', s: 'Apply it in your cart', act: 'cart' },
-    { ic: 'cash', b: CONFIG.payments.online ? 'Pay online or cash' : 'Cash on delivery', s: CONFIG.payments.online ? 'UPI, cards or cash at your door' : 'Pay the rider at your door', act: 'help' },
+    { ic: PAYS().cod ? 'cash' : 'card', b: PAYS().both ? 'Pay online or cash' : PAYS().on ? 'Pay online' : 'Cash on delivery', s: PAYS().both ? 'UPI, cards or cash at your door' : PAYS().on ? 'UPI, cards or net banking' : 'Pay the rider at your door', act: 'help' },
   ].filter(Boolean);
   $('#offersBlock').hidden = !ONLINE || cards.length < 2;
   $('#offerCards').innerHTML = cards.map(c => `
@@ -484,6 +484,11 @@ const isEgg = p => /\beggs?\b/i.test(p.name) && deptById[p.dept]?.group === 'gro
 const freshOf = id => (id === 'eggs' ? PRODUCTS.filter(isEgg) : (byDept[id] || []).filter(p => !NOT_FRESH.test(p.name) && !isEgg(p)));
 const freshDept = id => deptById[id] || { id, name: 'Eggs', short: 'Eggs', img: deptById.dairy?.img };
 const freshDepts = () => FRESH.filter(id => freshOf(id).length);
+/** How customers can pay: online, cash on delivery, or both. */
+const PAYS = () => {
+  const on = CONFIG.payments.online, cod = !on || CONFIG.payments.cod !== false;
+  return { on, cod, both: on && cod, text: on && cod ? 'Pay online or cash on delivery' : on ? 'Pay online: UPI, cards or net banking' : 'Cash on delivery' };
+};
 const freshTab = () => (freshDepts().length ? 'fresh' : '');
 const waLink = n => `https://wa.me/${esc(String(n).replace(/[^0-9]/g, '').replace(/^(91)?/, '91'))}`;
 
@@ -493,7 +498,7 @@ function renderStoreLine() {
   const cards = [
     ['scooter', 'Delivered by bike', 'From local shops near you, straight to your door.'],
     ['gift', t ? 'Free delivery' : 'Low delivery charge', t ? `On orders of ${inr(t)} or more.` : 'One small charge per order, shown before you pay.'],
-    ['wallet', 'Pay your way', CONFIG.payments.online ? 'UPI, cards and net banking, or cash on delivery.' : 'Cash on delivery.'],
+    ['wallet', PAYS().both ? 'Pay your way' : PAYS().on ? 'Easy online payment' : 'Cash on delivery', PAYS().both ? 'UPI, cards and net banking, or cash on delivery.' : PAYS().on ? 'UPI, cards and net banking.' : 'Pay the rider by cash or UPI.'],
     ['headset', 'Help when you need it', 'Call, WhatsApp or email us about any order.', 'data-act="help"'],
   ];
   $('#promiseGrid').innerHTML = cards.map(([ic, title, sub, act]) => `<${act ? `button type="button" ${act}` : 'div'} class="promise-card">
@@ -1178,8 +1183,9 @@ function renderCart() {
     : !ONLINE ? '<span class="muted">At checkout</span>'
     : !q ? `<span class="muted">${quoteError ? 'Unavailable' : 'Calculating…'}</span>`
     : q.free ? `<span><s>${inr(q.paidDelivery)}</s> <span class="free">FREE</span></span>` : inr(q.deliveryCharge);
-  const online = CONFIG.payments.online;
+  const { on: online, both: payChoice } = PAYS();
   if (!online) payMethod = 'cod';
+  else if (!payChoice) payMethod = 'online';
   const inCart = new Set(t.items.map(x => x.p.id));
 
   const typing = document.activeElement?.id === 'riderNote' ? document.activeElement.selectionStart : null;
@@ -1219,11 +1225,12 @@ function renderCart() {
     ${prefsSection()}
     <section class="sec" id="paySec">
       <h3 class="sec-title">Payment method</h3>
-      ${online ? `
+      ${payChoice ? `
         <label class="pay-opt"><input type="radio" name="pay" value="online" ${payMethod === 'online' ? 'checked' : ''}>
           ${icon('card')}<span><b>Pay online</b><small>UPI, cards or net banking</small></span></label>
         <label class="pay-opt"><input type="radio" name="pay" value="cod" ${payMethod === 'cod' ? 'checked' : ''}>
           ${icon('cash')}<span><b>Cash on delivery</b><small>Pay the rider by cash or UPI</small></span></label>`
+      : online ? `<p class="pay-only">${icon('card')}<span><b>Pay online</b><small>UPI, cards or net banking</small></span></p>`
       : '<p class="muted">Cash on delivery. Pay the rider when your order arrives.</p>'}
       ${payMethod === 'cod' && q ? cashChips(t.total) : ''}
     </section>
@@ -1244,7 +1251,7 @@ function renderCart() {
 
   foot.innerHTML = `
     <div class="pay-row">
-      ${online ? `<button type="button" class="pay-using" data-act="pay-method"><small>PAY USING ${icon('chevron-down', 'ic-xs')}</small><b>${payMethod === 'online' ? 'Online (UPI / card)' : 'Cash on delivery'}</b></button>` : ''}
+      ${payChoice ? `<button type="button" class="pay-using" data-act="pay-method"><small>PAY USING ${icon('chevron-down', 'ic-xs')}</small><b>${payMethod === 'online' ? 'Online (UPI / card)' : 'Cash on delivery'}</b></button>` : ''}
       ${btn}
     </div>`;
   if (typing !== null) { const el = $('#riderNote'); el.focus(); el.setSelectionRange(typing, typing); }
@@ -1619,7 +1626,7 @@ function renderHelp() {
     h.showSuggest && tile('pencil', h.suggestTitle, h.suggestSub, canWrite ? 'data-ask="suggest"' : 'data-act="contact"'),
   ].filter(Boolean);
   const PAY = SHOP_TEXT.help.faqs[3]?.a;
-  const faq = h.faqs.map(({ q, a }) => [q, a === PAY && !CONFIG.payments.online ? 'Cash on delivery: pay the rider by cash or UPI.' : freeText(a)]).filter(([, a]) => a);
+  const faq = h.faqs.map(({ q, a }) => [q, a === PAY && !PAYS().both ? (PAYS().on ? 'Online with UPI, a card or net banking.' : 'Cash on delivery: pay the rider by cash or UPI.') : freeText(a)]).filter(([, a]) => a);
   const sub = h.sub || `${name}${sf.hours ? ` · ${sf.hours}` : ''}`;
   $('#drawerTitle').textContent = 'Help & Support';
   $('#drawerBody').innerHTML = `
@@ -2354,7 +2361,7 @@ function renderProductPage(p, info) {
         ${p.kg ? `<p class="pdp-note">${icon('info', 'ic-xs')} Add 250 g at a time; the price is for 1 kg.</p>` : ''}
         <ul class="pdp-promises">
           <li>${icon('scooter', 'ic-xs')} ${area ? `Delivery in about ${esc(fmtEta(etaMins()))}` : 'Fast delivery across Chennai'}</li>
-          <li>${icon('cash', 'ic-xs')} Pay online or cash on delivery</li>
+          <li>${icon(PAYS().cod ? 'cash' : 'card', 'ic-xs')} ${PAYS().text}</li>
           <li>${icon('check', 'ic-xs')} Sealed, fresh stock from local shops</li>
         </ul>
       </div>

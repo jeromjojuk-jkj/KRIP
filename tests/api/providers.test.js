@@ -47,7 +47,7 @@ test('Cashfree: chosen when its keys are set; orders in rupees with the customer
   const fake = await fakeCashfree();
   const s = await startServer({ ...CASHFREE_ENV(fake), TRUST_PROXY: '1' });
   try {
-    assert.deepEqual((await s.get('/api/config')).data.payments, { online: true, provider: 'cashfree', mode: 'sandbox' });
+    assert.deepEqual((await s.get('/api/config')).data.payments, { online: true, provider: 'cashfree', mode: 'sandbox', cod: true });
     assert.equal((await s.post('/api/mock/pay', { orderId: 'x' })).status, 404, 'no simulated payments with a live gateway');
     const { order, token, payment } = (await s.post('/api/orders', orderBody({ payment: 'online' }))).data;
     assert.equal(order.status, 'awaiting_payment');
