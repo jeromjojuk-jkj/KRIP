@@ -109,3 +109,6 @@ body.rider { background: var(--canvas); min-height: 100vh; padding-bottom: env(s
 .rd-signin input[type=checkbox], .rd-signin input[type=radio] { height: auto; padding: 0; border: 0; }
 .rd-signin input:not([type=checkbox]):not([type=radio]) { width: 100%; min-width: 0; }
 .rd-signin label { min-width: 0; }
+.rd-geo { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius); font-size: 13px; font-weight: 600; background: var(--warn-tint); color: var(--warn); }
+.rd-geo.ok { background: var(--brand-tint); color: var(--brand-deep); }
+.rd-geo.bad { background: var(--danger-tint); color: var(--danger); }

@@ -101,6 +101,8 @@ function customerView(o) {
     payment: { method: o.payment.method, status: o.payment.status, ...(o.payment.refundDue ? { refundDue: o.payment.refundDue } : {}) },
     address: { line: o.address.line, area: o.address.areaName, pin: o.address.pin },
     rider: riderOf(o),
+    deliveries: handoffsView(o),
+    live: liveView(o),
     timeline: o.timeline.map(t => ({ status: t.status, label: LABELS[t.status], at: t.at })),
     prefs: prefsView(o.prefs),
   };
@@ -125,6 +127,7 @@ function staffView(o, role) {
     edits: o.edits || [],
     weightKg: o.weightKg,
     rider: riderOf(o),
+    handoffs: Object.entries(o.handoffs || {}).map(([from, h]) => ({ from, ...h, viaLabel: VIA[h.via] || VIA.other })),
     outBy: o.outBy || null,
     payment: { ...o.payment },
     notes: o.notes || [],
@@ -149,6 +152,43 @@ function setStatus(o, status, note) {
 function riderOf(o) {
   const r = o.rider || o.courier?.rider;
   return r && (r.name || r.phone) ? { name: r.name || '', phone: r.phone || '' } : null;
+}
+
+/** How an order (or a seller's part of it) travels: Rapido, Porter, the shop's own rider… */
+const VIA = { rapido: 'Rapido', porter: 'Porter', uber: 'Uber', own: 'Delivery rider', other: 'Delivery partner' };
+
+/** A delivery person typed by a seller or the shop: name optional, mobile, how, and a live tracking link. */
+function validHandoff(body = {}, { phoneRequired = true } = {}) {
+  const name = String(body.name || '').replace(/\s+/g, ' ').trim();
+  const phone = String(body.phone || '').replace(/[\s-]/g, '').replace(/^(\+91|0)/, '');
+  const via = VIA[body.via] ? body.via : 'other';
+  const raw = String(body.link || '').trim();
+  if (name.length > 60) throw new HttpError(400, "Keep the delivery person's name under 60 characters");
+  if ((phone || phoneRequired) && !/^[6-9]\d{9}$/.test(phone)) throw new HttpError(400, "Enter the delivery person's 10-digit mobile number");
+  let link = '';
+  if (raw) {
+    let u;
+    try { u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`); } catch { u = null; }
+    if (!u || u.protocol !== 'https:' || u.username || u.password || raw.length > 500 || !u.hostname.includes('.')) {
+      throw new HttpError(400, 'Paste the full tracking link from the app (it starts with https://)');
+    }
+    link = u.toString();
+  }
+  return { name, phone, via, link };
+}
+
+/** What the customer sees about who is bringing the order. */
+function handoffsView(o) {
+  const list = Object.values(o.handoffs || {});
+  return list.map(h => ({ from: list.length > 1 ? h.fromName || '' : '', name: h.name || '', phone: h.phone || '', via: VIA[h.via] || VIA.other,
+    link: h.link || '' }));
+}
+
+/** The rider's last shared position, while the order is on the way and only if recent. */
+function liveView(o) {
+  const l = o.live;
+  if (!l || !OUT_FOR_DELIVERY.includes(o.status) || Date.now() - Date.parse(l.at) > 15 * 60000) return null;
+  return { lat: l.lat, lon: l.lon, at: l.at };
 }
 
 /** Rider details typed by the staff: both optional. */
@@ -201,5 +241,5 @@ function orderIdFor(n) {
 
 module.exports = {
   LABELS, STAGE_RANK, OUT_FOR_DELIVERY, CASH_NOTES, DROP_LABELS, defaultSettings, validCustomer, validAddress, validPrefs, pricedItems, setItemQty, customerView, staffView,
-  setStatus, validRider, riderOf, newToken, orderIdFor, fmtKg,
+  setStatus, validRider, riderOf, newToken, orderIdFor, fmtKg, VIA, validHandoff, handoffsView, liveView,
 };

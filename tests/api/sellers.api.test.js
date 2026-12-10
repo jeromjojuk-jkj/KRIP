@@ -107,7 +107,7 @@ test('a seller registers, pays the ₹1,000 fee, lists a product with a photo an
   assert.equal((await shopCatalog(s)).some(p => p[0] === id), false);
 });
 
-test('a seller sees only their own lines of an order, never the customer; the shop sees who sold what', async t => {
+test('a seller sees only their own lines of an order, and the customer only while it is open; the shop sees who sold what', async t => {
   const s = await startServer();
   t.after(() => s.close());
   await register(s);
@@ -124,8 +124,12 @@ test('a seller sees only their own lines of an order, never the customer; the sh
   assert.equal(mine.length, 1);
   assert.deepEqual(mine[0].items.map(i => i.name), ['Groundnut Oil 1L']);
   assert.equal(mine[0].total, 180);
-  assert.equal(JSON.stringify(mine).includes('9876543210'), false, 'no customer phone');
-  assert.equal(JSON.stringify(mine).includes('Cross Street'), false, 'no customer address');
+  // where to send it (sellers may send their own delivery), while the order is open
+  assert.equal(mine[0].customer.phone, '9876543210');
+  assert.match(mine[0].address.line, /Cross Street/);
+  assert.equal(mine[0].soleSeller, false, 'the order has the shop\'s items too');
+  const dash = (await s.get('/api/seller/dashboard', { as: 'ravi' })).data;
+  assert.equal(JSON.stringify(dash).includes('Cross Street'), false, 'not on the dashboard');
 
   const ready = await s.post(`/api/seller/orders/${order.data.order.id}/ready`, {}, { as: 'ravi' });
   assert.equal(ready.status, 200);

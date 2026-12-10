@@ -930,20 +930,30 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
 
   // A seller sees the orders that include their products: only their lines, the area and the status. The
   // customer's phone and address stay with the shop, which packs and delivers the whole order.
-  function sellerOrderView(o, user) {
+  function sellerOrderView(o, user, withCustomer = false) {
     const items = o.items.filter(i => i.seller === user && i.qty > 0);
     return {
       id: o.id, createdAt: o.createdAt, status: o.status, statusLabel: O.customerView(o).statusLabel, area: o.address.areaName,
       items: items.map(i => ({ id: i.id, name: i.name, qty: i.qty, qtyText: i.qtyText, total: i.total, commission: lineCommission(i) })),
       total: P.round2(items.reduce((s, i) => s + i.total, 0)), commission: P.round2(items.reduce((s, i) => s + lineCommission(i), 0)),
       ready: o.ready?.[user] || null,
+      delivery: o.handoffs?.[user] ? { ...o.handoffs[user], viaLabel: O.VIA[o.handoffs[user].via] } : null,
+      shopDelivery: o.handoffs?.shop ? { name: o.handoffs.shop.name, viaLabel: O.VIA[o.handoffs.shop.via] } : null,
+      soleSeller: [...partsOf(o)].every(p => p === user),
+      payment: { method: o.payment.method, status: o.payment.status, unpaid: o.payment.method === 'online' && o.payment.status !== 'paid' },
+      // Sellers who send their own delivery (Rapido…) need where to send it, only while the order is open.
+      ...(!withCustomer || FINAL.includes(o.status) || o.status === 'awaiting_payment' ? {} : {
+        customer: { name: o.customer.name, phone: o.customer.phone },
+        address: { line: o.address.line, area: o.address.areaName, pin: o.address.pin, lat: o.address.lat, lon: o.address.lon, exact: Boolean(o.address.exact) },
+        prefs: O.customerView(o).prefs, toCollect: o.payment.method === 'cod' && o.payment.status === 'cod_due' ? o.total : 0,
+      }),
     };
   }
   route('GET', '/api/seller/orders', async ({ staff }) => {
     const list = (await store.recentOrders(400))
       .filter(o => o.status !== 'awaiting_payment' && o.items.some(i => i.seller === staff.user && i.qty > 0))
       .slice(0, 200);
-    return { orders: list.map(o => sellerOrderView(o, staff.user)) };
+    return { orders: list.map(o => sellerOrderView(o, staff.user, true)) };
   }, { staff: 'seller' });
 
   route('POST', '/api/seller/orders/:id/ready', async ({ params, staff }) => {
@@ -952,7 +962,28 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (!['placed', 'packed'].includes(o.status)) throw new HttpError(409, 'This order has already left or was cancelled');
     (o.ready ||= {})[staff.user] = new Date().toISOString();
     await store.putOrder(o);
-    return { order: sellerOrderView(o, staff.user) };
+    return { order: sellerOrderView(o, staff.user, true) };
+  }, { staff: 'seller' });
+
+  route('PUT', '/api/seller/orders/:id/delivery', async ({ params, body, staff }) => {
+    const r = await sellerRecord(staff.user);
+    const o = await findOrder(params.id);
+    if (!o.items.some(i => i.seller === staff.user && i.qty > 0)) throw new HttpError(404, 'Order not found');
+    applyHandoff(o, staff.user, O.validHandoff(body), r.shopName || staff.user, staff.user);
+    (o.ready ||= {})[staff.user] ||= new Date().toISOString();
+    await store.putOrder(o);
+    return { order: sellerOrderView(o, staff.user, true) };
+  }, { staff: 'seller' });
+
+  // A seller who sent the whole order themselves marks it delivered.
+  route('POST', '/api/seller/orders/:id/delivered', async ({ params, staff }) => {
+    const o = await findOrder(params.id);
+    if (!o.items.some(i => i.seller === staff.user && i.qty > 0)) throw new HttpError(404, 'Order not found');
+    if (![...partsOf(o)].every(p => p === staff.user)) throw new HttpError(403, 'The shop marks this order delivered, as it has other items too');
+    if (!O.OUT_FOR_DELIVERY.includes(o.status)) throw new HttpError(409, 'Add the delivery person first');
+    O.setStatus(o, 'delivered', `Marked delivered by ${staff.user}`);
+    await store.putOrder(o);
+    return { order: sellerOrderView(o, staff.user, true) };
   }, { staff: 'seller' });
 
   // ---------- staff: orders (both portals) ----------
@@ -1035,6 +1066,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const rider = O.validRider(body);
     o.rider = rider;
     o.outBy = staff.user;
+    if (body.via || body.link) (o.handoffs ||= {}).shop = { ...O.validHandoff({ name: rider.name, phone: rider.phone, via: body.via, link: body.link }, { phoneRequired: false }),
+      fromName: 'Kripfresh', by: staff.user, at: new Date().toISOString() };
     O.setStatus(o, 'picked_up', rider.name ? `Out for delivery with ${rider.name}` : `Sent out for delivery by ${staff.user}`);
     await store.putOrder(o);
     return { order: O.staffView(o, staff.role) };
@@ -1066,6 +1099,44 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (o.payment.status === 'paid') o.payment.status = 'refund_due';
     await store.putOrder(o);
     await moveStock(o.items, 1, { reason: 'Order cancelled', order: o.id, by: staff.user });
+    return { order: O.staffView(o, staff.role) };
+  }, { staff: 'any' });
+
+  // ---------- delivery hand-off: who carries the order (Rapido, Porter, own rider…) with a live tracking link ----------
+  // A seller sets it for their own items; the shop (admin or shop staff) for the whole order or any seller's part.
+  // Once every part of the order has someone carrying it, the customer sees "On the way to you".
+  const partsOf = o => new Set(o.items.filter(i => i.qty > 0).map(i => (i.seller && i.seller !== SHOP_SELLER ? i.seller : 'shop')));
+  function applyHandoff(o, from, h, fromName, by) {
+    if (FINAL.includes(o.status)) throw new HttpError(409, 'This order is already finished');
+    if (o.status === 'awaiting_payment' || (o.payment.method === 'online' && o.payment.status !== 'paid')) {
+      throw new HttpError(409, 'Wait until the online payment is confirmed');
+    }
+    (o.handoffs ||= {})[from] = { ...h, fromName, by, at: new Date().toISOString() };
+    const list = Object.values(o.handoffs);
+    o.rider = list.length === 1 && (h.name || h.phone) ? { name: h.name, phone: h.phone } : null;
+    if (['placed', 'packed'].includes(o.status)) {
+      const covered = o.handoffs.shop || [...partsOf(o)].every(p => o.handoffs[p]);
+      if (covered) {
+        o.outBy = by;
+        O.setStatus(o, 'picked_up', `On the way with ${O.VIA[h.via] || 'a delivery partner'}${h.name ? ` (${h.name})` : ''}`);
+      }
+    }
+  }
+  route('PUT', '/api/staff/orders/:id/delivery', async ({ params, body, staff }) => {
+    const o = await findOrder(params.id);
+    const from = body.from && body.from !== 'shop' ? String(body.from) : 'shop';
+    if (from !== 'shop' && !partsOf(o).has(from)) throw new HttpError(400, 'That seller has no items in this order');
+    const name = from === 'shop' ? 'Kripfresh' : o.items.find(i => i.seller === from)?.sellerName || from;
+    applyHandoff(o, from, O.validHandoff(body, { phoneRequired: false }), name, staff.user);
+    await store.putOrder(o);
+    return { order: O.staffView(o, staff.role) };
+  }, { staff: 'any' });
+  route('DELETE', '/api/staff/orders/:id/delivery/:from', async ({ params, staff }) => {
+    const o = await findOrder(params.id);
+    if (o.handoffs) delete o.handoffs[params.from];
+    const list = Object.values(o.handoffs || {});
+    o.rider = list.length === 1 ? { name: list[0].name, phone: list[0].phone } : o.riderUser ? o.rider : null;
+    await store.putOrder(o);
     return { order: O.staffView(o, staff.role) };
   }, { staff: 'any' });
 
@@ -1834,11 +1905,24 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { job: riderJob(o) };
   }, { staff: 'rider', sites: ['rider'] });
 
+  // The rider's phone shares its position while they have orders on the way; customers see it on a map.
+  route('POST', '/api/rider/location', async ({ body, staff }) => {
+    await riderRecord(staff);
+    const lat = Number(body.lat);
+    const lon = Number(body.lon);
+    if (!(lat > 6 && lat < 37 && lon > 68 && lon < 98)) throw new HttpError(400, 'That location is outside India');
+    const live = { lat: Math.round(lat * 1e5) / 1e5, lon: Math.round(lon * 1e5) / 1e5, acc: Math.min(9999, Math.round(Number(body.acc) || 0)), at: new Date().toISOString() };
+    const mine = (await store.openOrders()).filter(o => o.riderUser === staff.user && O.OUT_FOR_DELIVERY.includes(o.status));
+    for (const o of mine) { o.live = live; await store.putOrder(o); }
+    return { ok: true, orders: mine.length };
+  }, { staff: 'rider', sites: ['rider'] });
+
   // Hand the order back to the shop (the rider could not take it after all).
   route('POST', '/api/rider/jobs/:id/return', async ({ params, staff }) => {
     await riderRecord(staff);
     const o = await myJob(staff, params.id);
     delete o.riderUser;
+    delete o.live;
     o.rider = null;
     O.setStatus(o, 'packed', 'Back at the shop');
     await store.putOrder(o);

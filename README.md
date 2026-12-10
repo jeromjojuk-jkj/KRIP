@@ -156,6 +156,15 @@ Two separate websites with separate sign-ins. Each portal accepts only its own a
 
 Online orders can only be sent out once the payment is confirmed.
 
+## Delivery person and live tracking (Rapido, Porter, own riders)
+
+Customers see who is bringing their order on the order page: the name, a **Call** button, and a **Track live** button when there is a tracking link.
+
+- **Sellers send their own orders.** In the seller portal → **Orders**, each open order shows where to deliver (customer name, address, **Call**, **Open map**, any cash to collect) and a **Delivery person** box: how it goes (**Rapido**, **Porter**, **Own delivery person**, **Uber**, **Other**), the person's name (optional), their mobile, and the **live tracking link**. Saving it marks the order "On the way to you". **Change** updates it, and a seller who sent the whole order taps **Mark delivered** when it arrives. If the order also has the shop's items, the seller's part is listed and the shop sends the rest. Sellers see the customer's details only on open orders, never on the dashboard or earnings.
+- **Rapido has no public connection for other apps**, so the tracking link is the connection: in Rapido, open the booking (bike taxi or parcel), tap **Share** / **Share trip details**, copy the link and paste it into the box. The customer's **Track live** opens Rapido's own map of the trip. Porter and Uber share links the same way.
+- **The admin and shop staff** see the delivery person on every order (Orders → open an order → **Delivery person**), can **Change delivery person or link** (including a seller's), and the **Out for delivery** form also asks how it goes and for a tracking link.
+- **The shop's own riders** (rider portal) share live location from their phone while they have orders on the way (the phone asks once for location permission). The customer sees a map with the rider's position, refreshed about every 15 seconds, and **Open in Google Maps**. The location is kept only while the order is on the way and is no longer shown after it is delivered.
+
 ## Rider portal (delivery riders)
 
 A third portal, just for the delivery riders, made for a phone. The shop carries it at **`/rider/`** (for example `https://kripfresh.com/rider/`), so it works on any hosting; `RIDER_HOST` gives it its own address if you want one. Riders can add it to their home screen like an app.

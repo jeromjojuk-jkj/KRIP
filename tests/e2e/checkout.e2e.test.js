@@ -127,7 +127,7 @@ test('checkout (cash on delivery): address detected, one delivery charge, sent o
   await staff.page.fill(`[data-rider="phone"][data-id="${orderId}"]`, '9840012345');
   await staff.page.click(`[data-act="send"][data-id="${orderId}"]`);
   await staff.page.waitForSelector('.courier-line');
-  assert.match(await staff.page.innerText('.courier-line'), /Ravi · 9840012345/);
+  assert.match(await staff.page.innerText('.courier-line'), /Ravi[\s·]*9840012345/);
 
   // The customer's tracking screen shows the rider, then delivered.
   const refresh = () => page.evaluate(() => renderTracking());

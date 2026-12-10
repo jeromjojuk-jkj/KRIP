@@ -634,3 +634,19 @@ button.promise-card:hover { border-color: var(--brand); }
 .pay-only { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--brand); border-radius: 12px; background: #effaf2; }
 .pay-only span { display: flex; flex-direction: column; }
 .pay-only small { color: var(--muted); }
+
+/* order tracking: who is bringing it, Call / Track live, and the rider's live map */
+.dp-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.dp-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.dp-who .ic { color: var(--brand); width: 26px; height: 26px; }
+.dp-who b { display: block; font-size: 14px; }
+.dp-who small { color: var(--muted); font-size: 12px; }
+.dp-acts { display: flex; gap: 8px; }
+.dp-acts .btn { gap: 6px; text-decoration: none; }
+.live-map { margin-top: 4px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); height: 220px; background: var(--tile-bg); }
+.live-map iframe { width: 100%; height: 100%; border: 0; display: block; }
+.live-note { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0; font-size: 12.5px; color: var(--ink-2); }
+.live-note a { margin-left: auto; font-weight: 600; }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand-bright); box-shadow: 0 0 0 4px rgba(34, 177, 76, .2); }
+@media (prefers-reduced-motion: no-preference) { .live-dot { animation: livepulse 1.6s ease-in-out infinite; } }
+@keyframes livepulse { 50% { box-shadow: 0 0 0 7px rgba(34, 177, 76, .08); } }

@@ -201,9 +201,42 @@
     $('#summary').innerHTML = tab === 'ready' ? '' : `
       <div class="rd-stat"><b>${data.done.length}</b><span>Delivered today</span></div>
       <div class="rd-stat"><b>${money(data.cash)}</b><span>Cash collected today${toCollect ? ` · ${money(toCollect)} still to collect` : ''}</span></div>`;
+    syncLocation();
+    renderGeo();
     const list = data[tab];
     $('#list').innerHTML = list.length ? list.map(card).join('')
       : `<div class="rd-empty"><b>${EMPTY[tab][0]}</b>${EMPTY[tab][1]}</div>`;
+  }
+
+  // ---------- live location: shared while the rider has orders on the way, so customers see them on a map ----------
+  let watch = null;
+  let lastSent = 0;
+  let geoState = 'off'; // off | asking | on | denied | none
+  function syncLocation() {
+    const need = data.mine.length > 0;
+    if (!need && watch !== null) { navigator.geolocation.clearWatch(watch); watch = null; geoState = 'off'; }
+    if (!need || watch !== null) return;
+    if (!('geolocation' in navigator)) { geoState = 'none'; return; }
+    geoState = 'asking';
+    watch = navigator.geolocation.watchPosition(pos => {
+      geoState = 'on';
+      if (Date.now() - lastSent < 15000) return;
+      lastSent = Date.now();
+      api('POST', 'rider/location', { lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy }).catch(() => {});
+      renderGeo();
+    }, err => { geoState = err.code === 1 ? 'denied' : 'asking'; renderGeo(); }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+  }
+  function renderGeo() {
+    const el = $('#geo');
+    if (!el) return;
+    const msg = {
+      on: ['ok', 'Sharing your live location with your customers'],
+      asking: ['', 'Finding your location… allow location access so customers can see you coming'],
+      denied: ['bad', 'Location is blocked. Allow location for this site in your browser settings so customers can track you'],
+      none: ['bad', 'This phone cannot share its location'],
+    }[geoState];
+    el.hidden = !msg || tab !== 'mine';
+    if (msg) { el.className = `rd-geo ${msg[0]}`; el.textContent = msg[1]; }
   }
 
   // ---------- actions ----------

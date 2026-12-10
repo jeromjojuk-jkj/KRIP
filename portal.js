@@ -216,12 +216,21 @@ function economics(o) {
 
 function deliveryPanel(o) {
   const r = o.rider;
-  if (OUT.includes(o.status) || o.status === 'delivered') {
-    const who = r && (r.name || r.phone)
-      ? `<span>${icon('scooter', 'ic-sm')} <b>${esc(r.name || 'Rider')}</b>${r.phone ? ` · <a href="tel:+91${esc(r.phone)}">${esc(r.phone)}</a>` : ''}</span>`
-      : '<span class="muted">No rider name was added.</span>';
-    return `<h3>Rider</h3><div class="courier-line">${who}</div>${economics(o)}`;
+  const hs = o.handoffs || [];
+  const live = o.live ? `<p class="muted small">${icon('pin', 'ic-xs')} Rider's live location, ${fmtTime(o.live.at)}:
+    <a href="https://www.google.com/maps?q=${o.live.lat},${o.live.lon}" target="_blank" rel="noopener">open on the map</a></p>` : '';
+  if (handoffEditing.has(o.id) && !['delivered', 'cancelled'].includes(o.status)) {
+    return `<h3>Delivery person</h3>${handoffForm(o, hs.find(h => h.from === 'shop') || {}, 'staff')}${economics(o)}`;
   }
+  if (OUT.includes(o.status) || o.status === 'delivered') {
+    const who = hs.length ? `<div class="courier-line">${hs.map(h => `${hs.length > 1 || h.from !== 'shop' ? `<p class="muted small">${esc(h.from === 'shop' ? 'Shop' : h.fromName || h.from)}</p>` : ''}${handoffSummary(h)}`).join('')}</div>`
+      : r && (r.name || r.phone) ? `<div class="courier-line"><span>${icon('scooter', 'ic-sm')} <b>${esc(r.name || 'Rider')}</b>${r.phone ? ` · <a href="tel:+91${esc(r.phone)}">${esc(r.phone)}</a>` : ''}</span></div>`
+        : '<div class="courier-line"><span class="muted">No rider name was added.</span></div>';
+    const change = o.status !== 'delivered' ? `<button type="button" class="btn btn-sm btn-secondary" data-act="handoff" data-id="${esc(o.id)}">Change delivery person or link</button>` : '';
+    return `<h3>Delivery person</h3>${who}${live}${change}${economics(o)}`;
+  }
+  const partial = hs.filter(h => h.from !== 'shop');
+  const sellerParts = partial.length ? `<p class="muted small">Sent by the seller:</p>${partial.map(h => handoffSummary(h)).join('')}` : '';
   const f = sending.get(o.id);
   if (f) {
     return `<h3>Out for delivery</h3>
@@ -230,14 +239,18 @@ function deliveryPanel(o) {
           <input class="input" data-rider="name" data-id="${esc(o.id)}" maxlength="60" value="${esc(f.name)}" autocomplete="off"></label>
         <label class="field"><span class="field-label">Rider's mobile (optional)</span>
           <input class="input" data-rider="phone" data-id="${esc(o.id)}" inputmode="tel" maxlength="14" value="${esc(f.phone)}" autocomplete="off"></label>
-        <p class="muted small">The customer sees the name and can call this number.</p>
+        <label class="field"><span class="field-label">Sent with</span>
+          <select class="input" data-rider="via" data-id="${esc(o.id)}">${VIA_OPTIONS.map(([k, l]) => `<option value="${k}" ${(f.via || 'own') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="field"><span class="field-label">Live tracking link (optional)</span>
+          <input class="input" data-rider="link" data-id="${esc(o.id)}" inputmode="url" maxlength="500" value="${esc(f.link || '')}" autocomplete="off" placeholder="Paste the Rapido / Porter tracking link"></label>
+        <p class="muted small">The customer sees the name, can call this number and open the tracking link.</p>
         <div class="actions-row">
           ${btn(o, 'unsend', 'Not now')}
           ${btn(o, 'send', 'Send out', 'btn-primary')}
         </div>
       </div>${economics(o)}`;
   }
-  return `<h3>Delivery</h3><p class="muted">Not sent out yet.</p>${economics(o)}`;
+  return `<h3>Delivery</h3>${sellerParts || '<p class="muted">Not sent out yet.</p>'}${economics(o)}`;
 }
 
 /** What the customer asked for at the door: drop-off, a note for the rider, change for a cash note. */
@@ -356,7 +369,27 @@ async function orderAction(act, id, data = {}) {
     ref = window.prompt(`Refund for ${id} paid? Add the UPI or bank reference (optional):`, '');
     if (ref === null) return;
   }
-  if (act === 'out') { sending.set(id, sending.get(id) || { name: '', phone: '' }); expanded.add(id); return renderOrders(); }
+  if (act === 'out') { sending.set(id, sending.get(id) || { name: '', phone: '', via: 'own', link: '' }); expanded.add(id); return renderOrders(); }
+  if (act === 'handoff') {
+    const o = orders.find(x => x.id === id);
+    const h = (o.handoffs || []).find(x => x.from === 'shop') || (o.handoffs || [])[0] || { from: 'shop', via: 'own', name: o.rider?.name || '', phone: o.rider?.phone || '', link: '' };
+    handoffEditing.set(id, { from: h.from, via: h.via, name: h.name, phone: h.phone, link: h.link });
+    expanded.add(id);
+    return renderOrders();
+  }
+  if (act === 'hcancel') { handoffEditing.delete(id); return renderOrders(); }
+  if (act === 'hsave') {
+    try {
+      await api(`/api/staff/orders/${encodeURIComponent(id)}/delivery`, { method: 'PUT', body: { from: handoffEditing.get(id)?.from || 'shop', ...readHandoff(id) } });
+      handoffEditing.delete(id);
+      toast('Delivery person saved');
+      await loadOrders();
+    } catch (e) {
+      const box = document.querySelector(`[data-hform="${CSS.escape(id)}"] .field-err`);
+      if (box) box.textContent = e.message; else toast(e.message);
+    }
+    return;
+  }
   busy.add(id);
   renderOrders();
   try {
@@ -367,7 +400,7 @@ async function orderAction(act, id, data = {}) {
     }
     if (act === 'send') {
       const f = sending.get(id) || {};
-      await run('out-for-delivery', { riderName: f.name, riderPhone: f.phone });
+      await run('out-for-delivery', { riderName: f.name, riderPhone: f.phone, via: f.via || 'own', link: f.link || '' });
       sending.delete(id);
       toast(`${id} is out for delivery${f.name ? ` with ${f.name}` : ''}`);
     }
@@ -1179,23 +1212,129 @@ async function loadSellerOrders() {
   if (me && !$('#sordersView').hidden) refreshTimer = setTimeout(loadSellerOrders, 20000);
 }
 
+// How a delivery goes out: shared by the seller portal and the shop's order screens.
+const VIA_OPTIONS = [['rapido', 'Rapido'], ['porter', 'Porter'], ['own', 'Own delivery person'], ['uber', 'Uber'], ['other', 'Other']];
+const handoffEditing = new Map(); // order id -> form values while a delivery person is being added or changed
+
+function handoffForm(o, h, scope) {
+  const v = handoffEditing.get(o.id) || { via: h?.via || 'rapido', name: h?.name || '', phone: h?.phone || '', link: h?.link || '' };
+  const id = esc(o.id);
+  return `<div class="handoff-form" data-hform="${id}" data-scope="${scope}">
+      <div class="via-row" role="radiogroup" aria-label="How is it going">${VIA_OPTIONS.map(([k, l]) => `
+        <label class="via-chip"><input type="radio" name="via-${id}" value="${k}" data-hf="via" ${v.via === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+      <div class="hf-grid">
+        <label class="field"><span class="field-label">Delivery person's name <span class="muted">(optional)</span></span>
+          <input class="input" data-hf="name" maxlength="60" value="${esc(v.name)}" autocomplete="off" placeholder="e.g. Suresh"></label>
+        <label class="field"><span class="field-label">Their mobile number${scope === 'staff' ? ' <span class="muted">(optional)</span>' : ''}</span>
+          <input class="input" data-hf="phone" inputmode="tel" maxlength="14" value="${esc(v.phone)}" autocomplete="off" placeholder="10-digit number"></label>
+        <label class="field span-2"><span class="field-label">Live tracking link <span class="muted">(optional, but customers love it)</span></span>
+          <input class="input" data-hf="link" inputmode="url" maxlength="500" value="${esc(v.link)}" autocomplete="off" placeholder="Paste the link from Rapido: Share trip / Track order"></label>
+      </div>
+      <p class="muted small">In Rapido, open the booking and tap <b>Share</b> (or <b>Share trip details</b>), then copy the link and paste it here. The customer can call this number and open the link to watch the delivery move on the map.</p>
+      <p class="field-err" role="alert"></p>
+      <div class="actions-row">
+        ${h || scope === 'staff' ? `<button type="button" class="btn btn-sm btn-secondary" data-hcancel="${id}" ${scope === 'staff' ? `data-act="hcancel" data-id="${id}"` : ''}>Cancel</button>` : ''}
+        <button type="button" class="btn btn-sm btn-primary" data-hsave="${id}" ${scope === 'staff' ? `data-act="hsave" data-id="${id}"` : ''}>${['placed', 'packed'].includes(o.status) ? 'Send out with this person' : 'Save changes'}</button>
+      </div>
+    </div>`;
+}
+
+function handoffSummary(h, editAttr) {
+  return `<div class="handoff-line">
+      ${icon('scooter', 'ic-sm')}<span><b>${esc(h.viaLabel || 'Delivery')}</b>${h.name ? ` · ${esc(h.name)}` : ''}${h.phone ? ` · <a href="tel:+91${esc(h.phone)}">${esc(h.phone)}</a>` : ''}
+      ${h.link ? `<a class="hl-track" href="${esc(h.link)}" target="_blank" rel="noopener">Live tracking</a>` : '<span class="muted small">No tracking link</span>'}</span>
+      ${editAttr ? `<button type="button" class="btn btn-sm btn-secondary" ${editAttr}>Change</button>` : ''}
+    </div>`;
+}
+
 function renderSellerOrders() {
   $('#sellerOrders').innerHTML = sellerOrders.length ? sellerOrders.map(o => {
     const open = ['placed', 'packed'].includes(o.status);
+    const live = open || ['picked_up', 'issue'].includes(o.status);
+    const a = o.address;
+    const mapUrl = a && (a.exact ? `https://www.google.com/maps/dir/?api=1&destination=${a.lat},${a.lon}`
+      : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${a.line}, ${a.area}, Chennai ${a.pin}`)}`);
+    let delivery = '';
+    if (live && o.customer) {
+      const editing = handoffEditing.has(o.id);
+      const body = o.payment.unpaid ? '<p class="muted small">Waiting for the customer\'s online payment before it can go out.</p>'
+        : o.delivery && !editing ? handoffSummary(o.delivery, `data-hedit="${esc(o.id)}"`)
+          : o.shopDelivery && !editing ? `<p class="muted small">The shop is delivering this order (${esc(o.shopDelivery.viaLabel)}${o.shopDelivery.name ? ` · ${esc(o.shopDelivery.name)}` : ''}).</p>`
+            : handoffForm(o, o.delivery, 'seller');
+      delivery = `<div class="so-deliver">
+        <div class="so-cust">
+          <div><span class="muted small">Deliver to</span><b>${esc(o.customer.name)}</b><span>${esc(a.line)}, ${esc(a.area)} ${esc(a.pin)}</span>
+            ${o.prefs?.dropOff ? `<span class="muted small">Drop-off: ${esc(o.prefs.dropOff)}</span>` : ''}${o.prefs?.riderNote ? `<span class="muted small">Note: “${esc(o.prefs.riderNote)}”</span>` : ''}</div>
+          <div class="link-row"><a href="tel:+91${esc(o.customer.phone)}">${icon('phone', 'ic-sm')}Call ${esc(o.customer.phone)}</a>
+            <a href="${esc(mapUrl)}" target="_blank" rel="noopener">${icon('pin', 'ic-sm')}Open map</a></div>
+          ${o.toCollect ? `<p class="so-cash">Cash on delivery: the customer pays <b>${inr(o.toCollect)}</b>${o.soleSeller ? '' : ' for the whole order'}</p>` : ''}
+        </div>
+        <h4>Delivery person</h4>
+        ${o.soleSeller || o.delivery ? body : `<p class="muted small">This order also has items from the shop. Send your part with your own delivery person, or mark it ready and the shop delivers.</p>${o.shopDelivery ? '' : body}`}
+      </div>`;
+    }
+    const out = ['picked_up', 'issue'].includes(o.status);
     return `
     <article class="so-card">
       <header><b>${esc(o.id)}</b><span class="muted small">${fmtTime(o.createdAt)} · ${esc(o.area)}</span>
         <span class="so-status">${esc(o.statusLabel)}</span></header>
       <ul>${o.items.map(i => `<li><span>${esc(i.name)} × ${esc(i.qtyText)}</span><span>${inr(i.total)}</span></li>`).join('')}</ul>
+      ${delivery}
       <footer><span>Your items: <b>${inr(o.total)}</b></span>
-        ${o.ready ? `<span class="pay-ok">${icon('check', 'ic-xs')} Ready · ${fmtTime(o.ready)}</span>`
-          : open ? `<button type="button" class="btn btn-sm btn-primary" data-ready="${esc(o.id)}">Mark my items ready</button>` : ''}</footer>
+        ${out && o.soleSeller && o.delivery ? `<button type="button" class="btn btn-sm btn-primary" data-sdelivered="${esc(o.id)}">Mark delivered</button>`
+          : o.ready ? `<span class="pay-ok">${icon('check', 'ic-xs')} Ready · ${fmtTime(o.ready)}</span>`
+            : open ? `<button type="button" class="btn btn-sm btn-secondary" data-ready="${esc(o.id)}">Mark my items ready</button>` : ''}</footer>
     </article>`;
   }).join('') : '<p class="empty-state">No orders yet. When a customer buys your products, they appear here.</p>';
 }
 
+/** Reads the delivery-person form for one order. */
+function readHandoff(id) {
+  const f = document.querySelector(`[data-hform="${CSS.escape(id)}"]`);
+  if (!f) return null;
+  return { via: f.querySelector('[data-hf=via]:checked')?.value || 'other', name: f.querySelector('[data-hf=name]').value.trim(),
+    phone: f.querySelector('[data-hf=phone]').value.trim(), link: f.querySelector('[data-hf=link]').value.trim() };
+}
+// Keep what was typed across the automatic refresh.
+document.addEventListener('input', e => {
+  const f = e.target.closest?.('[data-hform]');
+  if (f) handoffEditing.set(f.dataset.hform, { ...handoffEditing.get(f.dataset.hform), ...readHandoff(f.dataset.hform) });
+});
+document.addEventListener('change', e => {
+  const f = e.target.closest?.('[data-hform]');
+  if (f) handoffEditing.set(f.dataset.hform, { ...handoffEditing.get(f.dataset.hform), ...readHandoff(f.dataset.hform) });
+});
+
 if ($('#sordersView')) {
   $('#sordersView').addEventListener('click', async e => {
+    const edit = e.target.closest('[data-hedit]');
+    if (edit) { const o = sellerOrders.find(x => x.id === edit.dataset.hedit); handoffEditing.set(o.id, { ...o.delivery }); return renderSellerOrders(); }
+    const cancel = e.target.closest('[data-hcancel]');
+    if (cancel) { handoffEditing.delete(cancel.dataset.hcancel); return renderSellerOrders(); }
+    const save = e.target.closest('[data-hsave]');
+    if (save) {
+      const id = save.dataset.hsave;
+      const v = readHandoff(id);
+      save.disabled = true;
+      try {
+        await api(`/api/seller/orders/${encodeURIComponent(id)}/delivery`, { method: 'PUT', body: v });
+        handoffEditing.delete(id);
+        toast('Saved. The customer can now call and track the delivery.');
+        await loadSellerOrders();
+      } catch (err) {
+        const box = document.querySelector(`[data-hform="${CSS.escape(id)}"] .field-err`);
+        if (box) box.textContent = err.message; else toast(err.message);
+        save.disabled = false;
+      }
+      return;
+    }
+    const done = e.target.closest('[data-sdelivered]');
+    if (done) {
+      if (!confirm(`Mark ${done.dataset.sdelivered} as delivered?`)) return;
+      done.disabled = true;
+      try { await api(`/api/seller/orders/${encodeURIComponent(done.dataset.sdelivered)}/delivered`, { method: 'POST', body: {} }); toast('Marked delivered'); } catch (err) { toast(err.message); }
+      return loadSellerOrders();
+    }
     const b = e.target.closest('[data-ready]');
     if (!b || b.disabled) return;
     b.disabled = true;

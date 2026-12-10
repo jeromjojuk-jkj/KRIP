@@ -1429,12 +1429,7 @@ function trackingHtml(o) {
           <span class="t-text"><span>${label}</span>${reached.has(s) ? `<time>${fmtTime(reached.get(s))}</time>` : ''}</span>
         </li>`).join('')}</ol>` : ''}
     </section>
-    ${r && o.status !== 'delivered' && o.status !== 'cancelled' ? `
-      <section class="sec partner">
-        <h3 class="sec-title">Your rider</h3>
-        <div class="row">${icon('scooter')}<span>${esc(r.name || 'Our delivery rider')}</span>
-          ${r.phone ? `<a href="tel:+91${esc(r.phone)}" class="track-link">${icon('phone', 'ic-sm')}Call</a>` : ''}</div>
-      </section>` : ''}
+    ${o.status !== 'delivered' && o.status !== 'cancelled' ? whoBrings(o) : ''}
     <section class="sec bill">
       <h3 class="sec-title">Order ${esc(o.id)} · ${fmtTime(o.createdAt)}</h3>
       ${o.items.map(i => `<div class="bill-row"><span>${esc(i.name)} × ${esc(i.qtyText)}</span><span>${inr(i.total)}</span></div>`).join('')}
@@ -1448,6 +1443,43 @@ function trackingHtml(o) {
       <p class="bill-note">${PAY_NOTE[o.payment.status] || ''}</p>
     </section>
     <section class="sec"><div class="deliver-to">${icon('pin')}<div><small>Delivering to</small><p>${esc(`${o.address.line}, ${o.address.area} ${o.address.pin}`)}</p></div></div></section>`;
+}
+
+/** Who is bringing the order: name, Call, the live tracking link (Rapido, Porter…) and our rider's live map. */
+function whoBrings(o) {
+  const people = o.deliveries?.length ? o.deliveries : o.rider ? [{ name: o.rider.name, phone: o.rider.phone, via: 'Delivery rider', link: '' }] : [];
+  if (!people.length && !o.live) return '';
+  const l = o.live;
+  const d = 0.008;
+  const map = l ? `https://www.openstreetmap.org/export/embed.html?bbox=${l.lon - d},${l.lat - d},${l.lon + d},${l.lat + d}&layer=mapnik&marker=${l.lat},${l.lon}` : '';
+  return `
+      <section class="sec partner">
+        <h3 class="sec-title">${people.length > 1 ? 'Who is bringing your order' : 'Your delivery partner'}</h3>
+        ${people.map(p => `<div class="dp-card">
+          <div class="dp-who">${icon('scooter')}<div><b>${esc(p.name || p.via)}</b><small>${esc(p.name ? p.via : 'On the way to you')}${p.from ? ` · ${esc(p.from)}` : ''}</small></div></div>
+          <div class="dp-acts">
+            ${p.phone ? `<a href="tel:+91${esc(p.phone)}" class="btn btn-secondary btn-sm">${icon('phone', 'ic-sm')}Call</a>` : ''}
+            ${p.link ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">${icon('pin', 'ic-sm')}Track live</a>` : ''}
+          </div></div>`).join('')}
+        ${l ? `<div class="live-map" id="liveMap" data-src="${esc(map)}"></div>
+          <p class="live-note"><span class="live-dot"></span>Live location · updated ${esc(new Date(l.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }))}
+            <a href="https://www.google.com/maps?q=${l.lat},${l.lon}" target="_blank" rel="noopener">Open in Google Maps</a></p>` : ''}
+        ${people.some(p => p.link) && !l ? '<p class="muted small">Track live opens the delivery app\'s map, where you can watch your order move.</p>' : ''}
+      </section>`;
+}
+
+/** The live map: the same frame is kept while the rider has not moved, so it does not flicker on each refresh. */
+function placeLiveMap(old) {
+  const slot = $('#liveMap');
+  if (!slot) return;
+  if (old && old.dataset.src === slot.dataset.src) { slot.appendChild(old); return; }
+  const f = document.createElement('iframe');
+  f.title = 'Delivery partner on the map';
+  f.loading = 'lazy';
+  f.referrerPolicy = 'no-referrer';
+  f.src = slot.dataset.src;
+  f.dataset.src = slot.dataset.src;
+  slot.appendChild(f);
 }
 
 async function renderTracking() {
@@ -1471,7 +1503,10 @@ async function renderTracking() {
     return;
   }
   if (drawerMode !== 'track' || trackId !== id) return;
+  const oldMap = $('#liveMap iframe');
+  oldMap?.remove();
   body.innerHTML = trackingHtml(o);
+  placeLiveMap(oldMap);
   $('#drawerFoot').innerHTML = `
     ${o.status === 'awaiting_payment' ? `<button type="button" class="btn btn-primary btn-lg btn-block" data-act="pay-now">Pay ${inr(o.total)}</button>` : ''}
     <div class="actions-row split">

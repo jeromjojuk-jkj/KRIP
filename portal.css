@@ -759,3 +759,23 @@ button.todo:hover { background: var(--canvas); }
 .rider-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px 16px; margin: 4px 0 0; padding: 12px 14px; background: var(--canvas); border-radius: var(--radius); }
 .rider-facts dt { font-size: 12px; color: var(--muted); }
 .rider-facts dd { margin: 0; font-weight: 600; word-break: break-word; }
+
+/* delivery person: who carries the order, with a live tracking link (seller orders and the shop's order screens) */
+.so-deliver { display: grid; gap: 10px; padding: 12px; border-radius: 12px; background: var(--canvas); border: 1px solid var(--line); }
+.so-deliver h4 { margin: 4px 0 0; font-size: 14px; }
+.so-cust { display: grid; gap: 8px; }
+.so-cust > div:first-child { display: grid; gap: 2px; font-size: 14px; }
+.so-cash { margin: 0; font-size: 13px; color: var(--warn); background: var(--warn-tint); border-radius: 8px; padding: 6px 10px; }
+.handoff-form { display: grid; gap: 10px; }
+.via-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.via-chip { position: relative; }
+.via-chip input { position: absolute; opacity: 0; pointer-events: none; }
+.via-chip span { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-2); background: #fff; font-size: 13px; font-weight: 600; cursor: pointer; }
+.via-chip input:checked + span { border-color: var(--brand); background: var(--brand-tint); color: var(--brand-deep); }
+.via-chip input:focus-visible + span { box-shadow: var(--focus); }
+.hf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.hf-grid .span-2 { grid-column: 1 / -1; }
+.handoff-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; padding: 6px 0; }
+.handoff-line > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; flex: 1; min-width: 0; }
+.hl-track { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: 999px; background: var(--brand-tint); color: var(--brand-deep); font-weight: 600; font-size: 12px; text-decoration: none; }
+@media (max-width: 560px) { .hf-grid { grid-template-columns: 1fr; } }
