@@ -1,0 +1,225 @@
+'use strict';
+// Kripfresh rider portal: sign in, see the orders ready to go out, take one, call or navigate to the customer,
+// and mark it delivered (with the cash collected for cash-on-delivery orders). Refreshes itself every 30 s.
+(() => {
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const money = n => { const v = Number(n || 0); return '₹' + v.toLocaleString('en-IN', Number.isInteger(v) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  const time = iso => (iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '');
+
+  let tab = 'ready';
+  let data = { ready: [], mine: [], done: [], cash: 0 };
+  let timer = null;
+
+  async function api(method, path, body) {
+    const res = await fetch('api/' + path, {
+      method, credentials: 'same-origin',
+      headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined,
+    });
+    const out = await res.json().catch(() => ({}));
+    if (res.status === 401 && path !== 'staff/login') { showSignin(); throw new Error('Please sign in again'); }
+    if (!res.ok) throw new Error(out.error || 'Something went wrong. Please try again.');
+    return out;
+  }
+
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toast.t);
+    toast.t = setTimeout(() => { t.hidden = true; }, 3200);
+  }
+
+  // ---------- sign in ----------
+  function showSignin() {
+    clearInterval(timer);
+    $('#signin').hidden = false;
+    $('#work').hidden = true;
+    $('#tabs').hidden = true;
+    $('#me').hidden = true;
+  }
+  function showWork(me) {
+    $('#signin').hidden = true;
+    $('#work').hidden = false;
+    $('#tabs').hidden = false;
+    $('#me').hidden = false;
+    $('#meName').textContent = me.name || me.user;
+    load();
+    clearInterval(timer);
+    timer = setInterval(() => { if (!document.hidden && !$('#sheet').open) load(); }, 30000);
+  }
+  $('#signinForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target;
+    const err = $('#signinError');
+    err.hidden = true;
+    const btn = f.querySelector('button');
+    btn.disabled = true;
+    try {
+      const me = await api('POST', 'staff/login', { username: f.username.value, password: f.password.value });
+      f.password.value = '';
+      showWork(me);
+    } catch (x) {
+      err.textContent = x.message;
+      err.hidden = false;
+    } finally { btn.disabled = false; }
+  });
+  $('#signOut').addEventListener('click', async () => {
+    await api('POST', 'staff/logout').catch(() => {});
+    showSignin();
+  });
+
+  // ---------- lists ----------
+  async function load() {
+    try {
+      data = await api('GET', 'rider/jobs');
+      render();
+    } catch (x) { if ($('#signin').hidden) toast(x.message); }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#work').hidden) load(); });
+
+  $('#tabs').addEventListener('click', e => {
+    const b = e.target.closest('button[data-tab]');
+    if (!b) return;
+    tab = b.dataset.tab;
+    render();
+    scrollTo({ top: 0 });
+  });
+
+  const mapUrl = a => (a.exact && a.lat != null
+    ? `https://www.google.com/maps/dir/?api=1&destination=${a.lat},${a.lon}`
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([a.line, a.area, 'Chennai', a.pin].filter(Boolean).join(', '))}`);
+
+  function card(j) {
+    const a = j.address;
+    const pay = j.toCollect ? `<span class="rd-tag cash">Collect ${money(j.toCollect)}</span>`
+      : j.status === 'issue' ? '<span class="rd-tag issue">Problem</span>'
+        : `<span class="rd-tag">${j.payment.method === 'cod' ? 'Cash collected' : 'Paid online'}</span>`;
+    const notes = [
+      j.prefs?.dropOff ? `Drop-off: ${esc(j.prefs.dropOff)}` : '',
+      j.prefs?.riderNote ? `Note: ${esc(j.prefs.riderNote)}` : '',
+      j.prefs?.cashFor ? `Customer pays with ${money(j.prefs.cashFor)}, so carry ${money(j.prefs.change)} change` : '',
+    ].filter(Boolean);
+    const items = `<details class="rd-items"><summary>${j.count} item${j.count === 1 ? '' : 's'} · ${money(j.total)}</summary><ul>${
+      j.items.map(i => `<li>${esc(i.name)} × ${i.qty}${i.qtyText ? ` <span>(${esc(i.qtyText)})</span>` : ''}</li>`).join('')}</ul></details>`;
+    let actions = '';
+    if (tab === 'ready') {
+      actions = `<div class="rd-actions"><button type="button" class="rd-btn rd-primary rd-big" data-act="take" data-id="${esc(j.id)}">Take this order</button></div>`;
+    } else if (tab === 'mine') {
+      actions = `<div class="rd-actions">
+        <a class="rd-btn" href="tel:+91${esc(j.customer.phone)}">Call</a>
+        <a class="rd-btn" href="${esc(mapUrl(a))}" target="_blank" rel="noopener">Map</a>
+        <button type="button" class="rd-btn rd-primary rd-big" data-act="deliver" data-id="${esc(j.id)}">Delivered</button>
+      </div>
+      <div class="rd-more"><button type="button" data-act="problem" data-id="${esc(j.id)}">Can't deliver</button>
+        <button type="button" data-act="return" data-id="${esc(j.id)}">Give back to shop</button></div>`;
+    }
+    const when = tab === 'done' ? `Delivered ${time(j.deliveredAt)}` : tab === 'mine' ? `Taken ${time(j.takenAt)}`
+      : `${j.status === 'packed' ? 'Packed' : 'Being packed'} · ordered ${time(j.createdAt)}`;
+    return `<article class="rd-card">
+      <div class="rd-card-head"><div><div class="rd-id">${esc(j.id)}</div><div class="rd-when">${when}</div></div>${pay}</div>
+      <div><div class="rd-who">${esc(j.customer.name)}${tab === 'ready' ? '' : ` · ${esc(j.customer.phone)}`}</div>
+        <div class="rd-addr">${tab === 'ready' ? '' : `${esc(a.line)}, `}${esc(a.area)}${a.pin ? ` ${esc(a.pin)}` : ''}</div></div>
+      ${j.problem ? `<div class="rd-note issue">${esc(j.problem)}</div>` : ''}
+      ${notes.length && tab !== 'done' ? `<div class="rd-note">${notes.join('<br>')}</div>` : ''}
+      ${tab === 'mine' && j.toCollect ? `<div class="rd-collect">Collect ${money(j.toCollect)} cash</div>` : ''}
+      ${items}${actions}
+    </article>`;
+  }
+
+  const EMPTY = {
+    ready: ['No orders to pick up', 'New orders show here when they are ready. This page refreshes by itself.'],
+    mine: ['Nothing on the road', 'Take an order from "To pick up" and it shows here.'],
+    done: ['No deliveries yet today', 'Orders you deliver today are listed here.'],
+  };
+  function render() {
+    $('#nReady').textContent = data.ready.length;
+    $('#nMine').textContent = data.mine.length;
+    $('#nDone').textContent = data.done.length;
+    document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+    const toCollect = data.mine.reduce((s, j) => s + j.toCollect, 0);
+    $('#summary').innerHTML = tab === 'ready' ? '' : `
+      <div class="rd-stat"><b>${data.done.length}</b><span>Delivered today</span></div>
+      <div class="rd-stat"><b>${money(data.cash)}</b><span>Cash collected today${toCollect ? ` · ${money(toCollect)} still to collect` : ''}</span></div>`;
+    const list = data[tab];
+    $('#list').innerHTML = list.length ? list.map(card).join('')
+      : `<div class="rd-empty"><b>${EMPTY[tab][0]}</b>${EMPTY[tab][1]}</div>`;
+  }
+
+  // ---------- actions ----------
+  const find = id => [...data.ready, ...data.mine].find(j => j.id === id);
+  function sheet(title, html, okText, onOk) {
+    const d = $('#sheet');
+    $('#sheetTitle').textContent = title;
+    $('#sheetBody').innerHTML = html;
+    $('#sheetOk').textContent = okText;
+    $('#sheetError').hidden = true;
+    sheet.onOk = onOk;
+    d.showModal();
+  }
+  $('#sheetCancel').addEventListener('click', () => $('#sheet').close());
+  $('#sheetForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const ok = $('#sheetOk');
+    ok.disabled = true;
+    try {
+      await sheet.onOk(e.target);
+      $('#sheet').close();
+    } catch (x) {
+      $('#sheetError').textContent = x.message;
+      $('#sheetError').hidden = false;
+    } finally { ok.disabled = false; }
+  });
+
+  $('#list').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-act]');
+    if (!b) return;
+    const j = find(b.dataset.id);
+    if (!j) return;
+    const act = b.dataset.act;
+    if (act === 'take') {
+      b.disabled = true;
+      try {
+        await api('POST', `rider/jobs/${encodeURIComponent(j.id)}/take`);
+        toast(`${j.id} is yours. Pick it up from the shop.`);
+        tab = 'mine';
+      } catch (x) { toast(x.message); }
+      await load();
+    } else if (act === 'deliver') {
+      sheet(`Deliver ${j.id}`, j.toCollect
+        ? `<p>Collect <b>${money(j.toCollect)}</b> in cash from ${esc(j.customer.name)}.</p>
+           <label class="rd-check"><input type="checkbox" name="cash" required /> I collected ${money(j.toCollect)} cash</label>`
+        : `<p>Hand the order to ${esc(j.customer.name)}. It is already paid online.</p>`,
+      'Mark delivered', async f => {
+        if (j.toCollect && !f.cash.checked) throw new Error('Tick the box once you have the cash');
+        await api('POST', `rider/jobs/${encodeURIComponent(j.id)}/delivered`, { cash: Boolean(j.toCollect && f.cash.checked) });
+        toast(`${j.id} delivered`);
+        await load();
+      });
+    } else if (act === 'problem') {
+      const reasons = ['Customer not answering', 'Wrong address', 'Customer not at home', 'Customer refused the order'];
+      sheet(`Problem with ${j.id}`, `<div class="rd-reasons">${reasons.map(r => `<button type="button" data-reason="${esc(r)}">${esc(r)}</button>`).join('')}</div>
+        <label>What happened?<textarea name="note" maxlength="200" required></textarea></label>
+        <p class="rd-muted">The shop sees this and calls the customer. Keep the order with you until they tell you what to do.</p>`,
+      'Tell the shop', async f => {
+        await api('POST', `rider/jobs/${encodeURIComponent(j.id)}/problem`, { note: f.note.value });
+        toast('The shop has been told');
+        await load();
+      });
+      $('#sheetBody').querySelectorAll('[data-reason]').forEach(r => r.addEventListener('click', () => {
+        $('#sheetForm').note.value = r.dataset.reason;
+      }));
+    } else if (act === 'return') {
+      sheet(`Give ${j.id} back?`, '<p>The order goes back to "To pick up" so another rider can take it. Return the bag to the shop.</p>',
+        'Give back', async () => {
+          await api('POST', `rider/jobs/${encodeURIComponent(j.id)}/return`);
+          toast(`${j.id} is back with the shop`);
+          await load();
+        });
+    }
+  });
+
+  // ---------- start ----------
+  api('GET', 'staff/session').then(s => (s.signedIn ? showWork(s) : showSignin())).catch(showSignin);
+  if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+})();

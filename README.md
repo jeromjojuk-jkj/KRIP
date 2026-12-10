@@ -156,6 +156,19 @@ Two separate websites with separate sign-ins. Each portal accepts only its own a
 
 Online orders can only be sent out once the payment is confirmed.
 
+## Rider portal (delivery riders)
+
+A third portal, just for the delivery riders, made for a phone. The shop carries it at **`/rider/`** (for example `https://kripfresh.com/rider/`), so it works on any hosting; `RIDER_HOST` gives it its own address if you want one. Riders can add it to their home screen like an app.
+
+- **The owner adds riders** in the admin portal → **Staff & roles → Delivery riders**: name and mobile (the customer sees both once the order is on the way), username and password. **Edit** changes them, unticking **Can sign in** switches a rider off at once, and **Remove** deletes the account. The table shows who is on the road with which orders, and each rider's deliveries and cash for today.
+- **Riders see three tabs:** **To pick up** (orders placed or packed, and online orders only once paid; refreshed every 30 s), **My deliveries** and **Done today** with the cash collected.
+- **Take this order** puts the rider's name and phone on the order, and the customer sees "On the way to you". Two riders cannot take the same order.
+- On a delivery: **Call** the customer, **Map** (Google Maps directions to the pinned location), the customer's drop-off note and change needed, then **Delivered**. For cash on delivery the rider must tick "I collected ₹… cash" first.
+- **Can't deliver** (customer not answering, wrong address…) marks the order "Delivery problem" so the shop calls the customer; **Give back to shop** returns it to To pick up.
+- Riders see nothing else: no prices, settings, other riders' orders, or the admin and seller portals. Their account does not open the other portals, and staff accounts do not open the rider portal.
+
+Until you add a rider, the portal just shows a sign-in page; shop staff and the admin can still send orders out themselves as before.
+
 ### The admin sidebar
 
 At the top of every page: **search** (orders, customers, products and sellers) and the **notifications** bell (new orders, failed payments, refunds to pay, stock running out, sellers and listings waiting, failed admin sign-ins; it checks every minute).

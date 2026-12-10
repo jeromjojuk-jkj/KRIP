@@ -49,7 +49,7 @@ async function startServer(env = {}) {
   for (const p of SEED) await app.store.putProduct(p);
   const servers = {};
   const bases = {};
-  for (const site of ['shop', 'admin', 'vendor']) {
+  for (const site of ['shop', 'admin', 'vendor', 'rider']) {
     servers[site] = http.createServer((req, res) => app.handle(req, res, site));
     await new Promise(resolve => servers[site].listen(0, '127.0.0.1', resolve));
     bases[site] = `http://127.0.0.1:${servers[site].address().port}`;

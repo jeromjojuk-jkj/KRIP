@@ -938,7 +938,64 @@
   }
   $('#teamAdd').addEventListener('click', () => memberDialog(null));
   $('#teamTable').addEventListener('click', e => { const b = e.target.closest('[data-member]'); if (b) memberDialog(teamData.members.find(m => m.user === b.dataset.member)); });
-  VIEW_HOOKS.staff = () => { loadVendors(); loadTeam(); };
+
+  // ---------- staff & roles: delivery riders ----------
+  let riders = [];
+  async function loadRiders() {
+    if (me?.role !== 'owner') { $('#riderPanel').hidden = true; return; }
+    try {
+      ({ riders } = await api('/api/staff/riders'));
+      $('#riderTable').innerHTML = riders.length ? `<thead><tr><th>Rider</th><th>Phone</th><th>On the road</th><th>Today</th><th>Last sign-in</th><th></th></tr></thead><tbody>${riders.map(r => `
+        <tr><td><b>${esc(r.name)}</b><span class="cell-sub">${esc(r.user)}${r.active ? '' : ' · <span class="tag warn">Switched off</span>'}</span></td>
+        <td><a href="tel:+91${esc(r.phone)}">${esc(r.phone)}</a></td>
+        <td class="small">${r.onRoad.length ? r.onRoad.map(esc).join(', ') : '<span class="muted">None</span>'}</td>
+        <td class="small">${r.today.delivered} delivered${r.today.cash ? ` · ${inr(r.today.cash)} cash` : ''}</td>
+        <td class="muted">${r.lastLoginAt ? fmtTime(r.lastLoginAt) : 'Never'}</td>
+        <td class="row-actions"><button type="button" class="btn btn-sm btn-secondary" data-rider="${esc(r.user)}">Edit</button></td></tr>`).join('')}</tbody>`
+        : '<tbody><tr><td class="muted">No riders yet. Add one to give them their own sign-in.</td></tr></tbody>';
+    } catch (e) { toast(e.message); }
+  }
+  function riderDialog(r) {
+    const dlg = document.createElement('dialog');
+    dlg.className = 'modal adm-dlg';
+    dlg.innerHTML = `<form method="dialog" class="modal-body form" novalidate>
+      <div class="modal-head"><h2>${r ? `Edit ${esc(r.name)}` : 'Add a rider'}</h2><button class="icon-btn" type="button" data-x aria-label="Close">${icon('x')}</button></div>
+      <div class="fd-grid">
+        <label class="field"><span class="field-label">Name (customers see this)</span><input class="input" name="name" maxlength="60" value="${esc(r?.name || '')}" /></label>
+        <label class="field"><span class="field-label">Mobile number (customers can call it)</span><input class="input" name="phone" inputmode="tel" maxlength="14" value="${esc(r?.phone || '')}" /></label>
+        ${r ? '' : '<label class="field"><span class="field-label">Username</span><input class="input" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. kumar" /></label>'}
+        <label class="field"><span class="field-label">${r ? 'New password (leave blank to keep)' : 'Password (8 or more characters)'}</span><input class="input" name="password" type="password" autocomplete="new-password" /></label>
+      </div>
+      ${r ? `<label class="fd-check"><input type="checkbox" name="active" ${r.active ? 'checked' : ''} /><span>Can sign in (untick when they stop working with you)</span></label>` : ''}
+      <p class="field-err" role="alert"></p>
+      <div class="modal-foot">${r ? '<button type="button" class="btn btn-danger" data-remove>Remove</button>' : ''}<span class="spacer"></span>
+        <button type="submit" class="btn btn-primary">${r ? 'Save' : 'Add rider'}</button></div>
+    </form>`;
+    document.body.appendChild(dlg);
+    const f = dlg.querySelector('form');
+    dlg.addEventListener('close', () => dlg.remove());
+    dlg.addEventListener('click', async e => {
+      if (e.target.closest('[data-x]')) return dlg.close();
+      if (e.target.closest('[data-remove]') && confirm(`Remove ${r.name}? They can no longer sign in. Their past deliveries stay on the orders.`)) {
+        try { await api(`/api/staff/riders/${encodeURIComponent(r.user)}`, { method: 'DELETE' }); dlg.close(); toast('Removed'); loadRiders(); } catch (err) { toast(err.message); }
+      }
+    });
+    f.addEventListener('submit', async e => {
+      e.preventDefault();
+      const v = Object.fromEntries(['username', 'name', 'phone', 'password'].map(k => [k, f.elements[k]?.value.trim() || '']));
+      try {
+        if (r) await api(`/api/staff/riders/${encodeURIComponent(r.user)}`, { method: 'PUT', body: { name: v.name, phone: v.phone, password: v.password || undefined, active: f.elements.active.checked } });
+        else await api('/api/staff/riders', { method: 'POST', body: v });
+        dlg.close();
+        toast(r ? 'Saved' : `${v.name} can sign in at the rider link now`);
+        loadRiders();
+      } catch (err) { f.querySelector('.field-err').textContent = err.message; }
+    });
+    dlg.showModal();
+  }
+  $('#riderAdd').addEventListener('click', () => riderDialog(null));
+  $('#riderTable').addEventListener('click', e => { const b = e.target.closest('[data-rider]'); if (b) riderDialog(riders.find(r => r.user === b.dataset.rider)); });
+  VIEW_HOOKS.staff = () => { loadVendors(); loadTeam(); loadRiders(); };
 
   // ---------- security: two-step sign-in, my password, sign-in history ----------
   const OUTCOME = { success: ['Signed in', 'ok'], wrong_password: ['Wrong password', 'bad'], unknown_user: ['Unknown username', 'bad'], wrong_code: ['Wrong code', 'bad'] };

@@ -4,7 +4,7 @@
 // Sessions and rate limits live in the store, so they work the same when many copies of the server run at once.
 const crypto = require('node:crypto');
 
-const ROLES = { owner: 'owner', shop: 'shopkeeper', seller: 'seller', manager: 'manager' }; // manager: an admin team member with chosen areas
+const ROLES = { owner: 'owner', shop: 'shopkeeper', seller: 'seller', manager: 'manager', rider: 'rider' }; // manager: an admin team member with chosen areas
 const SESSION_HOURS = 12;
 
 function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {

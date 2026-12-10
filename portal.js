@@ -1235,6 +1235,7 @@ async function loadVendors() {
     const missing = name => `Not set yet: add ${name} in your hosting settings`;
     $('#vendorLink').textContent = links.vendor || (links.shop ? `${links.shop}/seller/portal/` : missing('VENDOR_HOST'));
     $('#shopLink').textContent = links.shop || missing('SHOP_HOST');
+    if ($('#riderLink')) $('#riderLink').textContent = links.rider || (links.shop ? `${links.shop}/rider/` : missing('RIDER_HOST'));
     $('#adminLink').textContent = links.admin || missing('ADMIN_HOST');
     renderUsers(users, { commission, review });
     VIEW_HOOKS._badges?.({ review, sellers: users.filter(u => u.seller && u.status === 'pending').length });

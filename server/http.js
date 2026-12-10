@@ -73,6 +73,7 @@ const SITES = {
   shop: { home: 'index.html', files: ['manifest.webmanifest', 'sw.js', 'index.html', 'seller.html', 'styles.css', 'shop.css', 'app.js', 'icons.js', 'motion.js', 'data/products.js', 'data/chennai-areas.js', 'data/shop-text.js'] },
   admin: { home: 'admin.html', files: ['admin.webmanifest', 'sw.js', 'admin.html', 'styles.css', 'portal.css', 'portal.js', 'admin.js', 'icons.js', 'data/products.js'] },
   vendor: { home: 'vendor.html', files: ['vendor.webmanifest', 'sw.js', 'vendor.html', 'styles.css', 'portal.css', 'portal.js', 'icons.js', 'data/products.js'] },
+  rider: { home: 'rider.html', files: ['rider.webmanifest', 'sw.js', 'rider.html', 'styles.css', 'rider.css', 'rider.js'] },
 };
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',

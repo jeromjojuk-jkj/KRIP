@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Rider · Kripfresh</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#066a35" />
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/brand/mark-64.png" />
+  <link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png" />
+  <link rel="manifest" href="rider.webmanifest" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Kripfresh Rider" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="rider.css" />
+</head>
+<body class="rider">
+  <header class="rd-top">
+    <div class="rd-top-row">
+      <a href="./" class="rd-brand" aria-label="Rider home">
+        <img src="assets/brand/mark-white-192.png" alt="" width="34" height="34" />
+        <span><b>kripfresh</b><small>Rider</small></span>
+      </a>
+      <div class="rd-me" id="me" hidden>
+        <span id="meName"></span>
+        <button type="button" class="rd-link" id="signOut">Sign out</button>
+      </div>
+    </div>
+    <nav class="rd-tabs" id="tabs" hidden aria-label="Deliveries">
+      <button type="button" class="on" data-tab="ready">To pick up <span class="rd-count" id="nReady">0</span></button>
+      <button type="button" data-tab="mine">My deliveries <span class="rd-count" id="nMine">0</span></button>
+      <button type="button" data-tab="done">Done today <span class="rd-count" id="nDone">0</span></button>
+    </nav>
+  </header>
+
+  <main class="rd-main">
+    <section id="signin" class="rd-signin" hidden>
+      <h1>Rider sign in</h1>
+      <p class="rd-muted">Use the username and password the shop gave you.</p>
+      <form id="signinForm" novalidate>
+        <label>Username<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required /></label>
+        <label>Password<input name="password" type="password" autocomplete="current-password" required /></label>
+        <p class="rd-error" id="signinError" role="alert" hidden></p>
+        <button type="submit" class="rd-btn rd-primary">Sign in</button>
+      </form>
+    </section>
+
+    <section id="work" hidden>
+      <div class="rd-summary" id="summary"></div>
+      <div id="list" class="rd-list" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <dialog class="rd-sheet" id="sheet">
+    <form method="dialog" id="sheetForm">
+      <h2 id="sheetTitle"></h2>
+      <div id="sheetBody"></div>
+      <p class="rd-error" id="sheetError" role="alert" hidden></p>
+      <div class="rd-sheet-foot">
+        <button type="button" class="rd-btn" id="sheetCancel">Back</button>
+        <button type="submit" class="rd-btn rd-primary" id="sheetOk">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="rd-toast" id="toast" role="status" hidden></div>
+  <script src="rider.js"></script>
+</body>
+</html>

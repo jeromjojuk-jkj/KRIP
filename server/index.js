@@ -6,7 +6,7 @@ const http = require('node:http');
 const { loadConfig } = require('./config');
 const { createApp } = require('./app');
 
-const LABELS = { shop: 'Shop', admin: 'Admin portal', vendor: 'Vendor portal' };
+const LABELS = { shop: 'Shop', admin: 'Admin portal', vendor: 'Vendor portal', rider: 'Rider portal' };
 
 function listen(server, port, host) {
   return new Promise((resolve, reject) => {

@@ -64,6 +64,8 @@ function loadConfig(env = process.env) {
       shop: { port: Number(env.PORT) || 8080, host: hostname(env.SHOP_HOST) },
       admin: { port: sitePort(env.ADMIN_PORT, env.ADMIN_HOST, 8081), host: hostname(env.ADMIN_HOST) },
       vendor: { port: sitePort(env.VENDOR_PORT, env.VENDOR_HOST, 8082), host: hostname(env.VENDOR_HOST) },
+      // The delivery riders' portal. The shop also carries it at /rider/, so it needs no address of its own.
+      rider: { port: sitePort(env.RIDER_PORT, env.RIDER_HOST, 8083), host: hostname(env.RIDER_HOST) },
     },
     dbFile: env.KRIP_DB_FILE === ':memory:' ? null : env.KRIP_DB_FILE || path.join(ROOT, 'var', 'krip-db.json'),
     // Data lives in a JSON file for one long-running server, or in Upstash Redis on serverless hosts (Vercel adds
@@ -119,14 +121,14 @@ function loadConfig(env = process.env) {
   if (vercel && config.store.kind !== 'redis') {
     problems.push(`No database is connected, so orders and accounts could not be saved. ${hasOtherRedis(env) ? FIX.otherRedis : FIX.database}`);
   }
-  const { shop, admin, vendor } = config.sites;
+  const { shop, admin, vendor, rider } = config.sites;
   if (config.staff.ownerReset && config.staff.ownerReset.length < 8) problems.push('KRIP_RESET_OWNER_PASSWORD must be 8 or more characters');
   if (!admin.port && !admin.host) problems.push('The admin portal needs ADMIN_PORT or ADMIN_HOST');
   if (!vendor.port && !vendor.host) problems.push('The vendor portal needs VENDOR_PORT or VENDOR_HOST');
-  const hosts = [shop.host, admin.host, vendor.host].filter(Boolean);
-  if (new Set(hosts).size !== hosts.length) problems.push('SHOP_HOST, ADMIN_HOST and VENDOR_HOST must be different addresses');
-  const ports = [shop.port, admin.port, vendor.port].filter(Boolean);
-  if (new Set(ports).size !== ports.length) problems.push('PORT, ADMIN_PORT and VENDOR_PORT must be different numbers');
+  const hosts = [shop.host, admin.host, vendor.host, rider.host].filter(Boolean);
+  if (new Set(hosts).size !== hosts.length) problems.push('SHOP_HOST, ADMIN_HOST, VENDOR_HOST and RIDER_HOST must be different addresses');
+  const ports = [shop.port, admin.port, vendor.port, rider.port].filter(Boolean);
+  if (new Set(ports).size !== ports.length) problems.push('PORT, ADMIN_PORT, VENDOR_PORT and RIDER_PORT must be different numbers');
   if (problems.length) throw new Error('KRIP configuration problem:\n- ' + problems.join('\n- '));
   return config;
 }

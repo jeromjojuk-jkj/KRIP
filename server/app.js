@@ -27,7 +27,8 @@ const SETTINGS_FRESH_MS = 5000; // each copy of the server re-reads the owner's 
 // never signs you out of the other in the same browser.
 // The vendor portal is for the shop's staff (who pack and deliver every order) and for sellers (who sign up free,
 // list their own products and see only their part of each order).
-const PORTALS = { admin: { roles: [ROLES.owner, ROLES.manager], cookie: 'krip_admin' }, vendor: { roles: [ROLES.shop, ROLES.seller], cookie: 'krip_vendor' } };
+const PORTALS = { admin: { roles: [ROLES.owner, ROLES.manager], cookie: 'krip_admin' }, vendor: { roles: [ROLES.shop, ROLES.seller], cookie: 'krip_vendor' },
+  rider: { roles: [ROLES.rider], cookie: 'krip_rider' } };
 const SHOP_SELLER = 'eageto'; // internal id of the shop's own products (demo products and anything the admin adds); kept as is so existing data still matches
 const SHOP_NAME = /^[\p{L}\p{N} &'.,()-]{2,60}$/u;
 const USERNAME = /^[a-z0-9][a-z0-9._-]{2,29}$/;
@@ -491,20 +492,24 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     }
     await signin('success');
     await store.putStaff(user, { ...record, lastLoginAt: new Date().toISOString() });
+    if (record.role === ROLES.rider && record.active === false) throw new HttpError(403, 'This rider account is switched off. Please contact the shop.');
     if (record.role === ROLES.seller && sellerStatus(record) === 'suspended') {
       throw new HttpError(403, 'This seller account is suspended. Please contact Kripfresh.');
     }
     const token = await sessions.start(user, record.role, site);
     audit({ user, role: record.role }, site, 'POST', '/api/staff/login');
     res.setHeader('Set-Cookie', cookie(PORTALS[site].cookie, token, { maxAge: sessions.maxAgeSeconds, secure: config.cookieSecure }));
-    return { user, role: record.role, portal: site, ...adminSelf(record), ...(record.role === ROLES.seller ? { status: sellerStatus(record), statusNote: record.statusNote || '' } : {}) };
-  }, { sites: ['admin', 'vendor'] });
+    return { user, role: record.role, portal: site, ...adminSelf(record), ...riderSelf(record), ...(record.role === ROLES.seller ? { status: sellerStatus(record), statusNote: record.statusNote || '' } : {}) };
+  }, { sites: ['admin', 'vendor', 'rider'] });
 
   route('POST', '/api/staff/logout', async ({ req, res, site }) => {
     await sessions.end(parseCookies(req.headers.cookie)[PORTALS[site].cookie]);
     res.setHeader('Set-Cookie', cookie(PORTALS[site].cookie, '', { maxAge: 0, secure: config.cookieSecure }));
     return { ok: true };
-  }, { sites: ['admin', 'vendor'] });
+  }, { sites: ['admin', 'vendor', 'rider'] });
+
+  /** For rider accounts: the name and phone shown to customers. */
+  const riderSelf = r => (r?.role === ROLES.rider ? { name: r.name || '', phone: r.phone || '' } : {});
 
   /** For admin accounts: the name, the areas they may open and whether two-step sign-in is on. */
   function adminSelf(r) {
@@ -514,7 +519,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   const whoAmI = async (staff, site) => {
     const rec = await store.getStaff(staff.user);
     const r = staff.role === ROLES.seller ? rec : null;
-    return { user: staff.user, role: staff.role, portal: site, ...adminSelf(rec), ...(r ? { shopName: r.shopName, fee: feeView(r, feeOfSettings(await settings())),
+    return { user: staff.user, role: staff.role, portal: site, ...adminSelf(rec), ...riderSelf(rec), ...(r ? { shopName: r.shopName, fee: feeView(r, feeOfSettings(await settings())),
       status: sellerStatus(r), statusNote: r.statusNote || '' } : {}) };
   };
   route('GET', '/api/staff/me', ({ staff, site }) => whoAmI(staff, site), { staff: 'all' });
@@ -522,7 +527,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   route('GET', '/api/staff/session', async ({ req, site }) => {
     const staff = await staffFor(req, site);
     return staff ? { signedIn: true, ...await whoAmI(staff, site) } : { signedIn: false };
-  }, { sites: ['admin', 'vendor'] });
+  }, { sites: ['admin', 'vendor', 'rider'] });
 
   // ---------- sellers: sign-up with a one-time registration fee, own products, own part of each order ----------
   const feeOfSettings = s => (Number.isInteger(s.sellerFee) ? s.sellerFee : 1000);
@@ -1217,7 +1222,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const sales = Object.values(staffList).some(r => r.role === ROLES.seller) ? await sellerSales() : {};
     const fee = feeOfSettings(await settings());
     return Object.entries(staffList)
-      .filter(([, r]) => r.role !== ROLES.manager) // the admin team is listed on its own (Staff & roles)
+      .filter(([, r]) => r.role !== ROLES.manager && r.role !== ROLES.rider) // the admin team and riders are listed on their own
       .map(([user, r]) => ({
         user, portal: r.role === ROLES.owner ? 'admin' : 'vendor', seller: r.role === ROLES.seller, createdAt: r.createdAt || null,
         ...(r.role === ROLES.seller ? { ...accountView(r), products: counts[user] || 0, listings: listingCounts[user] || { live: 0, review: 0, rejected: 0 },
@@ -1256,7 +1261,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }, { staff: 'owner' });
 
   route('GET', '/api/staff/links', ({ req }) => ({
-    shop: siteUrl('shop', req), admin: siteUrl('admin', req), vendor: siteUrl('vendor', req),
+    shop: siteUrl('shop', req), admin: siteUrl('admin', req), vendor: siteUrl('vendor', req), rider: siteUrl('rider', req),
     sellerPage: siteUrl('shop', req) ? siteUrl('shop', req) + '/seller' : null,
   }), { staff: 'owner' });
 
@@ -1697,6 +1702,168 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { mfa: false };
   }, { staff: 'owner' });
 
+  // ---------- riders: the delivery riders' own portal (shop/rider/ or RIDER_HOST) ----------
+  // A rider sees the orders ready to go out, takes one (the customer then sees the rider's name and phone),
+  // and marks it delivered, with the cash collected for cash-on-delivery orders.
+  async function riderRecord(staff) {
+    const r = await store.getStaff(staff.user);
+    if (!r || r.role !== ROLES.rider || r.active === false) throw new HttpError(403, 'This rider account is switched off. Please contact the shop.');
+    return r;
+  }
+  const readyToGo = o => ['placed', 'packed'].includes(o.status) && !(o.payment.method === 'online' && o.payment.status !== 'paid');
+  const cashToCollect = o => (o.payment.method === 'cod' && o.payment.status !== 'cod_collected' ? o.total : 0);
+  const sinceIST = () => new Date(`${OF.todayIST()}T00:00:00+05:30`).toISOString();
+  function riderJob(o) {
+    const a = o.address || {};
+    const items = o.items.filter(i => i.qty > 0);
+    const at = s => [...o.timeline].reverse().find(t => t.status === s)?.at || null;
+    return {
+      id: o.id, status: o.status, statusLabel: O.customerView(o).statusLabel, createdAt: o.createdAt,
+      customer: { name: o.customer.name, phone: o.customer.phone },
+      address: { line: a.line || '', area: a.areaName || '', pin: a.pin || '', lat: a.lat ?? null, lon: a.lon ?? null, exact: Boolean(a.exact) },
+      items: items.map(i => ({ name: i.name, qty: i.qty, qtyText: i.qtyText || '' })), count: items.reduce((s, i) => s + i.qty, 0),
+      total: o.total, payment: { method: o.payment.method, status: o.payment.status }, toCollect: cashToCollect(o),
+      prefs: O.customerView(o).prefs, takenAt: at('picked_up'), deliveredAt: at('delivered'),
+      problem: o.status === 'issue' ? o.timeline[o.timeline.length - 1]?.note || '' : '',
+    };
+  }
+  async function riderToday(user) {
+    const since = sinceIST();
+    const done = (await store.recentOrders(400)).filter(o => o.riderUser === user && o.status === 'delivered')
+      .map(riderJob).filter(j => j.deliveredAt && j.deliveredAt >= since);
+    const cash = P.round2(done.filter(j => j.payment.method === 'cod').reduce((s, j) => s + j.total, 0));
+    return { done, cash };
+  }
+  async function myJob(staff, id) {
+    const o = await findOrder(id);
+    if (o.riderUser !== staff.user || !O.OUT_FOR_DELIVERY.includes(o.status)) throw new HttpError(409, 'This order is not with you any more. Pull down to refresh.');
+    return o;
+  }
+
+  route('GET', '/api/rider/jobs', async ({ staff }) => {
+    await riderRecord(staff);
+    const open = await store.openOrders();
+    const today = await riderToday(staff.user);
+    return {
+      ready: open.filter(readyToGo).map(riderJob).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+      mine: open.filter(o => o.riderUser === staff.user && O.OUT_FOR_DELIVERY.includes(o.status)).map(riderJob)
+        .sort((a, b) => String(a.takenAt).localeCompare(String(b.takenAt))),
+      done: today.done, cash: today.cash,
+    };
+  }, { staff: 'rider', sites: ['rider'] });
+
+  route('POST', '/api/rider/jobs/:id/take', async ({ params, staff }) => {
+    const r = await riderRecord(staff);
+    const o = await findOrder(params.id);
+    if (o.riderUser === staff.user && O.OUT_FOR_DELIVERY.includes(o.status)) return { job: riderJob(o) };
+    if (O.OUT_FOR_DELIVERY.includes(o.status)) throw new HttpError(409, 'Another rider has already taken this order');
+    assertDispatchable(o);
+    o.rider = { name: r.name || staff.user, phone: r.phone || '' };
+    o.riderUser = staff.user;
+    o.outBy = staff.user;
+    O.setStatus(o, 'picked_up', `Out for delivery with ${o.rider.name}`);
+    await store.putOrder(o);
+    return { job: riderJob(o) };
+  }, { staff: 'rider', sites: ['rider'] });
+
+  route('POST', '/api/rider/jobs/:id/delivered', async ({ params, body, staff }) => {
+    const r = await riderRecord(staff);
+    const o = await myJob(staff, params.id);
+    const due = cashToCollect(o);
+    if (due && body.cash !== true) throw new HttpError(409, `Collect ₹${due.toLocaleString('en-IN')} cash first, then tick "Cash collected"`);
+    if (due) Object.assign(o.payment, { status: 'cod_collected', collectedAt: new Date().toISOString(), collectedBy: staff.user });
+    O.setStatus(o, 'delivered', `Delivered by ${r.name || staff.user}`);
+    await store.putOrder(o);
+    return { job: riderJob(o) };
+  }, { staff: 'rider', sites: ['rider'] });
+
+  // Could not deliver (customer not answering, wrong address…): the shop sees it and calls the customer.
+  route('POST', '/api/rider/jobs/:id/problem', async ({ params, body, staff }) => {
+    await riderRecord(staff);
+    const o = await myJob(staff, params.id);
+    const note = String(body.note || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (note.length < 3) throw new HttpError(400, 'Say what the problem is');
+    o.status = 'picked_up'; // so a second problem report is recorded too
+    O.setStatus(o, 'issue', `Rider: ${note}`);
+    await store.putOrder(o);
+    return { job: riderJob(o) };
+  }, { staff: 'rider', sites: ['rider'] });
+
+  // Hand the order back to the shop (the rider could not take it after all).
+  route('POST', '/api/rider/jobs/:id/return', async ({ params, staff }) => {
+    await riderRecord(staff);
+    const o = await myJob(staff, params.id);
+    delete o.riderUser;
+    o.rider = null;
+    O.setStatus(o, 'packed', 'Back at the shop');
+    await store.putOrder(o);
+    return { ok: true };
+  }, { staff: 'rider', sites: ['rider'] });
+
+  // ---------- admin: rider accounts, owner only ----------
+  const PHONE = /^[6-9]\d{9}$/;
+  function riderFields(body, partial) {
+    const out = {};
+    if (!partial || body.name !== undefined) {
+      const name = String(body.name || '').replace(/\s+/g, ' ').trim();
+      if (name.length < 2 || name.length > 60) throw new HttpError(400, "Enter the rider's name");
+      out.name = name;
+    }
+    if (!partial || body.phone !== undefined) {
+      const phone = String(body.phone || '').replace(/\D/g, '').slice(-10);
+      if (!PHONE.test(phone)) throw new HttpError(400, "Enter the rider's 10-digit mobile number");
+      out.phone = phone;
+    }
+    if (body.password !== undefined && body.password !== '') {
+      if (String(body.password).length < 8) throw new HttpError(400, 'Use at least 8 characters for the password');
+      Object.assign(out, hashPassword(String(body.password)));
+    }
+    if (body.active !== undefined) out.active = Boolean(body.active);
+    return out;
+  }
+  async function riderList() {
+    const list = Object.entries(await store.listStaff()).filter(([, r]) => r.role === ROLES.rider);
+    const open = list.length ? await store.openOrders() : [];
+    const recent = list.length ? await store.recentOrders(400) : [];
+    const since = sinceIST();
+    return list.map(([user, r]) => {
+      const done = recent.filter(o => o.riderUser === user && o.status === 'delivered' &&
+        ([...o.timeline].reverse().find(t => t.status === 'delivered')?.at || '') >= since);
+      return {
+        user, name: r.name || '', phone: r.phone || '', active: r.active !== false, createdAt: r.createdAt || null, lastLoginAt: r.lastLoginAt || null,
+        onRoad: open.filter(o => o.riderUser === user && O.OUT_FOR_DELIVERY.includes(o.status)).map(o => o.id),
+        today: { delivered: done.length, cash: P.round2(done.filter(o => o.payment.method === 'cod').reduce((s, o) => s + o.total, 0)) },
+      };
+    }).sort((a, b) => b.active - a.active || a.name.localeCompare(b.name));
+  }
+  async function riderOrThrow(user) {
+    const r = await store.getStaff(String(user));
+    if (!r || r.role !== ROLES.rider) throw new HttpError(404, 'No such rider');
+    return r;
+  }
+  route('GET', '/api/staff/riders', async () => ({ riders: await riderList() }), { staff: 'owner', ownerOnly: true });
+  route('POST', '/api/staff/riders', async ({ body, staff }) => {
+    const user = String(body.username || '').trim().toLowerCase();
+    if (!USERNAME.test(user)) throw new HttpError(400, 'Use 3 to 30 letters, numbers, dots, dashes or underscores for the username');
+    if (String(body.password || '').length < 8) throw new HttpError(400, 'Use at least 8 characters for the password');
+    const made = await store.addStaff(user, { role: ROLES.rider, active: true, ...riderFields(body, false), createdAt: new Date().toISOString(), createdBy: staff.user });
+    if (!made) throw new HttpError(409, 'That username is already taken');
+    return [201, { riders: await riderList() }];
+  }, { staff: 'owner', ownerOnly: true });
+  route('PUT', '/api/staff/riders/:user', async ({ params, body }) => {
+    const r = await riderOrThrow(params.user);
+    const changes = riderFields(body, true);
+    await store.putStaff(params.user, { ...r, ...changes });
+    if (changes.hash || changes.active === false) await sessions.endAllFor(params.user); // signed out everywhere
+    return { riders: await riderList() };
+  }, { staff: 'owner', ownerOnly: true });
+  route('DELETE', '/api/staff/riders/:user', async ({ params }) => {
+    await riderOrThrow(params.user);
+    await store.deleteStaff(params.user);
+    await sessions.endAllFor(params.user);
+    return { riders: await riderList() };
+  }, { staff: 'owner', ownerOnly: true });
+
   // ---------- admin: the team (admin accounts with chosen areas), owner only ----------
   async function team() {
     const list = await store.listStaff();
@@ -1787,7 +1954,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         memoryMb: Math.round(process.memoryUsage().rss / 1048576),
       },
       counts: { products: products.length, live: catalog.products.size, sellers: Object.values(staffList).filter(r => r.role === ROLES.seller).length,
-        staff: Object.values(staffList).filter(r => r.role === ROLES.shop).length, openOrders: open.length },
+        staff: Object.values(staffList).filter(r => r.role === ROLES.shop).length, riders: Object.values(staffList).filter(r => r.role === ROLES.rider).length, openOrders: open.length },
     };
   }, { staff: 'owner' });
 
@@ -1809,6 +1976,12 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       } else if (site === 'shop' && pathname.startsWith('/seller/portal/')) {
         site = 'vendor';
         pathname = pathname.slice('/seller/portal'.length);
+      } else if (site === 'shop' && pathname === '/rider') { // the delivery riders' portal
+        res.writeHead(301, { Location: '/rider/' + url.search, 'Cache-Control': 'no-store' });
+        return res.end();
+      } else if (site === 'shop' && pathname.startsWith('/rider/')) {
+        site = 'rider';
+        pathname = pathname.slice('/rider'.length);
       }
       if (pathname === '/data/products.js' && (req.method === 'GET' || req.method === 'HEAD')) {
         await ready;
@@ -1827,7 +2000,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       await ready;
       await freshProducts();
       const params = pathname.match(match.pattern).groups || {};
-      if ((pathname.startsWith('/api/staff/') || pathname.startsWith('/api/seller/')) && req.method !== 'GET' && !sameOrigin(req)) {
+      if ((pathname.startsWith('/api/staff/') || pathname.startsWith('/api/seller/') || pathname.startsWith('/api/rider/')) && req.method !== 'GET' && !sameOrigin(req)) {
         throw new HttpError(403, 'This request came from another website');
       }
       let staff = null;
@@ -1843,6 +2016,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         // Sellers reach only routes made for them ('seller' or 'all'), never other sellers' orders or customers.
         if (staff.role === ROLES.seller && !['seller', 'all'].includes(match.staff)) throw new HttpError(403, 'Sellers cannot do this');
         if (match.staff === 'seller' && staff.role !== ROLES.seller) throw new HttpError(403, 'This is for seller accounts');
+        if ((staff.role === ROLES.rider) !== (match.staff === 'rider')) throw new HttpError(403, staff.role === ROLES.rider ? 'Riders cannot do this' : 'This is for rider accounts');
       }
       const { raw, json } = req.method === 'GET' ? { raw: '', json: {} } : await readBody(req, match.maxBody);
       const out = await match.handler({ req, res, params, query: url.searchParams, body: json, raw, ip, staff, site });
