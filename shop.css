@@ -669,3 +669,5 @@ button.promise-card:hover { border-color: var(--brand); }
 .rate .stars-text { font-size: 22px; color: #f5a524; letter-spacing: 2px; margin: 0 0 6px; }
 .rate .field { display: block; margin-bottom: 10px; }
 .rate textarea { width: 100%; resize: vertical; }
+
+.slot-day { margin: 10px 0 6px; }

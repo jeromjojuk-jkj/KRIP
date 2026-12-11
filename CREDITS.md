@@ -15,3 +15,7 @@ The 29 category pictures in `assets/categories` were supplied by Kripfresh.
 ## Typeface
 
 [Poppins](https://github.com/itfoundry/Poppins) by Indian Type Foundry, under the SIL Open Font License 1.1 (see `assets/fonts/OFL.txt`).
+
+## Map
+
+The stores map in the admin portal uses [Leaflet](https://leafletjs.com) 1.9.4 (BSD 2-Clause licence, see `assets/leaflet/LICENSE.txt`), with map tiles from © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.

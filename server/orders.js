@@ -105,8 +105,18 @@ function customerView(o) {
     live: liveView(o),
     timeline: o.timeline.map(t => ({ status: t.status, label: LABELS[t.status], at: t.at })),
     prefs: prefsView(o.prefs),
+    ...(o.slot ? { slot: { ...o.slot, label: slotLabel(o.slot) } } : {}),
     ...(o.rating ? { rating: { stars: o.rating.stars, comment: o.rating.comment || '', at: o.rating.at } } : {}),
   };
+}
+
+/** "Today, 10 am – 12 pm" for a delivery slot { date: 'YYYY-MM-DD', from: 10, to: 12 } (India time). */
+function slotLabel(s, today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)) {
+  const hr = h => (h === 12 ? '12 pm' : h === 0 || h === 24 ? '12 am' : h > 12 ? `${h - 12} pm` : `${h} am`);
+  const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
+  const day = s.date === today ? 'Today' : s.date === tomorrow ? 'Tomorrow'
+    : new Date(`${s.date}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  return `${day}, ${hr(s.from)} – ${hr(s.to)}`;
 }
 
 const IF_MISSING = { call: 'Call me', similar: 'Send a similar item', remove: 'Leave it out and refund' };
@@ -129,6 +139,7 @@ function staffView(o, role) {
     items: o.items.map(i => ({ id: i.id, name: i.name, qty: i.qty, qtyText: i.qtyText, total: i.total, kg: i.kg,
       ordered: i.ordered ?? i.qty, max: i.kg ? 20 : 10, sellerName: i.sellerName || '', ready: Boolean(i.seller && o.ready?.[i.seller]) })),
     edits: o.edits || [],
+    reroutes: o.reroutes || [], late: Object.keys(o.late || {}),
     weightKg: o.weightKg,
     rider: riderOf(o),
     handoffs: Object.entries(o.handoffs || {}).map(([from, h]) => ({ from, ...h, viaLabel: VIA[h.via] || VIA.other })),
@@ -248,6 +259,6 @@ function orderIdFor(n) {
 }
 
 module.exports = {
-  LABELS, IF_MISSING, STAGE_RANK, OUT_FOR_DELIVERY, CASH_NOTES, DROP_LABELS, defaultSettings, validCustomer, validAddress, validPrefs, pricedItems, setItemQty, customerView, staffView,
+  LABELS, IF_MISSING, slotLabel, STAGE_RANK, OUT_FOR_DELIVERY, CASH_NOTES, DROP_LABELS, defaultSettings, validCustomer, validAddress, validPrefs, pricedItems, setItemQty, customerView, staffView,
   setStatus, validRider, riderOf, newToken, orderIdFor, fmtKg, VIA, validHandoff, handoffsView, liveView,
 };

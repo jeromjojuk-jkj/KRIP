@@ -45,7 +45,26 @@ function checkLocation(lat, lon) {
  * @param staff    seller accounts by username (for their locations)
  * @param shopSeller the username of the shop's own products
  */
-function createMarket({ products, staff, shopSeller, radiusKm = DEFAULT_RADIUS_KM }) {
+const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const minsOf = s => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
+/** Minutes since midnight in India. */
+const istMinutes = (now = new Date()) => (now.getUTCHours() * 60 + now.getUTCMinutes() + 330) % 1440;
+
+/** A store's hours ({ open: '08:00', close: '22:00' }); a close before the open runs past midnight. */
+function validHours(h) {
+  if (!h || typeof h !== 'object' || !HHMM.test(String(h.open)) || !HHMM.test(String(h.close)) || h.open === h.close) return null;
+  return { open: h.open, close: h.close };
+}
+function isOpen(record, now = new Date()) {
+  const h = validHours(record?.hours);
+  if (!h) return true;
+  const m = istMinutes(now);
+  const o = minsOf(h.open);
+  const c = minsOf(h.close);
+  return o < c ? m >= o && m < c : m >= o || m < c;
+}
+
+function createMarket({ products, staff, shopSeller, radiusKm = DEFAULT_RADIUS_KM, now = new Date() }) {
   const groups = new Map();
   for (const p of products) {
     const k = groupOf(p);
@@ -57,6 +76,7 @@ function createMarket({ products, staff, shopSeller, radiusKm = DEFAULT_RADIUS_K
   function reach(user, area) {
     // A store that paused its orders gets none until it starts again (the shop's own items always stay).
     if (user !== shopSeller && staff[user]?.paused) return { km: Number(area.km) || 0, inRange: false, paused: true };
+    if (user !== shopSeller && !isOpen(staff[user], now)) return { km: Number(area.km) || 0, inRange: false, closed: true };
     if (!located(user)) return { km: Number(area.km) || 0, inRange: true };
     const km = round2(straightKm(staff[user].geo, area) * ROAD_FACTOR);
     return { km, inRange: km <= radiusKm };
@@ -64,9 +84,10 @@ function createMarket({ products, staff, shopSeller, radiusKm = DEFAULT_RADIUS_K
   const inStock = (p, out) => !out.has(p.id) && !(p.stock !== null && p.stock !== undefined && p.stock <= 0);
 
   /** The store's product that serves this group for this area: nearest in stock, else nearest at all. */
-  function offerFor(key, area, out) {
+  function offerFor(key, area, out, skip = null) {
     let best = null;
     for (const p of groups.get(key) || []) {
+      if (skip?.has(p.seller)) continue;
       const r = reach(p.seller, area);
       if (!r.inRange) continue;
       const c = { p, km: r.km, inStock: inStock(p, out) };
@@ -94,4 +115,4 @@ function createMarket({ products, staff, shopSeller, radiusKm = DEFAULT_RADIUS_K
   };
 }
 
-module.exports = { createMarket, parseLocation, groupOf, normName, straightKm, ROAD_FACTOR, DEFAULT_RADIUS_KM };
+module.exports = { createMarket, isOpen, validHours, istMinutes, parseLocation, groupOf, normName, straightKm, ROAD_FACTOR, DEFAULT_RADIUS_KM };

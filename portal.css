@@ -810,3 +810,20 @@ button.todo:hover { background: var(--canvas); }
 .demand-tbl { width: 100%; margin-top: 10px; }
 .demand-tbl td, .demand-tbl th { text-align: left; padding: 8px 6px; vertical-align: top; }
 @media (max-width: 640px) { .pause-card.on { flex-wrap: wrap; } .demand-tbl th:nth-child(4), .demand-tbl td:nth-child(4) { display: none; } }
+
+/* Accept a new order */
+.so-card.so-new { border-color: #f5a524; box-shadow: 0 0 0 3px rgba(245, 165, 36, .18); }
+.so-accept { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: #fff6e0; }
+.so-accept > span { display: flex; flex-direction: column; flex: 1 1 180px; }
+.so-slot { display: flex; align-items: center; gap: 6px; margin: 6px 0; font-weight: 600; }
+.pref-late { color: #b42318; }
+.pause-card .dot-live.off { background: #9ca3af; box-shadow: 0 0 0 4px rgba(156, 163, 175, .2); }
+.hours-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.hours-row label { display: flex; flex-direction: column; gap: 2px; flex: 1 1 120px; }
+/* Stores map */
+.stores-map { height: 420px; border-radius: 12px; margin-top: 10px; border: 1px solid var(--line, #e4e7eb); z-index: 0; }
+@media (max-width: 640px) { .stores-map { height: 320px; } }
+.map-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 6px 0 0; }
+.map-key span { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: -6px; }
+.map-key .k-open { background: #0c8a43; } .map-key .k-paused { background: #d97706; } .map-key .k-closed { background: #6b7280; }
+.map-key .k-shop { background: #2563eb; } .map-key .k-ask { background: #dc2626; opacity: .6; }

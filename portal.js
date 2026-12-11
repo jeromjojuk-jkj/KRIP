@@ -266,6 +266,9 @@ function prefsBox(o) {
   if (p.dropOff) rows.push(`<li>${icon('box', 'ic-sm')}<span>${esc(p.dropOff)}</span></li>`);
   if (p.riderNote) rows.push(`<li>${icon('info', 'ic-sm')}<span>“${esc(p.riderNote)}”</span></li>`);
   if (p.ifMissing) rows.push(`<li>${icon('box', 'ic-sm')}<span>If an item is not available: <b>${esc(p.ifMissing)}</b></span></li>`);
+  if (o.slot) rows.push(`<li class="pref-cash">${icon('clock', 'ic-sm')}<span>Deliver <b>${esc(o.slot.label)}</b></span></li>`);
+  for (const r of o.reroutes || []) rows.push(`<li>${icon('info', 'ic-sm')}<span>${esc(r.item)}: moved from ${esc(r.fromName)} to <b>${esc(r.toName)}</b> (${esc(r.why)})</span></li>`);
+  if (o.late?.length) rows.push(`<li class="pref-late">${icon('info', 'ic-sm')}<span><b>${esc(o.late.join(', '))}</b> has not accepted and no other store has the items. Call the store.</span></li>`);
   if (o.rating) rows.push(`<li class="pref-rating"><span class="stars-sm">${stars(o.rating.stars)}</span><span>${o.rating.comment ? `“${esc(o.rating.comment)}”` : 'Rated by the customer'}</span></li>`);
   return rows.length ? `<ul class="prefs">${rows.join('')}</ul>` : '';
 }
@@ -1084,7 +1087,9 @@ function pauseCard(a) {
     ? `<div class="status-card wait pause-card"><div><h2>Orders are paused</h2>
         <p>Customers can't order from your shop now. Your products show from other nearby stores while you're paused.</p></div>
         <button type="button" class="btn btn-primary" data-spause="0">Start taking orders</button></div>`
-    : `<div class="pause-card on"><span class="dot-live" aria-hidden="true"></span><span><b>Taking orders</b><span class="muted small">Closing early or too busy? Pause new orders.</span></span>
+    : !a.openNow && a.hours ? `<div class="pause-card on"><span class="dot-live off" aria-hidden="true"></span><span><b>Closed now</b><span class="muted small">Opens at ${esc(a.hours.open)}. Change your hours in Account.</span></span>
+        <button type="button" class="btn btn-sm btn-secondary" data-goto="account">Opening hours</button></div>`
+    : `<div class="pause-card on"><span class="dot-live" aria-hidden="true"></span><span><b>Taking orders</b><span class="muted small">${a.hours ? `Open ${esc(a.hours.open)} to ${esc(a.hours.close)}. ` : ''}Closing early or too busy? Pause new orders.</span></span>
         <button type="button" class="btn btn-sm btn-secondary" data-spause="1">Pause orders</button></div>`;
 }
 
@@ -1283,6 +1288,7 @@ async function loadAccount() {
     set('acShop', a.shopName); set('acName', a.name); set('acPhone', a.phone); set('acEmail', a.email); set('acAddress', a.address);
     set('acPin', a.pin); set('acGstin', a.gstin); set('acFssai', a.fssai);
     set('acLocation', a.geo ? `${a.geo.lat}, ${a.geo.lon}` : '');
+    set('acOpen', a.hours?.open); set('acClose', a.hours?.close);
     set('acUpi', a.payout.upi); set('acHolder', a.payout.holder); set('acBank', a.payout.bank); set('acAccount', a.payout.account); set('acIfsc', a.payout.ifsc);
     const f = d.fee;
     $('#acFee').innerHTML = f.status === 'paid' ? `<p class="pay-ok">${icon('check', 'ic-xs')} Registration fee paid: <b>${inr(f.amount)}</b></p>
@@ -1323,7 +1329,8 @@ if ($('#accountView')) {
     }, { enableHighAccuracy: true, timeout: 15000 });
   });
   saveForm($('#acctShop'), 'acShopErr', () => ({ data: { shopName: val('acShop'), name: val('acName'), phone: val('acPhone'), email: val('acEmail'),
-    address: val('acAddress'), pin: val('acPin'), gstin: val('acGstin'), fssai: val('acFssai'), location: val('acLocation') } }), r => {
+    address: val('acAddress'), pin: val('acPin'), gstin: val('acGstin'), fssai: val('acFssai'), location: val('acLocation'),
+    hours: val('acOpen') || val('acClose') ? { open: val('acOpen'), close: val('acClose') } : null } }), r => {
     me.shopName = r.account.shopName;
     $('#staffUser').textContent = me.shopName;
     toast('Shop details saved');
@@ -1494,10 +1501,17 @@ function renderSellerOrders() {
       </div>`;
     }
     const out = ['picked_up', 'issue'].includes(o.status);
+    const waiting = o.status === 'placed' && !o.accepted && !o.payment.unpaid;
+    const accept = waiting ? `<div class="so-accept">
+        <span><b>New order: accept it</b>${o.acceptBy ? `<span class="muted small" data-countdown="${esc(o.acceptBy)}"></span>` : ''}</span>
+        <button type="button" class="btn btn-primary" data-saccept="${esc(o.id)}">Accept</button>
+        <button type="button" class="btn btn-secondary" data-sdecline="${esc(o.id)}">Can't take it</button></div>` : '';
     return `
-    <article class="so-card">
+    <article class="so-card ${waiting ? 'so-new' : ''}">
       <header><b>${esc(o.id)}</b><span class="muted small">${fmtTime(o.createdAt)} · ${esc(o.area)}</span>
         <span class="so-status">${esc(o.statusLabel)}</span></header>
+      ${o.slot ? `<p class="so-slot">${icon('clock', 'ic-sm')}Deliver ${esc(o.slot.label)}</p>` : ''}
+      ${accept}
       <ul>${o.items.map(i => `<li><span>${esc(i.name)} × ${esc(i.qtyText)}</span><span>${inr(i.total)}</span></li>`).join('')}</ul>
       ${delivery}
       <footer><span>Your items: <b>${inr(o.total)}</b></span>
@@ -1507,6 +1521,14 @@ function renderSellerOrders() {
     </article>`;
   }).join('') : '<p class="empty-state">No orders yet. When a customer buys your products, they appear here.</p>';
 }
+
+// "Accept within 4:32": counts down on new orders; at zero the order moves to another store at the next check.
+setInterval(() => {
+  for (const el of document.querySelectorAll('[data-countdown]')) {
+    const left = Math.round((Date.parse(el.dataset.countdown) - Date.now()) / 1000);
+    el.textContent = left > 0 ? `Accept within ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}, or it goes to another store` : 'Time is up: it is moving to another store';
+  }
+}, 1000);
 
 /** Reads the delivery-person form for one order. */
 function readHandoff(id) {
@@ -1553,6 +1575,22 @@ if ($('#sordersView')) {
       if (!confirm(`Mark ${done.dataset.sdelivered} as delivered?`)) return;
       done.disabled = true;
       try { await api(`/api/seller/orders/${encodeURIComponent(done.dataset.sdelivered)}/delivered`, { method: 'POST', body: {} }); toast('Marked delivered'); } catch (err) { toast(err.message); }
+      return loadSellerOrders();
+    }
+    const acc = e.target.closest('[data-saccept]');
+    if (acc) {
+      acc.disabled = true;
+      try { await api(`/api/seller/orders/${encodeURIComponent(acc.dataset.saccept)}/accept`, { method: 'POST', body: {} }); toast('Order accepted. Start packing.'); } catch (err) { toast(err.message); }
+      return loadSellerOrders();
+    }
+    const dec = e.target.closest('[data-sdecline]');
+    if (dec) {
+      if (!confirm(`Can't take ${dec.dataset.sdecline}? Your items go to the next nearest store that has them.`)) return;
+      dec.disabled = true;
+      try {
+        const r = await api(`/api/seller/orders/${encodeURIComponent(dec.dataset.sdecline)}/decline`, { method: 'POST', body: {} });
+        toast(r.left ? `${r.moved} item${r.moved === 1 ? '' : 's'} moved. No other store has the rest: the shop will call you.` : 'The order went to another store');
+      } catch (err) { toast(err.message); }
       return loadSellerOrders();
     }
     const b = e.target.closest('[data-ready]');
@@ -1615,8 +1653,60 @@ async function loadDemand() {
   }
 }
 
+/** Stores map (Leaflet + OpenStreetMap): each store with its delivery circle, and the areas asking for Kripfresh. */
+let storesMap = null;
+async function loadStoresMap() {
+  const el = $('#storesMap');
+  if (!el) return;
+  try {
+    const d = await api('/api/staff/stores-map');
+    await loadCss('assets/leaflet/leaflet.css');
+    await loadScript('assets/leaflet/leaflet.js');
+    const L = window.L;
+    if (storesMap) { storesMap.remove(); storesMap = null; }
+    storesMap = L.map(el, { scrollWheelZoom: false });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(storesMap);
+    const bounds = [];
+    const r = d.radiusKm * 1000 / d.roadFactor; // the radius is road distance; the circle is drawn straight-line
+    const tone = s => (s.paused ? '#d97706' : s.openNow === false ? '#6b7280' : '#0c8a43');
+    for (const s of d.stores.filter(x => x.geo)) {
+      const ll = [s.geo.lat, s.geo.lon];
+      bounds.push(ll);
+      L.circle(ll, { radius: r, color: tone(s), weight: 1, fillOpacity: 0.08 }).addTo(storesMap);
+      L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: tone(s), fillOpacity: 1 }).addTo(storesMap)
+        .bindPopup(`<b>${esc(s.name)}</b><br>${s.products} products${s.paused ? '<br>Paused' : s.openNow === false ? '<br>Closed now' : ''}${s.hours ? `<br>Open ${esc(s.hours.open)}–${esc(s.hours.close)}` : ''}`);
+    }
+    if (d.shop) {
+      const ll = [d.shop.lat, d.shop.lon];
+      bounds.push(ll);
+      L.circleMarker(ll, { radius: 8, color: '#fff', weight: 2, fillColor: '#2563eb', fillOpacity: 1 }).addTo(storesMap).bindPopup(`<b>${esc(d.shop.name)}</b> (your shop)<br>${d.shop.products} products`);
+    }
+    for (const a of d.demand) {
+      bounds.push([a.lat, a.lon]);
+      L.circleMarker([a.lat, a.lon], { radius: Math.min(14, 4 + a.asks), color: '#dc2626', weight: 1, fillColor: '#dc2626', fillOpacity: 0.35 })
+        .addTo(storesMap).bindPopup(`<b>${esc(a.area)}</b><br>${a.asks} asked for Kripfresh`);
+    }
+    if (bounds.length) storesMap.fitBounds(bounds, { padding: [30, 30], maxZoom: 14 }); else storesMap.setView([13.0418, 80.2341], 11);
+    const noLoc = d.stores.filter(x => !x.geo).map(x => x.name);
+    const onMap = d.stores.filter(x => x.geo).length;
+    $('#storesMapNote').textContent = `${onMap} store${onMap === 1 ? '' : 's'} on the map · ${d.radiusKm} km delivery radius`
+      + (noLoc.length ? ` · No location yet (delivers everywhere): ${noLoc.join(', ')}` : '');
+  } catch (e) {
+    $('#storesMapNote').textContent = `The map could not load: ${e.message}`;
+  }
+}
+function loadCss(href) {
+  if (document.querySelector(`link[href="${href}"]`)) return Promise.resolve();
+  return new Promise((ok, fail) => {
+    const l = document.createElement('link');
+    l.rel = 'stylesheet'; l.href = href; l.onload = ok; l.onerror = () => fail(new Error('map style blocked'));
+    document.head.append(l);
+  });
+}
+
 async function loadVendors() {
   loadDemand();
+  loadStoresMap();
   try {
     const [{ users, commission, review, mps }, links] = await Promise.all([api('/api/staff/users'), api('/api/staff/links')]);
     mpsOn = Boolean(mps);
@@ -1660,7 +1750,7 @@ function renderSellers() {
         <div class="sl-cell sl-seller"><button type="button" class="sl-name" data-sopen="${esc(u.user)}" aria-expanded="${open}">${esc(u.shopName)}</button>
           <span class="cell-sub">@${esc(u.user)}${u.address || u.pin ? ' · ' + esc([u.address, u.pin].filter(Boolean).join(', ')) : ''}</span></div>
         <div class="sl-cell" data-label="Plan">Registration<span class="cell-sub">${plan(u.fee)}</span></div>
-        <div class="sl-cell" data-label="Status"><span class="tag ${tone}">${label}</span>${u.paused ? '<span class="tag warn">Paused</span>' : ''}${u.fee.status === 'due' ? '<span class="tag warn">Fee due</span>' : ''}</div>
+        <div class="sl-cell" data-label="Status"><span class="tag ${tone}">${label}</span>${u.paused ? '<span class="tag warn">Paused</span>' : u.status === 'approved' && !u.openNow ? '<span class="tag">Closed now</span>' : ''}${u.fee.status === 'due' ? '<span class="tag warn">Fee due</span>' : ''}</div>
         <div class="sl-cell" data-label="Products">${u.listings.live} live${u.listings.review ? `<span class="cell-sub">${u.listings.review} in review</span>` : ''}${u.listings.rejected ? `<span class="cell-sub">${u.listings.rejected} rejected</span>` : ''}</div>
         <div class="sl-cell" data-label="Sales">${inr(u.money.sales)}<span class="cell-sub">${u.money.units} units · ${inr(u.money.commission)} commission</span></div>
         <div class="sl-cell" data-label="Wallet"><b class="${u.money.balance > 0 ? 'due-amt' : ''}">${inr(u.money.balance)}</b></div>
@@ -1675,6 +1765,7 @@ function renderSellers() {
             ${payTo ? `Pay to: ${payTo}` : 'No payout details yet'}</p>
           <p>${u.geo ? `Shop location: <a href="https://www.google.com/maps?q=${u.geo.lat},${u.geo.lon}" target="_blank" rel="noopener">${u.geo.lat}, ${u.geo.lon}</a>`
             : '<span class="due-text">No shop location yet: delivers to every area until it is set.</span>'}</p>
+          <p>${u.hours ? `Open ${esc(u.hours.open)} to ${esc(u.hours.close)}${u.openNow ? '' : ' · <b>closed now</b>'}` : 'No opening hours set (open all day)'}</p>
           <p>${perfText(u.perf)}</p>
           ${u.feed ? '<p class="sl-reason">Madhuram Pazhamudhir Solai products update on this account from their billing system.</p>' : ''}
           ${u.statusNote ? `<p class="sl-reason">Reason given: “${esc(u.statusNote)}”</p>` : ''}
@@ -1914,6 +2005,7 @@ if (PORTAL === 'admin') {
           pricing: { freeDeliveryThreshold: val('setFree'), storeFee: val('setStoreFee'), ratePerKm: val('setRate'), courierMinimum: val('setMin') },
           sellerFee: val('setSellerFee'),
           radiusKm: val('setRadius'),
+          acceptMins: val('setAccept'), slots: $('#setSlots').checked,
           cod: $('#setCod').checked,
           pickup: {
             name: val('pkName'), phone: val('pkPhone'), address: val('pkAddress'), pin: val('pkPin'), email: val('pkEmail'),
@@ -1959,6 +2051,8 @@ async function loadSettings() {
     $('#setMin').value = s.pricing.courierMinimum ?? '';
     $('#setSellerFee').value = Number.isInteger(s.sellerFee) ? s.sellerFee : 1000;
     $('#setRadius').value = s.radiusKm || 3;
+    $('#setAccept').value = Number.isInteger(s.acceptMins) ? s.acceptMins : 5;
+    $('#setSlots').checked = Boolean(s.slots);
     const online = Boolean(payments) && payments !== 'none';
     $('#setCod').checked = !online || s.cod !== false;
     $('#setCod').disabled = !online;

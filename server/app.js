@@ -122,7 +122,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const [list, staff] = await Promise.all([store.listProducts(), store.listStaff()]);
     catalog.setProducts(list.filter(p => listed(p, staff)));
     staffNow = staff;
-    market = M.createMarket({ products: [...catalog.products.values()], staff, shopSeller: SHOP_SELLER, radiusKm: radiusOf(await settings()) });
+    market = M.createMarket({ products: [...catalog.products.values()], staff, shopSeller: SHOP_SELLER, radiusKm: radiusOf(await settings()), now: new Date() });
     productsAt = Date.now();
   }
   let staffNow = {};
@@ -325,10 +325,36 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       freeDeliveryThreshold: s.pricing.freeDeliveryThreshold,
       payments: { online: Boolean(payments), provider: payments?.name || null, mode: payments?.mode || null, cod: codOn(s) },
       addressLookup: Boolean(geocoder),
+      slots: s.slots ? slotChoices() : null,
       outOfStock: await outKeysFor(await areaFor(req)),
       ...OF.publicOffers(s),
     };
   });
+
+  // ---------- delivery slots (the owner turns them on): two-hour windows today and tomorrow ----------
+  const SLOT_HOURS = [8, 10, 12, 14, 16, 18];
+  function slotChoices(nowMs = Date.now()) {
+    const ist = new Date(nowMs + 330 * 60000);
+    const today = ist.toISOString().slice(0, 10);
+    const tomorrow = new Date(ist.getTime() + 864e5).toISOString().slice(0, 10);
+    const minsNow = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+    const list = [];
+    for (const date of [today, tomorrow]) {
+      for (const from of SLOT_HOURS) {
+        if (date === today && from * 60 < minsNow + 60) continue; // at least an hour to get it ready
+        const s = { date, from, to: from + 2 };
+        list.push({ id: `${date}|${from}`, ...s, label: O.slotLabel(s, today) });
+      }
+    }
+    return list;
+  }
+  async function validSlot(id) {
+    if (id === undefined || id === null || id === '' || id === 'now') return null;
+    if (!(await settings()).slots) throw new HttpError(400, 'Scheduled delivery is not available right now');
+    const s = slotChoices().find(c => c.id === String(id));
+    if (!s) throw new HttpError(409, 'That delivery time is no longer available. Please choose another.');
+    return { date: s.date, from: s.from, to: s.to };
+  }
 
   route('GET', '/api/stock', async ({ req }) => ({ outOfStock: await outKeysFor(await areaFor(req)) }));
 
@@ -414,12 +440,13 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       throw new HttpError(409, `Prices have changed. Your new total is ₹${total}. Please check your cart.`, { total });
     }
     const prefs = O.validPrefs(body, method, total);
+    const slot = await validSlot(body.slot);
 
     const now = new Date().toISOString();
     const o = {
       id: O.orderIdFor(await store.nextOrderNumber()), token: O.newToken(), createdAt: now,
       status: method === 'online' ? 'awaiting_payment' : 'placed',
-      customer, address, items, merchandise, weightKg, tip, total, prefs, ...(discount.total || discount.coupon ? { discount } : {}),
+      customer, address, items, merchandise, weightKg, tip, total, prefs, ...(slot ? { slot } : {}), ...(discount.total || discount.coupon ? { discount } : {}),
       delivery: {
         charge: q.deliveryCharge, paidDelivery: q.paidDelivery, free: q.free, courierCost: q.courierCost,
         storeFee: q.storeFee, km: q.area.km,
@@ -773,7 +800,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   const accountView = r => ({
     shopName: r.shopName, name: r.name, phone: r.phone, email: r.email || '', address: r.address || '', pin: r.pin || '',
     gstin: r.gstin || '', fssai: r.fssai || '', payout: { upi: '', holder: '', bank: '', account: '', ifsc: '', ...(r.payout || {}) },
-    createdAt: r.createdAt, geo: r.geo || null, paused: Boolean(r.paused), feed: Boolean(r.feed), autoMade: Boolean(r.autoMade || r.fee?.note === 'Product feed'),
+    createdAt: r.createdAt, geo: r.geo || null, paused: Boolean(r.paused), hours: M.validHours(r.hours), openNow: M.isOpen(r), feed: Boolean(r.feed), autoMade: Boolean(r.autoMade || r.fee?.note === 'Product feed'),
   });
 
   route('GET', '/api/seller/dashboard', async ({ staff }) => {
@@ -847,6 +874,14 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         const geo = M.parseLocation(body.location);
         if (!geo) throw new HttpError(400, 'Shop location: tap "Use my current location" at the shop, or paste the numbers from Google Maps (like 13.0123, 80.1765)');
         next.geo = geo;
+      }
+    }
+    if (body.hours !== undefined) {
+      if (!body.hours || (!body.hours.open && !body.hours.close)) delete next.hours;
+      else {
+        const h = M.validHours(body.hours);
+        if (!h) throw new HttpError(400, 'Opening hours: choose an opening and a closing time (like 08:00 and 22:00)');
+        next.hours = h;
       }
     }
     if (body.address !== undefined) next.address = String(body.address).trim().replace(/\s+/g, ' ').slice(0, 200);
@@ -1076,7 +1111,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       id: o.id, createdAt: o.createdAt, status: o.status, statusLabel: O.customerView(o).statusLabel, area: o.address.areaName,
       items: items.map(i => ({ id: i.id, name: i.name, qty: i.qty, qtyText: i.qtyText, total: i.total, commission: lineCommission(i) })),
       total: P.round2(items.reduce((s, i) => s + i.total, 0)), commission: P.round2(items.reduce((s, i) => s + lineCommission(i), 0)),
-      ready: o.ready?.[user] || null, rating: o.rating ? { stars: o.rating.stars, comment: o.rating.comment || '' } : null,
+      ready: o.ready?.[user] || null, accepted: acceptedBy(o, user), acceptBy: acceptDeadline(o, user), slot: o.slot ? O.customerView(o).slot : null,
+      rating: o.rating ? { stars: o.rating.stars, comment: o.rating.comment || '' } : null,
       delivery: o.handoffs?.[user] ? { ...o.handoffs[user], viaLabel: O.VIA[o.handoffs[user].via] } : null,
       shopDelivery: o.handoffs?.shop ? { name: o.handoffs.shop.name, viaLabel: O.VIA[o.handoffs.shop.via] } : null,
       soleSeller: [...partsOf(o)].every(p => p === user),
@@ -1090,10 +1126,32 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     };
   }
   route('GET', '/api/seller/orders', async ({ staff }) => {
+    await rerouteLate();
     const list = (await store.recentOrders(400))
       .filter(o => o.status !== 'awaiting_payment' && o.items.some(i => i.seller === staff.user && i.qty > 0))
       .slice(0, 200);
     return { orders: list.map(o => sellerOrderView(o, staff.user, true)) };
+  }, { staff: 'seller' });
+
+  route('POST', '/api/seller/orders/:id/accept', async ({ params, staff }) => {
+    settingsCache = await settings();
+    const o = await findOrder(params.id);
+    if (!o.items.some(i => i.seller === staff.user && i.qty > 0)) throw new HttpError(409, 'This order has moved to another store');
+    if (!['placed', 'packed'].includes(o.status)) throw new HttpError(409, 'This order has already left or was cancelled');
+    if (!acceptedBy(o, staff.user)) (o.accepted ||= {})[staff.user] = new Date().toISOString();
+    if (o.late) delete o.late[staff.user];
+    await store.putOrder(o);
+    return { order: sellerOrderView(o, staff.user, true) };
+  }, { staff: 'seller' });
+
+  // "Can't take this order": the store's items go to the next nearest store that has them.
+  route('POST', '/api/seller/orders/:id/decline', async ({ params, staff }) => {
+    const o = await findOrder(params.id);
+    if (!o.items.some(i => i.seller === staff.user && i.qty > 0)) throw new HttpError(409, 'This order has moved to another store');
+    if (o.status !== 'placed' || o.ready?.[staff.user] || o.handoffs?.[staff.user]) throw new HttpError(409, 'This order is already being prepared. Call the shop to change it.');
+    const moved = await reroutePart(o, staff.user, 'declined');
+    await store.putOrder(o);
+    return { moved, left: o.items.filter(i => i.seller === staff.user && i.qty > 0).length };
   }, { staff: 'seller' });
 
   route('POST', '/api/seller/orders/:id/ready', async ({ params, staff }) => {
@@ -1128,6 +1186,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
 
   // ---------- staff: orders (both portals) ----------
   route('GET', '/api/staff/orders', async ({ query, staff }) => {
+    await rerouteLate();
     const view = query.get('view') || 'active';
     let list;
     if (view === 'done') list = (await store.recentOrders(400)).filter(o => FINAL.includes(o.status)).slice(0, 300);
@@ -1452,6 +1511,12 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       if (!(km >= 0.5 && km <= 50)) throw new HttpError(400, 'The delivery radius must be 0.5 to 50 km');
       next.radiusKm = Math.round(km * 10) / 10;
     }
+    if (body.slots !== undefined) next.slots = body.slots === true;
+    if (body.acceptMins !== undefined && body.acceptMins !== '') {
+      const m = Number(body.acceptMins);
+      if (!(Number.isInteger(m) && m >= 0 && m <= 60)) throw new HttpError(400, 'Time to accept an order: 0 to 60 minutes (0 turns it off)');
+      next.acceptMins = m;
+    }
     if (body.cod !== undefined) {
       if (body.cod === false && !payments) throw new HttpError(400, 'Cash on delivery is the only way to pay until online payment is set up');
       next.cod = body.cod !== false;
@@ -1549,6 +1614,86 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       }))
       .sort((a, b) => a.portal.localeCompare(b.portal) || a.seller - b.seller || a.user.localeCompare(b.user));
   }
+
+  // ---------- the accept timer: a store has acceptMins to accept a new order, or its items move to the next store ----------
+  const acceptMinsOf = s => (Number.isInteger(s?.acceptMins) ? s.acceptMins : 5);
+  const placedAt = o => o.timeline.find(t => t.status === 'placed')?.at || null;
+  const acceptedBy = (o, user) => o.accepted?.[user] || o.ready?.[user] || o.handoffs?.[user]?.at || (o.handoffs?.[user] ? o.createdAt : null) || null;
+  function acceptDeadline(o, user) {
+    const at = placedAt(o);
+    const mins = acceptMinsOf(settingsCache);
+    if (!at || !mins || user === SHOP_SELLER || acceptedBy(o, user) || o.status !== 'placed') return null;
+    return new Date(Date.parse(at) + mins * 60000).toISOString();
+  }
+  let settingsCache = null;
+
+  /** Moves one store's items in an order to the next nearest store that has them in stock; returns how many moved. */
+  async function reroutePart(o, user, why) {
+    await freshProducts();
+    const area = catalog.areas.get(o.address.areaId);
+    const skip = new Set([...(o.declined || []), user]);
+    if (!o.declined?.includes(user)) (o.declined ||= []).push(user);
+    let moved = 0;
+    const out = new Set(Object.keys(await store.outOfStock()));
+    for (const item of o.items) {
+      if (item.seller !== user || item.qty <= 0) continue;
+      const p = catalog.products.get(item.id) || await store.getProduct(item.id);
+      const key = p ? M.groupOf(p) : null;
+      const offer = key && area ? market.offerFor(key, area, out, skip) : null;
+      if (!offer || !offer.inStock) continue;
+      await moveStock([item], 1, { reason: `Moved to another store (${why})`, order: o.id });
+      (o.reroutes ||= []).push({ at: new Date().toISOString(), item: item.name, from: user, fromName: item.sellerName || user,
+        to: offer.p.seller, toName: offer.p.sellerName || offer.p.seller, why });
+      Object.assign(item, { id: offer.p.id, seller: offer.p.seller, sellerName: offer.p.sellerName });
+      await moveStock([item], -1, { reason: 'Sold (moved from another store)', order: o.id });
+      moved += 1;
+    }
+    o.delivery.stores = [...new Set(o.items.filter(i => i.qty > 0).map(i => i.seller))].map(u => ({ user: u, name: o.items.find(i => i.seller === u).sellerName || u,
+      km: area ? market.reach(u, area).km : 0 }));
+    if (o.items.some(i => i.seller === user && i.qty > 0)) (o.late ||= {})[user] = new Date().toISOString(); // nobody else has it: the admin calls the store
+    return moved;
+  }
+
+  /** Looks at new orders (at most every 20 seconds) and moves the parts no store accepted in time. */
+  async function rerouteLate(force = false) {
+    settingsCache = await settings();
+    const mins = acceptMinsOf(settingsCache);
+    if (!mins) return;
+    if (!force && config.rerouteLookSec > 0 && await store.hit('reroute-look', config.rerouteLookSec) > 1) return;
+    const now = Date.now();
+    for (const o of await store.openOrders()) {
+      if (o.status !== 'placed') continue;
+      const at = placedAt(o);
+      if (!at || now - Date.parse(at) < mins * 60000) continue;
+      let changed = false;
+      for (const user of new Set(o.items.filter(i => i.qty > 0).map(i => i.seller))) {
+        if (user === SHOP_SELLER || acceptedBy(o, user) || o.late?.[user]) continue;
+        await reroutePart(o, user, 'not accepted in time');
+        changed = true;
+      }
+      if (changed) await store.putOrder(o);
+    }
+  }
+
+  /** Stores map: every store with a location, its radius and status; and the areas asking for Kripfresh. */
+  route('GET', '/api/staff/stores-map', async () => {
+    await freshProducts(true);
+    const s = await settings();
+    const staff = await store.listStaff();
+    const counts = {};
+    for (const p of catalog.products.values()) counts[p.seller] = (counts[p.seller] || 0) + 1;
+    const stores = Object.entries(staff).filter(([, r]) => r.role === ROLES.seller && sellerStatus(r) === 'approved')
+      .map(([user, r]) => ({ user, name: r.shopName || user, geo: r.geo || null, paused: Boolean(r.paused), openNow: M.isOpen(r),
+        hours: M.validHours(r.hours), products: counts[user] || 0 }));
+    const asks = {};
+    for (const e of await store.listEntries('demand', 5000)) asks[e.areaId] = (asks[e.areaId] || 0) + 1;
+    const demand = Object.entries(asks).map(([id, n]) => {
+      const a = catalog.areas.get(id);
+      return a && Number.isFinite(a.lat) ? { area: a.name, lat: a.lat, lon: a.lon, asks: n } : null;
+    }).filter(Boolean);
+    const shop = Number.isFinite(s.pickup?.lat) ? { name: s.pickup.name || 'Kripfresh', lat: s.pickup.lat, lon: s.pickup.lon, products: counts[SHOP_SELLER] || 0 } : null;
+    return { radiusKm: radiusOf(s), roadFactor: M.ROAD_FACTOR, shop, stores, demand };
+  }, { staff: 'owner' });
 
   route('GET', '/api/staff/demand', async () => {
     const by = {};
@@ -1864,6 +2009,10 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       const recent = (await store.ordersSince(week)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       for (const o of recent.filter(x => x.status === 'placed').slice(0, 8)) {
         n.push({ id: `new-${o.id}`, title: `New order ${o.id}`, detail: `${o.customer.name} · ₹${Number(o.total).toFixed(2).replace(/\.00$/, '')} · ${o.payment.method === 'cod' ? 'Cash on delivery' : 'Paid online'}`, go: 'orders', q: o.id, at: o.createdAt, tone: 'info' });
+      if (o.late && Object.keys(o.late).length && !FINAL.includes(o.status)) {
+        n.push({ id: `late-${o.id}-${Object.keys(o.late).join(',')}`, title: `Store not answering: ${o.id}`,
+          detail: `${Object.keys(o.late).join(', ')} has not accepted it and no other store has the items. Call the store.`, go: 'orders', q: o.id, at: Object.values(o.late)[0], tone: 'bad' });
+      }
       }
       for (const o of recent.filter(x => x.payment.lastError && x.status === 'awaiting_payment').slice(0, 5)) {
         n.push({ id: `fail-${o.id}`, title: `Payment failed: ${o.id}`, detail: `${o.customer.name} · ₹${o.total}`, go: 'orders', q: o.id, at: o.createdAt, tone: 'warn' });
@@ -2104,7 +2253,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       address: { line: a.line || '', area: a.areaName || '', pin: a.pin || '', lat: a.lat ?? null, lon: a.lon ?? null, exact: Boolean(a.exact) },
       items: items.map(i => ({ name: i.name, qty: i.qty, qtyText: i.qtyText || '' })), count: items.reduce((s, i) => s + i.qty, 0),
       total: o.total, payment: { method: o.payment.method, status: o.payment.status }, toCollect: cashToCollect(o),
-      prefs: O.customerView(o).prefs, takenAt: at('picked_up'), deliveredAt: at('delivered'),
+      prefs: O.customerView(o).prefs, slot: O.customerView(o).slot || null, takenAt: at('picked_up'), deliveredAt: at('delivered'),
       problem: o.status === 'issue' ? o.timeline[o.timeline.length - 1]?.note || '' : '',
     };
   }
@@ -2121,12 +2270,30 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return o;
   }
 
-  route('GET', '/api/rider/jobs', async ({ staff }) => {
+  /** Where to pick an order up: each store in it, with its distance from the rider when the rider's phone shared where it is. */
+  async function pickupsOf(o, from) {
+    const s = await settings();
+    const staff = await store.listStaff();
+    return [...new Set(o.items.filter(i => i.qty > 0).map(i => i.seller))].map(u => {
+      const geo = u === SHOP_SELLER ? (Number.isFinite(s.pickup?.lat) ? { lat: s.pickup.lat, lon: s.pickup.lon } : null) : staff[u]?.geo || null;
+      const name = u === SHOP_SELLER ? (s.pickup?.name || 'Kripfresh') : staff[u]?.shopName || o.items.find(i => i.seller === u)?.sellerName || u;
+      return { name, lat: geo?.lat ?? null, lon: geo?.lon ?? null,
+        km: geo && from ? Math.round(M.straightKm(from, geo) * M.ROAD_FACTOR * 10) / 10 : null };
+    });
+  }
+
+  route('GET', '/api/rider/jobs', async ({ staff, query }) => {
     await riderRecord(staff);
+    await rerouteLate();
     const open = await store.openOrders();
     const today = await riderToday(staff.user);
+    const lat = Number(query.get('lat'));
+    const lon = Number(query.get('lon'));
+    const from = lat > 6 && lat < 37 && lon > 68 && lon < 98 ? { lat, lon } : null;
+    const ready = await Promise.all(open.filter(readyToGo).map(async o => ({ ...riderJob(o), pickups: await pickupsOf(o, from) })));
+    const near = j => Math.min(...j.pickups.map(p => (p.km === null ? 999 : p.km)));
     return {
-      ready: open.filter(readyToGo).map(riderJob).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+      ready: ready.sort((a, b) => (from ? near(a) - near(b) : 0) || a.createdAt.localeCompare(b.createdAt)),
       mine: open.filter(o => o.riderUser === staff.user && O.OUT_FOR_DELIVERY.includes(o.status)).map(riderJob)
         .sort((a, b) => String(a.takenAt).localeCompare(String(b.takenAt))),
       done: today.done, cash: today.cash,

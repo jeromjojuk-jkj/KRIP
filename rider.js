@@ -127,9 +127,23 @@
   });
 
   // ---------- lists ----------
+  // Where the rider is (asked once; reused for a minute), so the nearest stores' orders come first.
+  let lastPos = null;
+  function whereAmI() {
+    if (lastPos && Date.now() - lastPos.at < 60000) return Promise.resolve(lastPos);
+    if (!navigator.geolocation) return Promise.resolve(null);
+    return new Promise(done => {
+      navigator.geolocation.getCurrentPosition(p => {
+        lastPos = { lat: p.coords.latitude.toFixed(5), lon: p.coords.longitude.toFixed(5), at: Date.now() };
+        done(lastPos);
+      }, () => done(lastPos), { maximumAge: 60000, timeout: 5000 });
+    });
+  }
+
   async function load() {
     try {
-      data = await api('GET', 'rider/jobs');
+      const here = await whereAmI();
+      data = await api('GET', `rider/jobs${here ? `?lat=${here.lat}&lon=${here.lon}` : ''}`);
       render();
     } catch (x) {
       if (/being checked|not approved/.test(x.message)) return api('GET', 'staff/session').then(s => (s.signedIn ? enter(s) : showSignin())).catch(() => {});
@@ -160,7 +174,10 @@
       j.prefs?.riderNote ? `Note: ${esc(j.prefs.riderNote)}` : '',
       j.prefs?.cashFor ? `Customer pays with ${money(j.prefs.cashFor)}, so carry ${money(j.prefs.change)} change` : '',
     ].filter(Boolean);
-    const items = `<details class="rd-items"><summary>${j.count} item${j.count === 1 ? '' : 's'} · ${money(j.total)}</summary><ul>${
+    if (j.slot) notes.unshift(`Deliver ${esc(j.slot.label)}`);
+    const pick = tab === 'ready' && j.pickups?.length ? `<p class="rd-pick">Pick up from ${j.pickups.map(p => `<b>${esc(p.name)}</b>${p.km !== null ? ` · ${p.km} km` : ''}${
+      p.lat !== null ? ` <a href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}" target="_blank" rel="noopener">Map</a>` : ''}`).join(', ')}</p>` : '';
+    const items = pick + `<details class="rd-items"><summary>${j.count} item${j.count === 1 ? '' : 's'} · ${money(j.total)}</summary><ul>${
       j.items.map(i => `<li>${esc(i.name)} × ${i.qty}${i.qtyText ? ` <span>(${esc(i.qtyText)})</span>` : ''}</li>`).join('')}</ul></details>`;
     let actions = '';
     if (tab === 'ready') {

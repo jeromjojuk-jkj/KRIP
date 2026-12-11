@@ -294,6 +294,13 @@
       <div class="panel sl-table-panel"><div id="sellerList"></div></div>
 
       <div class="panel demand-panel">
+        <h2>Stores map</h2>
+        <p class="muted small" id="storesMapNote">Loading…</p>
+        <p class="map-key small"><span class="k-open"></span>Taking orders <span class="k-paused"></span>Paused <span class="k-closed"></span>Closed now <span class="k-shop"></span>Your shop <span class="k-ask"></span>Areas asking</p>
+        <div id="storesMap" class="stores-map"></div>
+      </div>
+
+      <div class="panel demand-panel">
         <h2>Areas asking for Kripfresh</h2>
         <p class="muted small">Customers in these areas asked to be told when Kripfresh delivers there. Find a supermarket nearby to cover them.</p>
         <div id="demandList"></div>
@@ -535,6 +542,17 @@
           <div class="set-fields two">
             <label class="field"><span class="field-label">Radius (km)</span><input id="setRadius" class="input" type="number" min="0.5" max="50" step="0.5" /></label>
             <p class="muted small">Only you can change this. Stores without a shop location yet deliver to every area until they set one.</p>
+          </div>
+        </div>
+
+        <div class="set-section">
+          <div class="set-intro">
+            <h2>New orders and delivery times</h2>
+            <p class="muted">How long a store has to accept a new order before it goes to the next nearest store, and whether customers can choose a delivery time.</p>
+          </div>
+          <div class="set-fields two">
+            <label class="field"><span class="field-label">Minutes to accept (0 = off)</span><input id="setAccept" class="input" type="number" min="0" max="60" step="1" /></label>
+            <label class="fd-check"><input type="checkbox" id="setSlots" /><span><b>Delivery slots</b><br /><span class="muted small" style="font-weight:400">Customers can pick a 2-hour slot today or tomorrow, or "as soon as possible".</span></span></label>
           </div>
         </div>
 

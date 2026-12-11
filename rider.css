@@ -112,3 +112,6 @@ body.rider { background: var(--canvas); min-height: 100vh; padding-bottom: env(s
 .rd-geo { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius); font-size: 13px; font-weight: 600; background: var(--warn-tint); color: var(--warn); }
 .rd-geo.ok { background: var(--brand-tint); color: var(--brand-deep); }
 .rd-geo.bad { background: var(--danger-tint); color: var(--danger); }
+
+.rd-pick { margin: 6px 0; font-size: 14px; }
+.rd-pick a { margin-left: 4px; }

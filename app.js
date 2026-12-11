@@ -541,9 +541,25 @@ let dropOff = store.get('krip.dropOff', '');
 let riderNote = store.get('krip.riderNote', '');
 let cashFor = 0;
 let ifMissing = store.get('krip.ifMissing', 'call');
+let slotId = 'now';
 const MISSING_OPTS = [['call', 'Call me'], ['similar', 'Send a similar item'], ['remove', 'Leave it out and refund']];
 const DROP_OPTS = [['', 'Hand it to me'], ['call', 'Call when you arrive'], ['door', 'Leave at the door'], ['security', 'Leave with security'], ['no_bell', "Don't ring the bell"]];
 const CASH_NOTES = [100, 200, 500, 2000];
+
+/** When to deliver (only when the shop turned on delivery slots): as soon as possible, or a 2-hour slot. */
+function slotSection() {
+  const slots = CONFIG.slots;
+  if (!slots || !slots.length) return '';
+  if (slotId !== 'now' && !slots.some(s => s.id === slotId)) slotId = 'now';
+  const days = [...new Set(slots.map(s => s.label.split(',')[0]))];
+  return `
+    <section class="sec">
+      <h3 class="sec-title">When should we deliver?</h3>
+      <div class="chips"><button type="button" class="chip ${slotId === 'now' ? 'on' : ''}" data-slot="now" aria-pressed="${slotId === 'now'}">As soon as possible</button></div>
+      ${days.map(d => `<p class="field-label slot-day">${esc(d)}</p><div class="chips">${slots.filter(s => s.label.startsWith(d + ',')).map(s =>
+        `<button type="button" class="chip ${slotId === s.id ? 'on' : ''}" data-slot="${esc(s.id)}" aria-pressed="${slotId === s.id}">${esc(s.label.split(', ')[1])}</button>`).join('')}</div>`).join('')}
+    </section>`;
+}
 
 function prefsSection() {
   return `
@@ -1255,6 +1271,7 @@ function renderCart() {
       ${quoteError ? `<p class="bill-note err">${esc(quoteError)}</p>` : q ? '' : '<p class="bill-note">The delivery fee is added once you choose your area.</p>'}
     </section>
     ${saved > 0 ? `<section class="sec savings-card"><b>${inr(saved)}</b><span>Your total savings on this order</span></section>` : ''}
+    ${slotSection()}
     ${prefsSection()}
     <section class="sec" id="paySec">
       <h3 class="sec-title">Payment method</h3>
@@ -1319,6 +1336,7 @@ async function placeOrder() {
         expectedTotal: t.total,
         ...(couponCode ? { coupon: couponCode } : {}),
         dropOff, riderNote, ifMissing,
+        ...(slotId !== 'now' ? { slot: slotId } : {}),
         ...(payMethod === 'cod' && cashFor ? { cashFor } : {}),
       },
     });
@@ -1450,7 +1468,7 @@ function trackingHtml(o) {
     cancelled: ['Order cancelled', o.payment.status === 'refund_due' ? 'Your payment will be refunded to the original method.' : 'This order will not be delivered.', 'bad'],
     issue: ['Delivery problem', 'The shop will call you shortly.', 'bad'],
     delivered: ['Delivered', `Delivered on ${fmtTime(reached.get('delivered'))}`, 'good'],
-  }[o.status] || [o.statusLabel, area ? `Arriving in about ${fmtEta(etaMins())}` : '', ''];
+  }[o.status] || [o.statusLabel, o.slot ? `Arriving ${o.slot.label}` : area ? `Arriving in about ${fmtEta(etaMins())}` : '', ''];
   const r = o.rider;
   const showSteps = !['cancelled', 'awaiting_payment'].includes(o.status);
   return `
@@ -2581,6 +2599,7 @@ document.addEventListener('click', e => {
   }
   else if (d.drop !== undefined) { dropOff = d.drop; store.set('krip.dropOff', dropOff); renderCart(); }
   else if (d.cash !== undefined) { cashFor = +d.cash; renderCart(); }
+  else if (d.slot) { slotId = d.slot; renderCart(); }
   else if (d.missing) { ifMissing = d.missing; store.set('krip.ifMissing', ifMissing); renderCart(); }
   else if (d.star) {
     rateStars = +d.star;

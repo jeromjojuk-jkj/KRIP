@@ -106,6 +106,7 @@ function loadConfig(env = process.env) {
       nominatimUrl: env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org',
       contactEmail: env.NOMINATIM_EMAIL || '', // Nominatim asks heavy users to identify themselves
     },
+    rerouteLookSec: Number.isFinite(Number(env.KRIP_REROUTE_LOOK_SEC)) && env.KRIP_REROUTE_LOOK_SEC !== undefined ? Number(env.KRIP_REROUTE_LOOK_SEC) : 20, // how often new orders are checked for the accept timer
     // Madhuram Pazhamudhir Solai's product feed, listed under their seller account. Off unless MPS_API_KEY is set.
     mps: {
       key: env.MPS_API_KEY || '',
