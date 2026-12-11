@@ -551,7 +551,10 @@
             <p class="muted">How long a store has to accept a new order before it goes to the next nearest store, and whether customers can choose a delivery time.</p>
           </div>
           <div class="set-fields two">
+            <label class="field"><span class="field-label">Minimum order (₹, 0 = none)</span><input id="setMinOrder" class="input" type="number" min="0" max="5000" step="1" /></label>
             <label class="field"><span class="field-label">Minutes to accept (0 = off)</span><input id="setAccept" class="input" type="number" min="0" max="60" step="1" /></label>
+            <label class="field"><span class="field-label">Rider pay per delivery (₹)</span><input id="setRiderBase" class="input" type="number" min="0" max="500" step="1" /></label>
+            <label class="field"><span class="field-label">Rider pay per km (₹)</span><input id="setRiderKm" class="input" type="number" min="0" max="100" step="0.5" /></label>
             <label class="fd-check"><input type="checkbox" id="setSlots" /><span><b>Delivery slots</b><br /><span class="muted small" style="font-weight:400">Customers can pick a 2-hour slot today or tomorrow, or "as soon as possible".</span></span></label>
           </div>
         </div>

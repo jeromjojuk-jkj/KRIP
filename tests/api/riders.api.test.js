@@ -90,7 +90,7 @@ test('a rider takes a ready order, the customer sees them, and cash must be coll
   assert.equal(jobs.done.length, 1);
   assert.equal(jobs.cash, o.total);
   const list = (await s.get('/api/staff/riders', { as: 'owner' })).data.riders;
-  assert.deepEqual(list.find(x => x.user === 'kumar').today, { delivered: 1, cash: o.total });
+  assert.deepEqual(list.find(x => x.user === 'kumar').today, { delivered: 1, cash: o.total, earned: 0 });
 });
 
 test('a rider reports a problem or gives the order back', async () => {

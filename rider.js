@@ -175,6 +175,7 @@
       j.prefs?.cashFor ? `Customer pays with ${money(j.prefs.cashFor)}, so carry ${money(j.prefs.change)} change` : '',
     ].filter(Boolean);
     if (j.slot) notes.unshift(`Deliver ${esc(j.slot.label)}`);
+    if (tab === 'done' && j.pay) notes.push(`You earned ${money(j.pay)}`);
     const pick = tab === 'ready' && j.pickups?.length ? `<p class="rd-pick">Pick up from ${j.pickups.map(p => `<b>${esc(p.name)}</b>${p.km !== null ? ` · ${p.km} km` : ''}${
       p.lat !== null ? ` <a href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}" target="_blank" rel="noopener">Map</a>` : ''}`).join(', ')}</p>` : '';
     const items = pick + `<details class="rd-items"><summary>${j.count} item${j.count === 1 ? '' : 's'} · ${money(j.total)}</summary><ul>${
@@ -217,7 +218,8 @@
     const toCollect = data.mine.reduce((s, j) => s + j.toCollect, 0);
     $('#summary').innerHTML = tab === 'ready' ? '' : `
       <div class="rd-stat"><b>${data.done.length}</b><span>Delivered today</span></div>
-      <div class="rd-stat"><b>${money(data.cash)}</b><span>Cash collected today${toCollect ? ` · ${money(toCollect)} still to collect` : ''}</span></div>`;
+      <div class="rd-stat"><b>${money(data.cash)}</b><span>Cash collected today${toCollect ? ` · ${money(toCollect)} still to collect` : ''}</span></div>
+      ${data.earned || data.week?.earned ? `<div class="rd-stat"><b>${money(data.earned || 0)}</b><span>Your pay today · ${money(data.week?.earned || 0)} in 7 days (${data.week?.delivered || 0} deliveries)</span></div>` : ''}`;
     syncLocation();
     renderGeo();
     const list = data[tab];

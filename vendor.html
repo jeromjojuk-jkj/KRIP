@@ -109,6 +109,7 @@
       <div class="sh-stats" id="shStats"></div>
       <div class="sh-grid">
         <section class="panel sh-panel"><div class="panel-head"><h2>Getting started</h2></div><ul class="sh-check" id="shCheck"></ul></section>
+        <section class="panel sh-panel"><div class="panel-head"><h2>Your sales</h2><button type="button" class="link-btn" data-goto="earnings">Earnings</button></div><div id="shInsights"></div></section>
         <section class="panel sh-panel"><div class="panel-head"><h2>Recent orders</h2><button type="button" class="link-btn" data-goto="sorders">All orders</button></div><div id="shRecent"></div></section>
         <section class="panel sh-panel"><div class="panel-head"><h2>Low stock</h2><button type="button" class="link-btn" data-goto="products">Products</button></div><div id="shLow"></div></section>
         <section class="panel sh-panel sh-help"><div class="panel-head"><h2>Need help?</h2></div>
@@ -122,6 +123,8 @@
       <div class="toolbar">
         <h1 class="view-title">My products <span class="count-pill" id="myCount">0</span></h1>
         <button type="button" class="btn btn-secondary" id="mpNoPhoto" title="Checks every product's photo and deletes the ones that do not load">Remove products without a photo</button>
+        <button type="button" class="btn btn-secondary" id="mpCsvDown" title="Your products with price, MRP and stock, to change in Excel or Google Sheets">Download price list</button>
+        <label class="btn btn-secondary file-btn" title="Upload the price list after changing price, MRP or stock">Upload price list<input type="file" id="mpCsvUp" accept=".csv,text/csv" hidden /></label>
         <button type="button" class="btn btn-primary" id="addProduct">+ Add product</button>
       </div>
       <div class="my-products" id="myProducts"></div>

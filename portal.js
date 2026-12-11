@@ -1048,6 +1048,21 @@ async function removeNoPhoto(btn) {
 
 if ($('#productsView')) {
   $('#mpNoPhoto')?.addEventListener('click', e => removeNoPhoto(e.currentTarget));
+  $('#mpCsvDown')?.addEventListener('click', () => { location.href = BASE + '/api/seller/products.csv'; });
+  $('#mpCsvUp')?.addEventListener('change', async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const rows = csvToRows(await file.text());
+      if (!rows.length) throw new Error('No products found. Use the file from "Download price list" and keep its first line.');
+      const r = await api('/api/seller/products/bulk', { method: 'POST', body: { rows } });
+      toast(`${r.updated} updated · ${r.unchanged} unchanged${r.errors.length ? ` · ${r.errors.length} not updated (first: line ${r.errors[0].row}, ${r.errors[0].error})` : ''}`);
+      loadMyProducts?.();
+    } catch (err) {
+      toast(err.message);
+    }
+  });
   $('#addProduct').addEventListener('click', () => (PORTAL === 'vendor' && me?.fee && !feeOk(me.fee) ? payFee() : openProduct()));
   $('#mpSearch')?.addEventListener('input', () => { mpShown = MP_PAGE; renderMyProducts(); });
   $('#mpMore')?.addEventListener('click', () => { mpShown += MP_PAGE; renderMyProducts(); });
@@ -1219,6 +1234,45 @@ const STATUS_TONE = { delivered: 'ok', cancelled: 'bad' };
 const orderLine = o => `<div class="sh-order"><div><b>${esc(o.id)}</b><span class="cell-sub">${fmtTime(o.createdAt)} · ${o.items.length} item${o.items.length === 1 ? '' : 's'}</span></div>
     <span class="so-status ${STATUS_TONE[o.status] || ''}">${esc(o.statusLabel)}</span><b>${inr(o.total)}</b></div>`;
 
+/** Reads a CSV (with a header line: id, price, mrp, stock) into row objects. Handles quotes and commas in names. */
+function csvToRows(text) {
+  const lines = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  const s = text.replace(/^\ufeff/, '');
+  for (let i = 0; i < s.length; i += 1) {
+    const ch = s[i];
+    if (quoted) {
+      if (ch === '"' && s[i + 1] === '"') { cell += '"'; i += 1; } else if (ch === '"') quoted = false; else cell += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') { row.push(cell); cell = ''; } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && s[i + 1] === '\n') i += 1;
+      row.push(cell); lines.push(row); row = []; cell = '';
+    } else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); lines.push(row); }
+  const head = (lines.shift() || []).map(h => h.trim().toLowerCase());
+  if (!head.includes('id')) return [];
+  return lines.filter(l => l.some(c => c.trim())).map(l => Object.fromEntries(head.map((h, i) => [h, l[i] ?? ''])))
+    .map(r => ({ id: r.id.trim(), price: r.price, mrp: r.mrp, stock: r.stock }));
+}
+
+/** Last 7 days as small bars, and the best sellers of the last 30 days. */
+function insightsHtml(ins) {
+  if (!ins) return '';
+  const max = Math.max(1, ...ins.days.map(d => d.sales));
+  const total = ins.days.reduce((s, d) => s + d.sales, 0);
+  const day = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' });
+  const n = ins.days.reduce((s, d) => s + d.orders, 0);
+  return `<p class="muted small">Last 7 days: <b>${inr(total)}</b> from ${n} order${n === 1 ? '' : 's'}</p>
+    <div class="ins-bars" role="img" aria-label="Sales on each of the last 7 days">${ins.days.map(d =>
+      `<div class="ins-bar" title="${esc(day(d.day))}: ${inr(d.sales)} · ${d.orders} orders"><span style="height:${Math.round(d.sales / max * 100)}%"></span><small>${esc(day(d.day))}</small></div>`).join('')}</div>
+    <h3 class="ins-h">Best sellers (30 days)</h3>
+    ${ins.top.length ? `<ol class="ins-top">${ins.top.map(p => `<li><span>${esc(p.name)}</span><span class="muted small">${p.units} sold</span><b>${inr(p.sales)}</b></li>`).join('')}</ol>`
+      : '<p class="muted small">Your best sellers show here once customers start buying.</p>'}`;
+}
+
 async function loadSellerHome() {
   try {
     const d = await api('/api/seller/dashboard');
@@ -1245,6 +1299,7 @@ async function loadSellerHome() {
     $('#shCheck').innerHTML = steps.map(([done, text, view, fee]) => `<li class="${done ? 'done' : ''}">
         <span class="sh-tick">${done ? icon('check', 'ic-xs') : ''}</span><span>${esc(text)}</span>
         ${done ? '' : fee ? '<button type="button" class="link-btn" data-pay-fee>Pay now</button>' : `<button type="button" class="link-btn" data-goto="${view}">Do it</button>`}</li>`).join('');
+    $('#shInsights').innerHTML = insightsHtml(d.insights);
     $('#shRecent').innerHTML = d.recent.length ? d.recent.map(orderLine).join('') : '<p class="muted small">No orders yet. They show here as soon as a customer buys your products.</p>';
     $('#shLow').innerHTML = d.lowStock.length ? d.lowStock.map(p => `<div class="sh-order"><b>${esc(p.name)}</b>
         <span class="mp-left ${p.stock <= 0 ? 'out' : 'low'}">${p.stock <= 0 ? 'Out of stock' : `${p.stock}${p.kg ? ' kg' : ''} left`}</span></div>`).join('')
@@ -2005,7 +2060,8 @@ if (PORTAL === 'admin') {
           pricing: { freeDeliveryThreshold: val('setFree'), storeFee: val('setStoreFee'), ratePerKm: val('setRate'), courierMinimum: val('setMin') },
           sellerFee: val('setSellerFee'),
           radiusKm: val('setRadius'),
-          acceptMins: val('setAccept'), slots: $('#setSlots').checked,
+          acceptMins: val('setAccept'), slots: $('#setSlots').checked, minOrder: val('setMinOrder'),
+          riderPay: { base: val('setRiderBase') || 0, perKm: val('setRiderKm') || 0 },
           cod: $('#setCod').checked,
           pickup: {
             name: val('pkName'), phone: val('pkPhone'), address: val('pkAddress'), pin: val('pkPin'), email: val('pkEmail'),
@@ -2053,6 +2109,9 @@ async function loadSettings() {
     $('#setRadius').value = s.radiusKm || 3;
     $('#setAccept').value = Number.isInteger(s.acceptMins) ? s.acceptMins : 5;
     $('#setSlots').checked = Boolean(s.slots);
+    $('#setMinOrder').value = s.minOrder || 0;
+    $('#setRiderBase').value = s.riderPay?.base ?? 0;
+    $('#setRiderKm').value = s.riderPay?.perKm ?? 0;
     const online = Boolean(payments) && payments !== 'none';
     $('#setCod').checked = !online || s.cod !== false;
     $('#setCod').disabled = !online;

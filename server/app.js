@@ -326,6 +326,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       payments: { online: Boolean(payments), provider: payments?.name || null, mode: payments?.mode || null, cod: codOn(s) },
       addressLookup: Boolean(geocoder),
       slots: s.slots ? slotChoices() : null,
+      minOrder: Number(s.minOrder) > 0 ? Number(s.minOrder) : 0,
       outOfStock: await outKeysFor(await areaFor(req)),
       ...OF.publicOffers(s),
     };
@@ -441,6 +442,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     }
     const prefs = O.validPrefs(body, method, total);
     const slot = await validSlot(body.slot);
+    const minOrder = Number((await settings()).minOrder) || 0;
+    if (minOrder && merchandise < minOrder) throw new HttpError(409, `The minimum order is ₹${minOrder}. Add ₹${P.round2(minOrder - merchandise)} more to order.`, { minOrder });
 
     const now = new Date().toISOString();
     const o = {
@@ -824,8 +827,79 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       lowStock: mine.filter(p => p.stock !== null && p.stock !== undefined && p.stock <= 5)
         .map(p => ({ id: p.id, name: p.name, stock: p.stock, kg: p.kg })).slice(0, 10),
       recent: orders.slice(0, 5).map(o => sellerOrderView(o, staff.user)),
+      insights: sellerInsights(orders, staff.user),
     };
   }, { staff: 'seller' });
+
+  /** A store's last 7 days of sales (by day, India time) and its best sellers over 30 days. */
+  function sellerInsights(orders, user) {
+    const dayOf = iso => new Date(Date.parse(iso) + 330 * 60000).toISOString().slice(0, 10);
+    const today = dayOf(new Date().toISOString());
+    const days = [];
+    for (let i = 6; i >= 0; i -= 1) days.push({ day: dayOf(new Date(Date.parse(`${today}T12:00:00Z`) - i * 864e5).toISOString()), sales: 0, orders: 0 });
+    const since30 = new Date(Date.now() - 30 * 864e5).toISOString();
+    const top = {};
+    for (const o of orders) {
+      if (o.status === 'cancelled') continue;
+      const mine = o.items.filter(i => i.seller === user && i.qty > 0);
+      const d = days.find(x => x.day === dayOf(o.createdAt));
+      if (d) { d.orders += 1; d.sales = P.round2(d.sales + mine.reduce((s, i) => s + i.total, 0)); }
+      if (o.createdAt >= since30) {
+        for (const i of mine) {
+          const k = top[i.name] ||= { name: i.name, units: 0, sales: 0 };
+          k.units += i.qty;
+          k.sales = P.round2(k.sales + i.total);
+        }
+      }
+    }
+    return { days, top: Object.values(top).sort((a, b) => b.sales - a.sales).slice(0, 5) };
+  }
+
+  // Bulk price and stock: the seller downloads their products as a CSV, changes price, MRP or stock, and uploads it.
+  route('GET', '/api/seller/products.csv', async ({ staff }) => {
+    const mine = (await store.listProducts()).filter(p => p.seller === staff.user && !p.feedId)
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const q = v => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+    const lines = ['id,name,price,mrp,stock', ...mine.map(p => [p.id, p.name, p.price, p.mrp, p.stock ?? ''].map(q).join(','))];
+    return new RawReply('text/csv; charset=utf-8', Buffer.from(`\ufeff${lines.join('\r\n')}\r\n`),
+      { 'Content-Disposition': 'attachment; filename="my-products.csv"', 'Cache-Control': 'no-store' });
+  }, { staff: 'seller' });
+
+  route('POST', '/api/seller/products/bulk', async ({ body, staff }) => {
+    const rows = Array.isArray(body.rows) ? body.rows : [];
+    if (!rows.length) throw new HttpError(400, 'The file has no products');
+    if (rows.length > 2000) throw new HttpError(400, 'Up to 2,000 products at a time');
+    const result = { updated: 0, unchanged: 0, errors: [] };
+    const changed = [];
+    const before = new Map();
+    for (const [n, row] of rows.entries()) {
+      try {
+        const old = await myProduct(String(row.id || ''), staff);
+        if (old.feedId) throw new HttpError(400, 'Updates from your billing system');
+        const patch = {};
+        for (const k of ['price', 'mrp', 'stock']) {
+          if (row[k] === undefined || row[k] === null) continue;
+          if (k === 'stock' && String(row[k]).trim() === '') { patch.stock = null; continue; }
+          patch[k] = Number(String(row[k]).replace(/[₹,\s]/g, ''));
+        }
+        const p = { ...old, ...productFields({ price: old.price, mrp: old.mrp, stock: old.stock ?? null, ...patch }, old) };
+        if (p.price === old.price && p.mrp === old.mrp && (p.stock ?? null) === (old.stock ?? null)) { result.unchanged += 1; continue; }
+        p.updatedAt = new Date().toISOString();
+        before.set(p.id, old.stock ?? null);
+        changed.push(p);
+      } catch (e) {
+        if (!(e instanceof HttpError)) throw e;
+        if (result.errors.length < 50) result.errors.push({ row: n + 2, id: String(row.id || ''), error: e.message });
+      }
+    }
+    if (changed.length) {
+      await store.putProducts(changed);
+      for (const p of changed) await ledger(p, before.get(p.id), 'Bulk update', { by: staff.user });
+      await freshProducts(true);
+    }
+    result.updated = changed.length;
+    return result;
+  }, { staff: 'seller', maxBody: 2 * 1024 * 1024 });
 
   route('GET', '/api/seller/earnings', async ({ staff }) => {
     const r = await sellerRecord(staff.user);
@@ -1512,6 +1586,17 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       next.radiusKm = Math.round(km * 10) / 10;
     }
     if (body.slots !== undefined) next.slots = body.slots === true;
+    if (body.minOrder !== undefined && body.minOrder !== '') {
+      const v = Number(body.minOrder);
+      if (!(Number.isInteger(v) && v >= 0 && v <= 5000)) throw new HttpError(400, 'Minimum order: whole rupees, 0 to 5,000 (0 means no minimum)');
+      next.minOrder = v;
+    }
+    if (body.riderPay !== undefined) {
+      const base = Number(body.riderPay?.base ?? 0);
+      const perKm = Number(body.riderPay?.perKm ?? 0);
+      if (!(base >= 0 && base <= 500 && perKm >= 0 && perKm <= 100)) throw new HttpError(400, 'Rider pay: ₹0 to ₹500 per delivery and ₹0 to ₹100 per km');
+      next.riderPay = { base: P.round2(base), perKm: P.round2(perKm) };
+    }
     if (body.acceptMins !== undefined && body.acceptMins !== '') {
       const m = Number(body.acceptMins);
       if (!(Number.isInteger(m) && m >= 0 && m <= 60)) throw new HttpError(400, 'Time to accept an order: 0 to 60 minutes (0 turns it off)');
@@ -2253,16 +2338,29 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       address: { line: a.line || '', area: a.areaName || '', pin: a.pin || '', lat: a.lat ?? null, lon: a.lon ?? null, exact: Boolean(a.exact) },
       items: items.map(i => ({ name: i.name, qty: i.qty, qtyText: i.qtyText || '' })), count: items.reduce((s, i) => s + i.qty, 0),
       total: o.total, payment: { method: o.payment.method, status: o.payment.status }, toCollect: cashToCollect(o),
-      prefs: O.customerView(o).prefs, slot: O.customerView(o).slot || null, takenAt: at('picked_up'), deliveredAt: at('delivered'),
+      prefs: O.customerView(o).prefs, slot: O.customerView(o).slot || null, pay: o.riderPay || 0, km: o.delivery?.km ?? null, takenAt: at('picked_up'), deliveredAt: at('delivered'),
       problem: o.status === 'issue' ? o.timeline[o.timeline.length - 1]?.note || '' : '',
     };
+  }
+  /** What the rider earns for one delivery: the owner's base pay plus a rate per km (0 when not set). */
+  function riderPayFor(o, s) {
+    const rp = s.riderPay || {};
+    return P.round2((Number(rp.base) || 0) + (Number(rp.perKm) || 0) * (Number(o.delivery?.km) || 0));
+  }
+  /** The rider's last 7 days: deliveries and pay. */
+  async function riderWeek(user) {
+    const since = new Date(Date.parse(sinceIST()) - 6 * 864e5).toISOString();
+    const done = (await store.recentOrders(1000)).filter(o => o.riderUser === user && o.status === 'delivered'
+      && ([...o.timeline].reverse().find(t => t.status === 'delivered')?.at || '') >= since);
+    return { delivered: done.length, earned: P.round2(done.reduce((s, o) => s + (o.riderPay || 0), 0)) };
   }
   async function riderToday(user) {
     const since = sinceIST();
     const done = (await store.recentOrders(400)).filter(o => o.riderUser === user && o.status === 'delivered')
       .map(riderJob).filter(j => j.deliveredAt && j.deliveredAt >= since);
     const cash = P.round2(done.filter(j => j.payment.method === 'cod').reduce((s, j) => s + j.total, 0));
-    return { done, cash };
+    const earned = P.round2(done.reduce((s, j) => s + (j.pay || 0), 0));
+    return { done, cash, earned };
   }
   async function myJob(staff, id) {
     const o = await findOrder(id);
@@ -2296,7 +2394,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       ready: ready.sort((a, b) => (from ? near(a) - near(b) : 0) || a.createdAt.localeCompare(b.createdAt)),
       mine: open.filter(o => o.riderUser === staff.user && O.OUT_FOR_DELIVERY.includes(o.status)).map(riderJob)
         .sort((a, b) => String(a.takenAt).localeCompare(String(b.takenAt))),
-      done: today.done, cash: today.cash,
+      done: today.done, cash: today.cash, earned: today.earned, week: await riderWeek(staff.user),
     };
   }, { staff: 'rider', sites: ['rider'] });
 
@@ -2321,6 +2419,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (due && body.cash !== true) throw new HttpError(409, `Collect ₹${due.toLocaleString('en-IN')} cash first, then tick "Cash collected"`);
     if (due) Object.assign(o.payment, { status: 'cod_collected', collectedAt: new Date().toISOString(), collectedBy: staff.user });
     O.setStatus(o, 'delivered', `Delivered by ${r.name || staff.user}`);
+    o.riderPay = riderPayFor(o, await settings());
     await store.putOrder(o);
     return { job: riderJob(o) };
   }, { staff: 'rider', sites: ['rider'] });
@@ -2400,7 +2499,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         status: riderStatus(r), statusNote: r.statusNote || '', self: r.createdBy === 'self',
         vehicle: VEHICLES[r.vehicle] || '', vehicleNo: r.vehicleNo || '', licence: r.licence || '', area: r.area || '', upi: r.upi || '',
         onRoad: open.filter(o => o.riderUser === user && O.OUT_FOR_DELIVERY.includes(o.status)).map(o => o.id),
-        today: { delivered: done.length, cash: P.round2(done.filter(o => o.payment.method === 'cod').reduce((s, o) => s + o.total, 0)) },
+        today: { delivered: done.length, cash: P.round2(done.filter(o => o.payment.method === 'cod').reduce((s, o) => s + o.total, 0)),
+          earned: P.round2(done.reduce((s, o) => s + (o.riderPay || 0), 0)) },
       };
     }).sort((a, b) => (b.status === 'pending') - (a.status === 'pending') || b.active - a.active || a.name.localeCompare(b.name));
   }

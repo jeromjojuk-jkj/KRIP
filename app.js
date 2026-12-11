@@ -1292,7 +1292,9 @@ function renderCart() {
   let btn;
   const go = text => `<span class="go">${text}${icon('chevron-right', 'ic-sm')}</span>`;
   const outItems = t.items.filter(x => OUT.has(x.p.id)).length;
-  if (outItems) btn = `<button type="button" class="pay-cta pay center" data-act="remove-out">Remove ${outItems === 1 ? 'the item' : `${outItems} items`} that ${outItems === 1 ? 'is' : 'are'} out of stock</button>`;
+  const short = CONFIG.minOrder && t.subtotal < CONFIG.minOrder ? round2(CONFIG.minOrder - t.subtotal) : 0;
+  if (short) btn = `<button type="button" class="pay-cta pay center" data-act="close">Add ${inr(short)} more to order (minimum ${inr(CONFIG.minOrder)})</button>`;
+  else if (outItems) btn = `<button type="button" class="pay-cta pay center" data-act="remove-out">Remove ${outItems === 1 ? 'the item' : `${outItems} items`} that ${outItems === 1 ? 'is' : 'are'} out of stock</button>`;
   else if (!user()) btn = `<button type="button" class="pay-cta pay" data-act="login-checkout"><span>${inr(t.total)}<small>TO PAY</small></span>${go('Login to proceed')}</button>`;
   else if (!addressReady()) btn = '<button type="button" class="pay-cta pay center" data-act="addr">Add delivery address</button>';
   else if (!ONLINE) btn = '<button type="button" class="pay-cta pay center" disabled>Ordering is offline</button>';
