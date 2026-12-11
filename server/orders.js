@@ -107,6 +107,7 @@ function customerView(o) {
     prefs: prefsView(o.prefs),
     ...(o.slot ? { slot: { ...o.slot, label: slotLabel(o.slot) } } : {}),
     ...(o.rating ? { rating: { stars: o.rating.stars, comment: o.rating.comment || '', at: o.rating.at } } : {}),
+    ...(o.problem ? { problem: problemView(o.problem) } : {}),
   };
 }
 
@@ -131,6 +132,13 @@ function prefsView(p = {}) {
 }
 
 /** Staff view; only the owner sees the delivery economics. */
+const PROBLEMS = { missing: 'Item missing', damaged: 'Damaged or leaking', wrong: 'Wrong item', quality: 'Not fresh / poor quality', late: 'Delivered very late', other: 'Something else' };
+function problemView(p) {
+  if (!p) return null;
+  return { type: p.type, label: PROBLEMS[p.type] || p.type, items: p.items || [], note: p.note || '', at: p.at, status: p.status,
+    ...(p.status === 'resolved' ? { resolution: p.resolution || '', resolvedAt: p.resolvedAt } : {}) };
+}
+
 function staffView(o, role) {
   const v = {
     ...customerView(o),
@@ -258,7 +266,7 @@ function orderIdFor(n) {
   return `KR${String(n).padStart(6, '0')}`;
 }
 
-module.exports = {
+module.exports = { PROBLEMS, problemView,
   LABELS, IF_MISSING, slotLabel, STAGE_RANK, OUT_FOR_DELIVERY, CASH_NOTES, DROP_LABELS, defaultSettings, validCustomer, validAddress, validPrefs, pricedItems, setItemQty, customerView, staffView,
   setStatus, validRider, riderOf, newToken, orderIdFor, fmtKg, VIA, validHandoff, handoffsView, liveView,
 };

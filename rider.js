@@ -233,6 +233,7 @@
     $('#summary').innerHTML = tab === 'ready' ? '' : `
       <div class="rd-stat"><b>${data.done.length}</b><span>Delivered today</span></div>
       <div class="rd-stat"><b>${money(data.cash)}</b><span>Cash collected today${toCollect ? ` · ${money(toCollect)} still to collect` : ''}</span></div>
+      ${data.cashDue?.orders ? `<div class="rd-stat rd-hand"><b>${money(data.cashDue.amount)}</b><span>Cash to hand in to the shop (${data.cashDue.orders} order${data.cashDue.orders === 1 ? '' : 's'})</span></div>` : ''}
       ${data.earned || data.week?.earned ? `<div class="rd-stat"><b>${money(data.earned || 0)}</b><span>Your pay today · ${money(data.week?.earned || 0)} in 7 days (${data.week?.delivered || 0} deliveries)</span></div>` : ''}
       ${tab === 'done' ? '<a class="rd-csv" href="api/rider/pay.csv">Download my deliveries (30 days)</a>' : ''}`;
     syncLocation();

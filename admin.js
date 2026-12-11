@@ -455,7 +455,26 @@
         <td class="muted">${date(c.firstOrder)}</td><td>${date(c.lastOrder)}<span class="cell-sub">${esc(c.lastOrderId)}</span></td></tr>`).join('')
         : empty(customers.length ? 'No customer matches.' : 'No customers yet. They appear here after their first order.')}</tbody>`;
   }
-  VIEW_HOOKS.customers = loadCustomers;
+  async function loadProblems() {
+    try {
+      const { problems } = await api('/api/staff/problems');
+      $('#probCount').textContent = problems.filter(p => p.status === 'open').length;
+      $('#probList').innerHTML = problems.length ? problems.map(p => `<div class="want-row prob-row"><div>
+          <b>${esc(p.id)} · ${esc(p.label)}</b><span class="cell-sub">${esc(p.customer)} · <a href="tel:+91${esc(p.phone)}">${esc(p.phone)}</a> · ${esc(p.area)} · ${fmtTime(p.at)}</span>
+          ${p.itemNames.length ? `<span class="cell-sub">${esc(p.itemNames.join(', '))}${p.stores.length ? ` (from ${esc(p.stores.join(', '))})` : ''}</span>` : ''}
+          ${p.note ? `<span class="cell-sub">“${esc(p.note)}”</span>` : ''}${p.resolution ? `<span class="cell-sub">Sorted: ${esc(p.resolution)}</span>` : ''}</div>
+          <span class="want-side"><span class="${p.status === 'open' ? 'due-text' : 'pay-ok'}">${p.status === 'open' ? 'Open' : 'Sorted'}</span>
+          <button type="button" class="btn btn-sm btn-secondary" data-goorder="${esc(p.id)}">Open order</button></span></div>`).join('')
+        : '<p class="muted small">No problems reported.</p>';
+    } catch (e) {
+      $('#probList').innerHTML = `<p class="muted small">${esc(e.message)}</p>`;
+    }
+  }
+  $('#probList').addEventListener('click', e => {
+    const b = e.target.closest('[data-goorder]');
+    if (b) openOrder(b.dataset.goorder);
+  });
+  VIEW_HOOKS.customers = () => { loadCustomers(); loadProblems(); };
   $('#custTable').addEventListener('click', e => {
     const r = e.target.closest('[data-cust]');
     if (r && !e.target.closest('a')) openCustomer(r.dataset.cust);
@@ -974,10 +993,11 @@
         <td><a href="tel:+91${esc(r.phone)}">${esc(r.phone)}</a></td>
         <td class="small">${esc(vehicleOf(r)) || '<span class="muted">Not given</span>'}${r.area ? `<span class="cell-sub">${esc(r.area)}</span>` : ''}</td>
         <td><span class="tag ${STATUS[r.status][1]}">${STATUS[r.status][0]}</span>${r.active ? '' : ' <span class="tag warn">Switched off</span>'}</td>
-        <td class="small">${r.today.delivered} today${r.today.cash ? ` · ${inr(r.today.cash)} cash` : ''}${r.today.earned ? ` · earned ${inr(r.today.earned)}` : ''}${r.onRoad.length ? `<span class="cell-sub">On the road: ${r.onRoad.map(esc).join(', ')}</span>` : ''}${r.status === 'approved' && r.active ? `<span class="cell-sub">${r.onDuty ? '● On duty' : 'Off duty'}</span>` : ''}</td>
+        <td class="small">${r.today.delivered} today${r.today.cash ? ` · ${inr(r.today.cash)} cash` : ''}${r.today.earned ? ` · earned ${inr(r.today.earned)}` : ''}${r.onRoad.length ? `<span class="cell-sub">On the road: ${r.onRoad.map(esc).join(', ')}</span>` : ''}${r.status === 'approved' && r.active ? `<span class="cell-sub">${r.onDuty ? '● On duty' : 'Off duty'}</span>` : ''}${r.cashDue?.orders ? `<span class="cell-sub due-text">Cash to hand in: ${inr(r.cashDue.amount)} (${r.cashDue.orders} order${r.cashDue.orders === 1 ? '' : 's'})</span>` : ''}${r.cashLog?.[0] ? `<span class="cell-sub">Last handed in ${inr(r.cashLog[0].amount)} · ${fmtTime(r.cashLog[0].at)}${r.cashLog[0].short ? ` · ₹${r.cashLog[0].short} short` : ''}</span>` : ''}</td>
         <td class="row-actions">${r.status === 'pending' ? `<button type="button" class="btn btn-sm btn-primary" data-approve="${esc(r.user)}">Approve</button>` : ''}
           <button type="button" class="btn btn-sm btn-secondary" data-rider="${esc(r.user)}">${r.status === 'pending' ? 'Check' : 'Edit'}</button>
-          ${r.status === 'pending' ? '' : `<a class="btn btn-sm btn-secondary" href="/api/staff/riders/${encodeURIComponent(r.user)}/pay.csv">Pay CSV</a>`}</td></tr>`).join('')}</tbody>`
+          ${r.status === 'pending' ? '' : `<a class="btn btn-sm btn-secondary" href="/api/staff/riders/${encodeURIComponent(r.user)}/pay.csv">Pay CSV</a>`}
+          ${r.cashDue?.orders ? `<button type="button" class="btn btn-sm btn-primary" data-cash="${esc(r.user)}">Cash received</button>` : ''}</td></tr>`).join('')}</tbody>`
         : '<tbody><tr><td class="muted">No riders yet. Riders register themselves at the rider link below, or you can add one here.</td></tr></tbody>';
     } catch (e) { toast(e.message); }
   }
@@ -1030,6 +1050,22 @@
   }
   $('#riderAdd').addEventListener('click', () => riderDialog(null));
   $('#riderTable').addEventListener('click', async e => {
+    const cb = e.target.closest('[data-cash]');
+    if (cb) {
+      const r = riders.find(x => x.user === cb.dataset.cash);
+      return formDialog({
+        title: `Cash from ${r.name || r.user}`, save: 'Cash received',
+        fields: [
+          { id: 'amount', label: 'Amount handed in (₹)', value: r.cashDue.amount, attrs: 'inputmode="decimal"', hint: `Due: ${inr(r.cashDue.amount)} from ${r.cashDue.orders} cash-on-delivery order${r.cashDue.orders === 1 ? '' : 's'}` },
+          { id: 'note', label: 'If it is less, why?', hint: 'Needed only when the amount is short' },
+        ],
+        onSave: async v => {
+          await api(`/api/staff/riders/${encodeURIComponent(r.user)}/cash-received`, { method: 'POST', body: { amount: v.amount, note: v.note } });
+          toast('Cash recorded');
+          loadRiders();
+        },
+      });
+    }
     const ok = e.target.closest('[data-approve]');
     if (ok) {
       const r = riders.find(x => x.user === ok.dataset.approve);

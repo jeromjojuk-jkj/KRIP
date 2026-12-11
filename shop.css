@@ -677,3 +677,17 @@ button.promise-card:hover { border-color: var(--brand); }
 .pdp-want-row{display:flex;gap:8px;flex-wrap:wrap}
 .pdp-want-row .input{flex:1 1 160px;min-width:0}
 .pdp-want.done{border:0;padding:0;color:var(--green, #1e9b26);font-weight:600;display:flex;align-items:center;gap:6px}
+
+.sec.problem .link-btn{padding:0;font-weight:600}
+.problem-types{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.chip-radio{position:relative}
+.chip-radio input{position:absolute;opacity:0;inset:0}
+.chip-radio span{display:inline-block;padding:7px 12px;border:1.5px solid var(--line, #d8dde3);border-radius:999px;font-size:14px;cursor:pointer}
+.chip-radio input:checked+span{border-color:var(--green, #1e9b26);background:#eaf7eb;color:#16701b;font-weight:600}
+.chip-radio input:focus-visible+span{outline:2px solid var(--green, #1e9b26);outline-offset:2px}
+.problem-items{display:grid;gap:6px;margin:4px 0 12px}
+.check-row{display:flex;gap:8px;align-items:flex-start;font-size:14px}
+.check-row input{margin-top:3px}
+.problem-fix{color:#16701b;font-weight:600}
+.sec.problem.open{border-left:3px solid #e0a106;padding-left:12px}
+#problemNote{font:inherit}

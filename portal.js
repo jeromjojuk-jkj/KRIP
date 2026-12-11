@@ -269,6 +269,7 @@ function prefsBox(o) {
   if (o.slot) rows.push(`<li class="pref-cash">${icon('clock', 'ic-sm')}<span>Deliver <b>${esc(o.slot.label)}</b></span></li>`);
   for (const r of o.reroutes || []) rows.push(`<li>${icon('info', 'ic-sm')}<span>${esc(r.item)}: moved from ${esc(r.fromName)} to <b>${esc(r.toName)}</b> (${esc(r.why)})</span></li>`);
   if (o.late?.length) rows.push(`<li class="pref-late">${icon('info', 'ic-sm')}<span><b>${esc(o.late.join(', '))}</b> has not accepted and no other store has the items. Call the store.</span></li>`);
+  if (o.problem) rows.push(`<li class="pref-late">${icon('info', 'ic-sm')}<span><b>${o.problem.status === 'resolved' ? 'Problem sorted' : 'Problem reported'}: ${esc(o.problem.label)}</b>${o.problem.items.length ? ` · ${esc(o.items.filter(i => o.problem.items.includes(i.id)).map(i => i.name).join(', '))}` : ''}${o.problem.note ? ` · “${esc(o.problem.note)}”` : ''}${o.problem.resolution ? `<br>What we did: ${esc(o.problem.resolution)}` : ''}</span></li>`);
   if (o.rating) rows.push(`<li class="pref-rating"><span class="stars-sm">${stars(o.rating.stars)}</span><span>${o.rating.comment ? `“${esc(o.rating.comment)}”` : 'Rated by the customer'}</span></li>`);
   return rows.length ? `<ul class="prefs">${rows.join('')}</ul>` : '';
 }
@@ -298,6 +299,7 @@ function detail(o) {
   if (PORTAL === 'admin') {
     if (o.payment.status === 'refund_due' || (o.payment.refundDue && !o.payment.refundedAt)) more.push(btn(o, 'refunded', 'Refund paid'));
     more.push(btn(o, 'print', 'Print invoice', 'btn-secondary'));
+    if (o.problem?.status === 'open' && me.role === 'owner') more.push(btn(o, 'resolve', 'Problem sorted', 'btn-tint'));
     const stores = [...new Set(o.items.filter(i => i.qty > 0).map(i => i.sellerName || 'Kripfresh'))];
     if (stores.length > 1) stores.forEach(s => more.push(btn(o, 'packlist', `Packing list: ${s}`, 'btn-secondary').replace('data-act', `data-store="${esc(s)}" data-act`)));
   }
@@ -376,6 +378,12 @@ async function orderAction(act, id, data = {}) {
   }
   if (act === 'unsend') { sending.delete(id); return renderOrders(); }
   if (act === 'print') return printInvoice(orders.find(o => o.id === id));
+  if (act === 'resolve') {
+    const resolution = window.prompt('What did you do? The customer sees this, e.g. "Refunded ₹40 to your UPI" or "Sent a new packet"', '');
+    if (!resolution || !resolution.trim()) return;
+    try { await api(`/api/staff/orders/${encodeURIComponent(id)}/problem/resolve`, { method: 'POST', body: { resolution } }); toast('Marked sorted. The customer sees what you did.'); } catch (e) { toast(e.message); }
+    return loadOrders();
+  }
   if (act === 'packlist') { const o = orders.find(x => x.id === id); return o && printPacking(o, o.items.filter(i => (i.sellerName || 'Kripfresh') === data.store), data.store); }
   let ref = '';
   if (act === 'refunded') {
@@ -1621,6 +1629,7 @@ function renderSellerOrders() {
       <header><b>${esc(o.id)}</b><span class="muted small">${fmtTime(o.createdAt)} · ${esc(o.area)}</span>
         <span class="so-status">${esc(o.statusLabel)}</span></header>
       ${o.slot ? `<p class="so-slot">${icon('clock', 'ic-sm')}Deliver ${esc(o.slot.label)}</p>` : ''}
+      ${o.problem ? `<p class="so-problem">${icon('info', 'ic-sm')}<span><b>Customer reported: ${esc(o.problem.label)}</b> · ${esc(o.problem.items.join(', '))}${o.problem.note ? ` · “${esc(o.problem.note)}”` : ''}${o.problem.status === 'resolved' ? ` · sorted: ${esc(o.problem.resolution)}` : ''}</span></p>` : ''}
       ${accept}
       <ul>${o.items.map(i => `<li><span>${esc(i.name)} × ${esc(i.qtyText)}</span><span>${inr(i.total)}</span></li>`).join('')}</ul>
       ${delivery}

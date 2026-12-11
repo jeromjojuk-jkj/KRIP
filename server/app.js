@@ -530,6 +530,26 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { order: O.customerView(o) };
   });
 
+  // "Report a problem" on a delivered order (within 2 days): what went wrong, which items, a note. The admin and the stores see it.
+  route('POST', '/api/orders/:id/problem', async ({ params, body, ip }) => {
+    const o = await customerOrder(params.id, body.token);
+    if (o.status !== 'delivered') throw new HttpError(409, 'You can report a problem once the order has been delivered');
+    const deliveredAt = [...o.timeline].reverse().find(t => t.status === 'delivered')?.at || o.createdAt;
+    if (Date.now() - Date.parse(deliveredAt) > 2 * 864e5) throw new HttpError(409, 'Problems can be reported up to 2 days after delivery. Please call us.');
+    if (o.problem?.status === 'resolved') throw new HttpError(409, 'We have already sorted out a problem on this order. Please call us.');
+    if (!O.PROBLEMS[body.type]) throw new HttpError(400, 'Choose what went wrong');
+    const ids = new Set(o.items.filter(i => i.qty > 0).map(i => i.id));
+    const items = [...new Set((Array.isArray(body.items) ? body.items : []).map(String))].filter(x => ids.has(x));
+    if (['missing', 'damaged', 'wrong', 'quality'].includes(body.type) && !items.length) throw new HttpError(400, 'Tick the items with the problem');
+    const note = String(body.note ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (note.length > 500) throw new HttpError(400, 'Keep the note under 500 characters');
+    if (body.type === 'other' && !note) throw new HttpError(400, 'Tell us what went wrong');
+    if (!await limits.hit('problem', ip)) throw new HttpError(429, 'Please wait a few minutes and try again');
+    o.problem = { type: body.type, items, ...(note ? { note } : {}), at: new Date().toISOString(), status: 'open' };
+    await store.putOrder(o);
+    return { order: O.customerView(o) };
+  });
+
   // "Tell me when it's back": a customer asks for an out-of-stock product. The admin and the stores see what is wanted.
   route('POST', '/api/wants', async ({ body, ip, req }) => {
     await freshProducts();
@@ -1272,6 +1292,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       total: P.round2(items.reduce((s, i) => s + i.total, 0)), commission: P.round2(items.reduce((s, i) => s + lineCommission(i), 0)),
       ready: o.ready?.[user] || null, accepted: acceptedBy(o, user), acceptBy: acceptDeadline(o, user), slot: o.slot ? O.customerView(o).slot : null,
       rating: o.rating ? { stars: o.rating.stars, comment: o.rating.comment || '' } : null,
+      problem: o.problem && (o.problem.items || []).some(id => items.some(i => i.id === id)) ? (p => ({ ...p, items: o.items.filter(i => p.items.includes(i.id) && i.seller === user).map(i => i.name) }))(O.problemView(o.problem)) : null,
       delivery: o.handoffs?.[user] ? { ...o.handoffs[user], viaLabel: O.VIA[o.handoffs[user].via] } : null,
       shopDelivery: o.handoffs?.shop ? { name: o.handoffs.shop.name, viaLabel: O.VIA[o.handoffs.shop.via] } : null,
       soleSeller: [...partsOf(o)].every(p => p === user),
@@ -2198,6 +2219,10 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
           detail: `${Object.keys(o.late).join(', ')} has not accepted it and no other store has the items. Call the store.`, go: 'orders', q: o.id, at: Object.values(o.late)[0], tone: 'bad' });
       }
       }
+      for (const o of recent.filter(x => x.problem?.status === 'open').slice(0, 8)) {
+        n.push({ id: `problem-${o.id}`, title: `Problem reported: ${o.id}`, detail: `${O.PROBLEMS[o.problem.type]}${o.problem.note ? ` · “${o.problem.note.slice(0, 80)}”` : ''} · ${o.customer.name}`,
+          go: 'orders', q: o.id, at: o.problem.at, tone: 'bad' });
+      }
       for (const o of recent.filter(x => x.payment.lastError && x.status === 'awaiting_payment').slice(0, 5)) {
         n.push({ id: `fail-${o.id}`, title: `Payment failed: ${o.id}`, detail: `${o.customer.name} · ₹${o.total}`, go: 'orders', q: o.id, at: o.createdAt, tone: 'warn' });
       }
@@ -2281,6 +2306,24 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     o.payment.refundRef = String(body.ref || '').trim().slice(0, 60);
     await store.putOrder(o);
     return { order: O.staffView(o, staff.role) };
+  }, { staff: 'owner' });
+
+  route('POST', '/api/staff/orders/:id/problem/resolve', async ({ params, body, staff }) => {
+    const o = await findOrder(params.id);
+    if (!o.problem) throw new HttpError(404, 'No problem was reported on this order');
+    const resolution = String(body.resolution ?? '').replace(/\s+/g, ' ').trim();
+    if (!resolution) throw new HttpError(400, 'Say what you did (the customer sees it)');
+    if (resolution.length > 300) throw new HttpError(400, 'Keep it under 300 characters');
+    Object.assign(o.problem, { status: 'resolved', resolution, resolvedAt: new Date().toISOString(), resolvedBy: staff.user });
+    await store.putOrder(o);
+    return { order: O.staffView(o, staff.role) };
+  }, { staff: 'owner' });
+  route('GET', '/api/staff/problems', async () => {
+    const list = (await store.recentOrders(3000)).filter(o => o.problem)
+      .sort((a, b) => (a.problem.status === 'open' ? 0 : 1) - (b.problem.status === 'open' ? 0 : 1) || b.problem.at.localeCompare(a.problem.at)).slice(0, 100);
+    return { problems: list.map(o => ({ id: o.id, customer: o.customer.name, phone: o.customer.phone, area: o.address.areaName, total: o.total,
+      stores: [...new Set(o.items.filter(i => (o.problem.items || []).includes(i.id)).map(i => i.sellerName || 'Kripfresh'))],
+      itemNames: o.items.filter(i => (o.problem.items || []).includes(i.id)).map(i => i.name), ...O.problemView(o.problem) })) };
   }, { staff: 'owner' });
 
   // ---------- admin: one customer (orders and private notes) ----------
@@ -2531,6 +2574,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       mine: open.filter(o => o.riderUser === staff.user && O.OUT_FOR_DELIVERY.includes(o.status)).map(riderJob)
         .sort((a, b) => String(a.takenAt).localeCompare(String(b.takenAt))),
       done: today.done, cash: today.cash, earned: today.earned, week: await riderWeek(staff.user), onDuty: duty,
+      cashDue: (({ amount, orders }) => ({ amount, orders: orders.length }))(await cashWith(staff.user)),
     };
   }, { staff: 'rider', sites: ['rider'] });
 
@@ -2623,10 +2667,36 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     }
     return out;
   }
+  const cashWithSync = (user, orders) => {
+    const list = orders.filter(o => o.payment.method === 'cod' && o.payment.status === 'cod_collected' && o.payment.collectedBy === user && !o.payment.handedAt);
+    return { amount: P.round2(list.reduce((s, o) => s + o.total, 0)), orders: list.map(o => o.id), list };
+  };
+  /** Cash a rider collected on delivery and has not handed in yet. */
+  const cashWith = async user => cashWithSync(user, await store.recentOrders(3000));
+  // The admin counts what the rider hands in. Less than due needs a reason; it is kept in the rider's cash log.
+  route('POST', '/api/staff/riders/:user/cash-received', async ({ params, body, staff }) => {
+    const r = await riderOrThrow(params.user);
+    const due = await cashWith(params.user);
+    if (!due.orders.length) throw new HttpError(409, 'This rider has no cash to hand in');
+    const got = body.amount === undefined || body.amount === '' ? due.amount : Number(body.amount);
+    if (!(got >= 0) || got > due.amount + 0.5) throw new HttpError(400, `Enter the amount handed in (₹${due.amount.toLocaleString('en-IN')} is due)`);
+    const short = P.round2(due.amount - got);
+    const note = String(body.note ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (short > 0.5 && !note) throw new HttpError(400, `That is ₹${short.toLocaleString('en-IN')} less than due. Say why.`);
+    const at = new Date().toISOString();
+    for (const o of due.list) {
+      Object.assign(o.payment, { handedAt: at, handedTo: staff.user });
+      await store.putOrder(o);
+    }
+    const entry = { at, due: due.amount, amount: P.round2(got), orders: due.orders.length, by: staff.user, ...(short > 0.5 ? { short, note } : {}) };
+    await store.putStaff(params.user, { ...r, cashLog: [entry, ...(r.cashLog || [])].slice(0, 200) });
+    return { riders: await riderList() };
+  }, { staff: 'owner' });
+
   async function riderList() {
     const list = Object.entries(await store.listStaff()).filter(([, r]) => r.role === ROLES.rider);
     const open = list.length ? await store.openOrders() : [];
-    const recent = list.length ? await store.recentOrders(400) : [];
+    const recent = list.length ? await store.recentOrders(3000) : [];
     const since = sinceIST();
     return list.map(([user, r]) => {
       const done = recent.filter(o => o.riderUser === user && o.status === 'delivered' &&
@@ -2636,6 +2706,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         status: riderStatus(r), statusNote: r.statusNote || '', self: r.createdBy === 'self',
         vehicle: VEHICLES[r.vehicle] || '', vehicleNo: r.vehicleNo || '', licence: r.licence || '', area: r.area || '', upi: r.upi || '',
         onRoad: open.filter(o => o.riderUser === user && O.OUT_FOR_DELIVERY.includes(o.status)).map(o => o.id), onDuty: onDuty(r),
+        cashDue: (({ amount, orders }) => ({ amount, orders: orders.length }))(cashWithSync(user, recent)), cashLog: (r.cashLog || []).slice(0, 5),
         today: { delivered: done.length, cash: P.round2(done.filter(o => o.payment.method === 'cod').reduce((s, o) => s + o.total, 0)),
           earned: P.round2(done.reduce((s, o) => s + (o.riderPay || 0), 0)) },
       };

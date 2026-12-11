@@ -1559,7 +1559,7 @@ async function renderTracking() {
   const oldMap = $('#liveMap iframe');
   oldMap?.remove();
   trackOrder = o;
-  body.innerHTML = trackingHtml(o) + rateHtml(o);
+  body.innerHTML = trackingHtml(o) + problemHtml(o) + rateHtml(o);
   placeLiveMap(oldMap);
   $('#drawerFoot').innerHTML = `
     ${o.status === 'awaiting_payment' ? `<button type="button" class="btn btn-primary btn-lg btn-block" data-act="pay-now">Pay ${inr(o.total)}</button>` : ''}
@@ -1618,6 +1618,43 @@ function rateHtml(o) {
         <textarea id="rateComment" class="input" maxlength="300" rows="2" placeholder="Fresh, on time, missing item…">${esc(done?.comment || '')}</textarea></label>
       <button type="button" class="btn btn-tint" data-act="rate-order">${done ? 'Update rating' : 'Send rating'}</button>
     </section>`;
+}
+
+const PROBLEM_TYPES = [['missing', 'Item missing'], ['damaged', 'Damaged or leaking'], ['wrong', 'Wrong item'], ['quality', 'Not fresh / poor quality'], ['late', 'Delivered very late'], ['other', 'Something else']];
+let problemOpen = false;
+function problemHtml(o) {
+  if (o.status !== 'delivered') return '';
+  const p = o.problem;
+  if (p) {
+    return `<section class="sec problem ${p.status}"><h3 class="sec-title">${p.status === 'resolved' ? 'Problem sorted' : 'Problem reported'}</h3>
+      <p><b>${esc(p.label)}</b>${p.note ? ` · “${esc(p.note)}”` : ''}</p>
+      ${p.status === 'resolved' ? `<p class="problem-fix">${icon('check', 'ic-xs')} ${esc(p.resolution)}</p>` : '<p class="muted small">We have your report and will call you soon.</p>'}</section>`;
+  }
+  const delivered = [...(o.timeline || [])].reverse().find(t => t.status === 'delivered')?.at || o.createdAt;
+  if (Date.now() - Date.parse(delivered) > 2 * 864e5) return '';
+  if (!problemOpen) return '<section class="sec problem"><button type="button" class="link-btn" data-act="problem-open">Something wrong with this order? Report a problem</button></section>';
+  return `<section class="sec problem"><h3 class="sec-title">Report a problem</h3>
+    <div class="problem-types" role="radiogroup" aria-label="What went wrong">${PROBLEM_TYPES.map(([k, t], n) =>
+      `<label class="chip-radio"><input type="radio" name="ptype" value="${k}" ${n === 0 ? 'checked' : ''} /><span>${esc(t)}</span></label>`).join('')}</div>
+    <p class="field-label">Which items?</p>
+    <div class="problem-items">${o.items.map(i => `<label class="check-row"><input type="checkbox" name="pitem" value="${esc(i.id)}" /><span>${esc(i.name)} × ${esc(i.qtyText)}</span></label>`).join('')}</div>
+    <label class="field"><span class="field-label">Tell us more (optional)</span><textarea id="problemNote" class="input" rows="2" maxlength="500" placeholder="For example: the milk packet was leaking"></textarea></label>
+    <div class="actions-row"><button type="button" class="btn btn-primary" data-act="problem-send">Send report</button>
+      <button type="button" class="btn btn-secondary" data-act="problem-cancel">Cancel</button></div></section>`;
+}
+
+async function sendProblem() {
+  const ref = myOrders.find(o => o.id === trackId);
+  const type = document.querySelector('[name=ptype]:checked')?.value;
+  const items = [...document.querySelectorAll('[name=pitem]:checked')].map(x => x.value);
+  try {
+    await api(`/api/orders/${trackId}/problem`, { method: 'POST', body: { token: ref?.token, type, items, note: $('#problemNote')?.value || '' } });
+    problemOpen = false;
+    toast("Thanks. We'll call you about it soon.");
+    renderTracking();
+  } catch (e) {
+    toast(e.message);
+  }
 }
 
 async function rateOrder() {
@@ -2474,6 +2511,9 @@ function act(name, el) {
     case 'pay-now': payNow(); break;
     case 'cancel-order': cancelOrder(); break;
     case 'rate-order': rateOrder(); break;
+    case 'problem-open': problemOpen = true; renderTracking(); break;
+    case 'problem-cancel': problemOpen = false; renderTracking(); break;
+    case 'problem-send': sendProblem(); break;
     case 'notify-area': notifyArea(); break;
     case 'want': wantBack(el.dataset.id); break;
     case 'more': showMore(); break;
