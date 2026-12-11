@@ -192,3 +192,19 @@ test('without MPS_API_KEY the feed is off', async t => {
   // the bad key is never sent anywhere: the shop's catalogue still loads
   assert.equal((await s.get('/data/products.js')).status, 200);
 });
+
+test('products hidden for a poor photo stay off until their photo changes', () => {
+  const { mapItem } = require('../../server/mps-feed');
+  const crypto = require('node:crypto');
+  const hidden = require('../../data/mps-hidden.json').ids;
+  const [id, h] = Object.entries(hidden)[0];
+  const deptIndex = new Map([['dairy', 0]]);
+  const img = 'https://madhurampazhamudhirsolai.com/img/p/same.webp';
+  const key = crypto.createHash('sha1').update(img).digest('hex').slice(0, 10);
+  const orig = h.photo;
+  try {
+    h.photo = key;
+    assert.equal(mapItem(item(Number(id), h.name, 'dairy', 20, 22, { image: img }), deptIndex).skip, 'hidden');
+    assert.equal(mapItem(item(Number(id), h.name, 'dairy', 20, 22, { image: img.replace('same', 'new') }), deptIndex).skip, undefined, 'a new photo brings it back');
+  } finally { h.photo = orig; }
+});

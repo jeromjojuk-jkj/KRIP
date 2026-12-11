@@ -24,6 +24,11 @@ const OWN_PHOTOS = new Map(Object.keys(require('../data/mps-photos.json').ids ||
 }).filter(([, v]) => v));
 const normName = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
+// Products hidden for a poor photo. One comes back by itself when the feed's photo changes.
+const HIDDEN_DATA = require('../data/mps-hidden.json').ids || {};
+const HIDDEN_VER = crypto.createHash('sha1').update(JSON.stringify(HIDDEN_DATA)).digest('hex').slice(0, 10);
+const photoKey = image => crypto.createHash('sha1').update(image).digest('hex').slice(0, 10);
+
 /** The feed's item as Kripfresh product fields, or a reason it is not listed. */
 function mapItem(item, deptIndex) {
   if (!item || !Number.isInteger(Number(item.id))) return { skip: 'bad' };
@@ -32,6 +37,8 @@ function mapItem(item, deptIndex) {
   if (!deptIndex.has(dept)) return { skip: 'section' };
   const image = String(item.image || '');
   if (!/^https:\/\/[^\s"'<>]{4,500}$/.test(image)) return { skip: 'photo' };
+  const hid = HIDDEN_DATA[String(Number(item.id))];
+  if (hid && hid.photo === photoKey(image)) return { skip: 'hidden' };
   const name = String(item.name || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   if (name.length < 2) return { skip: 'bad' };
   let price = Number(item.price);
@@ -143,6 +150,7 @@ function createMpsFeed({ config, store, catalog, fetchImpl = fetch, log = consol
       const m = mapItem(item, catalog.deptIndex);
       if (m.skip === 'photo') { counts.noPhoto += 1; continue; }
       if (m.skip === 'section') { counts.otherSection += 1; continue; }
+      if (m.skip === 'hidden') { counts.hidden = (counts.hidden || 0) + 1; continue; }
       if (m.skip) continue;
       const match = m.barcodes.map(c => byCode.get(c)).find(Boolean) || byName.get(normName(m.name));
       if (match) { m.master = match; counts.duplicates += 1; }
@@ -195,6 +203,7 @@ function createMpsFeed({ config, store, catalog, fetchImpl = fetch, log = consol
     running = (async () => {
       const st = await state();
       const now = Date.now();
+      if (st.hiddenVer !== HIDDEN_VER) force = true;   // the hidden list changed: run a full sync now
       const productsDue = force || !st.productsAt || now - Date.parse(st.productsAt) >= PRODUCTS_EVERY_MS;
       const stockDue = !productsDue && (!st.stockAt || now - Date.parse(st.stockAt) >= STOCK_EVERY_MS);
       if (!productsDue && !stockDue) return { due: false };
@@ -204,6 +213,7 @@ function createMpsFeed({ config, store, catalog, fetchImpl = fetch, log = consol
         if (productsDue) {
           const r = await syncProducts(st, force);
           next.productsAt = next.stockAt = new Date().toISOString();
+          next.hiddenVer = HIDDEN_VER;
           if (!r.unchanged) { next.productsEtag = r.etag; next.counts = r.counts; changed = r.changed; }
         } else {
           const r = await syncStock(st);
