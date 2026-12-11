@@ -483,6 +483,32 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { order: O.customerView(o) };
   });
 
+  // The customer rates a delivered order (1 to 5 stars and an optional comment). They can change it for 7 days.
+  route('POST', '/api/orders/:id/rate', async ({ params, body, ip }) => {
+    const o = await customerOrder(params.id, body.token);
+    if (o.status !== 'delivered') throw new HttpError(409, 'You can rate an order once it has been delivered');
+    if (o.rating && Date.now() - Date.parse(o.rating.at) > 7 * 864e5) throw new HttpError(409, 'This order was rated more than a week ago');
+    if (!await limits.hit('rate', ip)) throw new HttpError(429, 'Please wait a few minutes and try again');
+    const stars = Number(body.stars);
+    if (!Number.isInteger(stars) || stars < 1 || stars > 5) throw new HttpError(400, 'Choose 1 to 5 stars');
+    const comment = String(body.comment ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (comment.length > 300) throw new HttpError(400, 'Keep the comment under 300 characters');
+    o.rating = { stars, ...(comment ? { comment } : {}), at: new Date().toISOString() };
+    await store.putOrder(o);
+    return { order: O.customerView(o) };
+  });
+
+  // "Tell me when you deliver here": customers in an area no store covers yet. The admin sees which areas ask most.
+  route('POST', '/api/demand', async ({ body, ip }) => {
+    const area = catalog.areas.get(String(body.areaId || ''));
+    if (!area) throw new HttpError(400, 'Choose your delivery area');
+    const phone = String(body.phone ?? '').replace(/[\s-]/g, '').replace(/^(\+91|0)/, '');
+    if (phone && !/^[6-9]\d{9}$/.test(phone)) throw new HttpError(400, 'Enter a 10-digit mobile number, or leave it empty');
+    if (!await limits.hit('demand', ip)) throw new HttpError(429, 'Thanks, we already have your request');
+    await store.addEntry('demand', { areaId: area.id, area: area.name, ...(phone ? { phone } : {}), at: new Date().toISOString() }, 5000);
+    return { ok: true };
+  });
+
   route('GET', '/api/geo/reverse', async ({ query, ip }) => {
     if (!geocoder) throw new HttpError(404, 'Address lookup is switched off');
     if (!await limits.hit('geo', ip)) throw new HttpError(429, 'Too many address lookups, please wait a minute');
@@ -747,7 +773,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   const accountView = r => ({
     shopName: r.shopName, name: r.name, phone: r.phone, email: r.email || '', address: r.address || '', pin: r.pin || '',
     gstin: r.gstin || '', fssai: r.fssai || '', payout: { upi: '', holder: '', bank: '', account: '', ifsc: '', ...(r.payout || {}) },
-    createdAt: r.createdAt, geo: r.geo || null, feed: Boolean(r.feed), autoMade: Boolean(r.autoMade || r.fee?.note === 'Product feed'),
+    createdAt: r.createdAt, geo: r.geo || null, paused: Boolean(r.paused), feed: Boolean(r.feed), autoMade: Boolean(r.autoMade || r.fee?.note === 'Product feed'),
   });
 
   route('GET', '/api/seller/dashboard', async ({ staff }) => {
@@ -1050,7 +1076,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       id: o.id, createdAt: o.createdAt, status: o.status, statusLabel: O.customerView(o).statusLabel, area: o.address.areaName,
       items: items.map(i => ({ id: i.id, name: i.name, qty: i.qty, qtyText: i.qtyText, total: i.total, commission: lineCommission(i) })),
       total: P.round2(items.reduce((s, i) => s + i.total, 0)), commission: P.round2(items.reduce((s, i) => s + lineCommission(i), 0)),
-      ready: o.ready?.[user] || null,
+      ready: o.ready?.[user] || null, rating: o.rating ? { stars: o.rating.stars, comment: o.rating.comment || '' } : null,
       delivery: o.handoffs?.[user] ? { ...o.handoffs[user], viaLabel: O.VIA[o.handoffs[user].via] } : null,
       shopDelivery: o.handoffs?.shop ? { name: o.handoffs.shop.name, viaLabel: O.VIA[o.handoffs.shop.via] } : null,
       soleSeller: [...partsOf(o)].every(p => p === user),
@@ -1437,6 +1463,22 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }, { staff: 'owner' });
 
   // The owner sets a store's location (from Google Maps), e.g. for a supermarket that has not done it yet.
+  /** Pause or restart a store's orders: while paused, every customer is served by the next nearest store. */
+  async function setPaused(user, paused, by) {
+    const r = await sellerRecord(user);
+    if (paused) Object.assign(r, { paused: true, pausedAt: new Date().toISOString(), pausedBy: by });
+    else { delete r.paused; delete r.pausedAt; delete r.pausedBy; }
+    await store.putStaff(user, r);
+    await freshProducts(true);
+    return r;
+  }
+  route('PUT', '/api/seller/pause', async ({ body, staff }) =>
+    ({ account: accountView(await setPaused(staff.user, Boolean(body.paused), staff.user)) }), { staff: 'seller' });
+  route('PUT', '/api/staff/sellers/:user/pause', async ({ params, body, staff }) => {
+    await setPaused(params.user, Boolean(body.paused), staff.user);
+    return { users: await accounts() };
+  }, { staff: 'owner' });
+
   route('PUT', '/api/staff/sellers/:user/location', async ({ params, body }) => {
     const r = await sellerRecord(params.user);
     const geo = String(body.location ?? '').trim() === '' ? null : M.parseLocation(body.location);
@@ -1457,6 +1499,31 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { ok: true };
   }, { staff: 'owner' });
 
+  /** Each store's last 30 days: orders, how many were delivered, cancelled or short, how fast it got ready, and ratings. */
+  async function storePerformance() {
+    const since = new Date(Date.now() - 30 * 864e5).toISOString();
+    const by = {};
+    for (const o of await store.ordersSince(since)) {
+      if (o.status === 'awaiting_payment') continue;
+      for (const user of new Set(o.items.map(i => i.seller))) {
+        const s = (by[user] ||= { orders: 0, delivered: 0, cancelled: 0, short: 0, readyMins: [], stars: [] });
+        s.orders += 1;
+        if (o.status === 'delivered') s.delivered += 1;
+        if (o.status === 'cancelled') s.cancelled += 1;
+        if (o.items.some(i => i.seller === user && i.ordered !== undefined && i.qty < i.ordered)) s.short += 1;
+        if (o.ready?.[user]) s.readyMins.push((Date.parse(o.ready[user]) - Date.parse(o.createdAt)) / 60000);
+        if (o.rating) s.stars.push(o.rating.stars);
+      }
+    }
+    const avg = a => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length * 10) / 10 : null);
+    return Object.fromEntries(Object.entries(by).map(([u, s]) => [u, {
+      orders: s.orders, delivered: s.delivered, cancelled: s.cancelled, short: s.short,
+      cancelRate: s.orders ? Math.round(s.cancelled / s.orders * 100) : 0,
+      readyMins: s.readyMins.length ? Math.round(s.readyMins.sort((a, b) => a - b)[Math.floor(s.readyMins.length / 2)]) : null,
+      rating: avg(s.stars), ratings: s.stars.length,
+    }]));
+  }
+
   async function accounts() {
     const counts = {};
     const listingCounts = {};
@@ -1467,7 +1534,9 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       const rv = reviewOf(p);
       if (rv === 'pending') c.review += 1; else if (rv === 'rejected') c.rejected += 1; else if (listed(p, staffList)) c.live += 1;
     }
-    const sales = Object.values(staffList).some(r => r.role === ROLES.seller) ? await sellerSales() : {};
+    const anySeller = Object.values(staffList).some(r => r.role === ROLES.seller);
+    const sales = anySeller ? await sellerSales() : {};
+    const perf = anySeller ? await storePerformance() : {};
     const fee = feeOfSettings(await settings());
     return Object.entries(staffList)
       .filter(([, r]) => r.role !== ROLES.manager && r.role !== ROLES.rider) // the admin team and riders are listed on their own
@@ -1475,10 +1544,27 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         user, portal: r.role === ROLES.owner ? 'admin' : 'vendor', seller: r.role === ROLES.seller, createdAt: r.createdAt || null,
         ...(r.role === ROLES.seller ? { ...accountView(r), products: counts[user] || 0, listings: listingCounts[user] || { live: 0, review: 0, rejected: 0 },
           fee: feeView(r, fee), status: sellerStatus(r), statusNote: r.statusNote || '',
-          money: moneyOf(r, sales[user]), payouts: (r.payouts || []).slice(0, 10) } : {}),
+          money: moneyOf(r, sales[user]), payouts: (r.payouts || []).slice(0, 10),
+          perf: perf[user] || null } : {}),
       }))
       .sort((a, b) => a.portal.localeCompare(b.portal) || a.seller - b.seller || a.user.localeCompare(b.user));
   }
+
+  route('GET', '/api/staff/demand', async () => {
+    const by = {};
+    for (const e of await store.listEntries('demand', 5000)) {
+      const a = (by[e.areaId] ||= { areaId: e.areaId, area: e.area, asks: 0, phones: [], last: e.at });
+      a.asks += 1;
+      if (e.phone && !a.phones.includes(e.phone) && a.phones.length < 50) a.phones.push(e.phone);
+      if (e.at > a.last) a.last = e.at;
+    }
+    await freshProducts();
+    const areas = Object.values(by).map(a => {
+      const area = catalog.areas.get(a.areaId);
+      return { ...a, stores: area ? market.storesFor(area).stores : 0 };
+    });
+    return { areas: areas.sort((a, b) => b.asks - a.asks) };
+  }, { staff: 'owner' });
 
   route('GET', '/api/staff/users', async () => ({ users: await accounts(), mps: mps.on, commission: commissionText(commissionOf(await settings())),
     review: (await store.listProducts()).filter(p => p.seller !== SHOP_SELLER && reviewOf(p) === 'pending').length }), { staff: 'owner' });

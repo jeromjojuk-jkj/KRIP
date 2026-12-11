@@ -655,3 +655,17 @@ button.promise-card:hover { border-color: var(--brand); }
 .no-store { display: grid; gap: 2px; margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; background: #fff7e6; color: #7a4b00; border: 1px solid #f3d9a4; }
 .no-store b { font-size: 15px; }
 .no-store span { font-size: 13px; }
+
+/* "Tell me when you deliver here" */
+.no-store .ns-ask { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.no-store .ns-ask .input { flex: 1 1 180px; min-width: 0; }
+.no-store .ns-done { display: block; margin-top: 8px; font-weight: 600; color: var(--green-700, #0b7a3b); }
+.if-missing { margin-top: 14px; }
+/* Rating a delivered order */
+.rate .stars { display: flex; gap: 4px; margin-bottom: 10px; }
+.rate .star { font-size: 30px; line-height: 1; padding: 4px; background: none; border: 0; color: #c9cfd6; cursor: pointer; border-radius: 8px; }
+.rate .star.on { color: #f5a524; }
+.rate .star:focus-visible { outline: 2px solid var(--green-600, #0c8a43); }
+.rate .stars-text { font-size: 22px; color: #f5a524; letter-spacing: 2px; margin: 0 0 6px; }
+.rate .field { display: block; margin-bottom: 10px; }
+.rate textarea { width: 100%; resize: vertical; }

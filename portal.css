@@ -798,3 +798,15 @@ button.todo:hover { background: var(--canvas); }
 .fd-new { justify-self: start; }
 .alert-btn { white-space: nowrap; }
 @media (max-width: 560px) { .alert-btn { padding-inline: 10px; font-size: 12px; } }
+
+/* Store "taking orders" switch */
+.pause-card.on { display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 12px; border: 1px solid var(--line, #e4e7eb); border-radius: 12px; background: var(--surface, #fff); }
+.pause-card.on > span:nth-child(2) { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.pause-card .dot-live { width: 10px; height: 10px; border-radius: 50%; background: #16a34a; box-shadow: 0 0 0 4px rgba(22, 163, 74, .18); flex: none; }
+.so-missing { display: block; margin-top: 4px; font-size: 13px; }
+.stars-sm { color: #f5a524; letter-spacing: 1px; white-space: nowrap; }
+.demand-panel { margin-top: 16px; }
+.demand-panel h2 { margin: 0 0 4px; font-size: 16px; }
+.demand-tbl { width: 100%; margin-top: 10px; }
+.demand-tbl td, .demand-tbl th { text-align: left; padding: 8px 6px; vertical-align: top; }
+@media (max-width: 640px) { .pause-card.on { flex-wrap: wrap; } .demand-tbl th:nth-child(4), .demand-tbl td:nth-child(4) { display: none; } }

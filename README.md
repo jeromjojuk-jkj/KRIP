@@ -79,6 +79,11 @@ Kripfresh connects nearby supermarkets. Customers see **one list of products**; 
 - **Delivery radius:** only the owner sets it, in **Delivery & charges → Delivery radius** (3 km to start). Distances are straight-line × 1.3 for roads.
 - **Which store serves a customer:** for every product, the nearest store within the radius that has it in stock (an out-of-stock store is skipped). The customer sees that store's price. A cart with products from different stores is one order for the customer, split between the stores (each sees and sends its own part). The delivery charge uses the farthest store's distance. An area no store reaches shows "We don't deliver to … yet".
 - **New-order alert:** the seller portal checks for new orders every 20 seconds and rings (sound, vibration, a phone notification and the tab title) once the seller taps **Turn on order alerts**. The portal has to be open, or added to the phone's home screen.
+- **Pause orders:** a store taps **Pause orders** on its seller portal home (closing early, too busy). While paused it gets no new orders and its products come from the next nearest store; **Start taking orders** turns it back on. The owner can pause or restart any store from Sellers.
+- **Store performance:** each store's entry in Sellers shows its last 30 days: orders, delivered, cancelled (%), orders with items missing, typical time to get ready, and the customers' average rating.
+- **If an item is not available:** at checkout the customer picks **Call me**, **Send a similar item** or **Leave it out and refund**. The store and the admin see it on the order.
+- **Ratings:** after delivery the customer rates the order (1 to 5 stars and a comment) on its order page, and can change it for a week. The admin and the store see it on the order.
+- **Areas asking for Kripfresh:** where no store delivers, the shop offers **Tell me when you deliver here** (mobile number optional). Sellers → **Areas asking for Kripfresh** lists those areas by how many asked, with the numbers to call: where to find the next supermarket.
 - The customer's area is sent to the server in a `krip_area` cookie when they choose where to deliver, so the product list, product pages and stock come from their nearest stores.
 
 ### Madhuram Pazhamudhir Solai's products (product feed)

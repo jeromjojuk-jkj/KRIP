@@ -256,6 +256,8 @@ function deliveryPanel(o) {
   return `<h3>Delivery</h3>${sellerParts || '<p class="muted">Not sent out yet.</p>'}${economics(o)}`;
 }
 
+const stars = n => `${'★'.repeat(n)}${'☆'.repeat(5 - n)}`;
+
 /** What the customer asked for at the door: drop-off, a note for the rider, change for a cash note. */
 function prefsBox(o) {
   const p = o.prefs || {};
@@ -263,6 +265,8 @@ function prefsBox(o) {
   if (p.cashFor) rows.push(`<li class="pref-cash">${icon('cash', 'ic-sm')}<span>Paying with a <b>${inr(p.cashFor)}</b> note: carry <b>${inr(p.change)}</b> change</span></li>`);
   if (p.dropOff) rows.push(`<li>${icon('box', 'ic-sm')}<span>${esc(p.dropOff)}</span></li>`);
   if (p.riderNote) rows.push(`<li>${icon('info', 'ic-sm')}<span>“${esc(p.riderNote)}”</span></li>`);
+  if (p.ifMissing) rows.push(`<li>${icon('box', 'ic-sm')}<span>If an item is not available: <b>${esc(p.ifMissing)}</b></span></li>`);
+  if (o.rating) rows.push(`<li class="pref-rating"><span class="stars-sm">${stars(o.rating.stars)}</span><span>${o.rating.comment ? `“${esc(o.rating.comment)}”` : 'Rated by the customer'}</span></li>`);
   return rows.length ? `<ul class="prefs">${rows.join('')}</ul>` : '';
 }
 
@@ -1073,6 +1077,17 @@ if ($('#productsView')) {
 const feeOk = fee => ['paid', 'waived'].includes(fee?.status);
 const feeText = fee => inr(fee?.amount ?? 1000);
 /** Waiting for approval, or not approved: shown to the seller on Home and in My products. */
+/** "Taking orders" switch: a paused store gets no new orders; customers are served by the next nearest store. */
+function pauseCard(a) {
+  if (!me || me.role !== 'seller' || me.status !== 'approved') return '';
+  return a.paused
+    ? `<div class="status-card wait pause-card"><div><h2>Orders are paused</h2>
+        <p>Customers can't order from your shop now. Your products show from other nearby stores while you're paused.</p></div>
+        <button type="button" class="btn btn-primary" data-spause="0">Start taking orders</button></div>`
+    : `<div class="pause-card on"><span class="dot-live" aria-hidden="true"></span><span><b>Taking orders</b><span class="muted small">Closing early or too busy? Pause new orders.</span></span>
+        <button type="button" class="btn btn-sm btn-secondary" data-spause="1">Pause orders</button></div>`;
+}
+
 function statusBanner() {
   if (!me || me.role !== 'seller' || !me.status || me.status === 'approved') return '';
   if (me.status === 'pending') {
@@ -1089,7 +1104,21 @@ function feeBanner() {
       <button type="button" class="btn btn-primary" data-pay-fee>Pay ${feeText(me.fee)} now</button>
     </div>`;
 }
-document.addEventListener('click', e => {
+document.addEventListener('click', async e => {
+  const pause = e.target.closest('[data-spause]');
+  if (pause) {
+    const paused = pause.dataset.spause === '1';
+    if (paused && !window.confirm('Pause new orders? Customers will be served by other nearby stores until you start again.')) return;
+    pause.disabled = true;
+    try {
+      await api('/api/seller/pause', { method: 'PUT', body: { paused } });
+      toast(paused ? 'Orders paused' : 'Taking orders again');
+      loadSellerHome();
+    } catch (err) {
+      toast(err.message);
+      pause.disabled = false;
+    }
+  }
   if (e.target.closest('[data-pay-fee]')) payFee();
   const go = e.target.closest('[data-goto]');
   if (go && VIEWS.includes(go.dataset.goto)) show(go.dataset.goto);
@@ -1192,7 +1221,7 @@ async function loadSellerHome() {
     const s = d.stats;
     const first = (d.account.name || '').split(' ')[0];
     $('#shHello').textContent = `Hello${first ? ', ' + first : ''}`;
-    $('#shFee').innerHTML = statusBanner() + (feeOk(d.fee) ? '' : feeBanner()) + (d.onlinePayment ? '' : '<p class="muted small">Online payment is not switched on yet: pay at the shop and the admin will activate your account.</p>');
+    $('#shFee').innerHTML = statusBanner() + pauseCard(d.account) + (feeOk(d.fee) ? '' : feeBanner()) + (d.onlinePayment ? '' : '<p class="muted small">Online payment is not switched on yet: pay at the shop and the admin will activate your account.</p>');
     $('#shStats').innerHTML = [
       stat('To prepare', s.toPrepare, 'orders waiting for you', s.toPrepare ? 'hot' : ''),
       stat('Orders today', s.ordersToday),
@@ -1454,7 +1483,8 @@ function renderSellerOrders() {
       delivery = `<div class="so-deliver">
         <div class="so-cust">
           <div><span class="muted small">Deliver to</span><b>${esc(o.customer.name)}</b><span>${esc(a.line)}, ${esc(a.area)} ${esc(a.pin)}</span>
-            ${o.prefs?.dropOff ? `<span class="muted small">Drop-off: ${esc(o.prefs.dropOff)}</span>` : ''}${o.prefs?.riderNote ? `<span class="muted small">Note: “${esc(o.prefs.riderNote)}”</span>` : ''}</div>
+            ${o.prefs?.dropOff ? `<span class="muted small">Drop-off: ${esc(o.prefs.dropOff)}</span>` : ''}${o.prefs?.riderNote ? `<span class="muted small">Note: “${esc(o.prefs.riderNote)}”</span>` : ''}
+            ${o.prefs?.ifMissing ? `<span class="so-missing">If an item is not available: <b>${esc(o.prefs.ifMissing)}</b></span>` : ''}</div>
           <div class="link-row"><a href="tel:+91${esc(o.customer.phone)}">${icon('phone', 'ic-sm')}Call ${esc(o.customer.phone)}</a>
             <a href="${esc(mapUrl)}" target="_blank" rel="noopener">${icon('pin', 'ic-sm')}Open map</a></div>
           ${o.toCollect ? `<p class="so-cash">Cash on delivery: the customer pays <b>${inr(o.toCollect)}</b>${o.soleSeller ? '' : ' for the whole order'}</p>` : ''}
@@ -1558,7 +1588,35 @@ async function removeProduct(b) {
 // ---------- Admin portal only ----------
 const val = id => $('#' + id).value.trim();
 
+/** A store's last 30 days in one line. */
+function perfText(p) {
+  if (!p || !p.orders) return '<span class="muted">No orders in the last 30 days.</span>';
+  const parts = [`Last 30 days: <b>${p.orders}</b> order${p.orders === 1 ? '' : 's'}`, `${p.delivered} delivered`,
+    `<span class="${p.cancelRate >= 10 ? 'due-text' : ''}">${p.cancelled} cancelled (${p.cancelRate}%)</span>`];
+  if (p.short) parts.push(`${p.short} with items missing`);
+  if (p.readyMins !== null) parts.push(`ready in about ${p.readyMins} min`);
+  parts.push(p.rating ? `rated <b>${p.rating}</b> ★ (${p.ratings})` : 'no ratings yet');
+  return parts.join(' · ');
+}
+
+/** Areas where customers asked for Kripfresh but no store delivers yet: where to find the next supermarket. */
+async function loadDemand() {
+  const box = $('#demandList');
+  if (!box) return;
+  try {
+    const { areas } = await api('/api/staff/demand');
+    box.innerHTML = areas.length ? `<table class="tbl demand-tbl"><thead><tr><th>Area</th><th>Asked</th><th>Stores now</th><th>Phone numbers left</th></tr></thead><tbody>
+      ${areas.slice(0, 30).map(a => `<tr><td>${esc(a.area)}<span class="cell-sub">last ${fmtTime(a.last)}</span></td><td><b>${a.asks}</b></td>
+        <td>${a.stores ? `<span class="tag ok">${a.stores}</span>` : '<span class="tag warn">None</span>'}</td>
+        <td class="small">${a.phones.length ? a.phones.map(ph => `<a href="tel:+91${esc(ph)}">${esc(ph)}</a>`).join(', ') : '–'}</td></tr>`).join('')}</tbody></table>`
+      : '<p class="muted small">No requests yet. When a customer in an area without a store taps "Tell me when you deliver here", the area shows here.</p>';
+  } catch (e) {
+    box.innerHTML = `<p class="muted small">${esc(e.message)}</p>`;
+  }
+}
+
 async function loadVendors() {
+  loadDemand();
   try {
     const [{ users, commission, review, mps }, links] = await Promise.all([api('/api/staff/users'), api('/api/staff/links')]);
     mpsOn = Boolean(mps);
@@ -1602,7 +1660,7 @@ function renderSellers() {
         <div class="sl-cell sl-seller"><button type="button" class="sl-name" data-sopen="${esc(u.user)}" aria-expanded="${open}">${esc(u.shopName)}</button>
           <span class="cell-sub">@${esc(u.user)}${u.address || u.pin ? ' · ' + esc([u.address, u.pin].filter(Boolean).join(', ')) : ''}</span></div>
         <div class="sl-cell" data-label="Plan">Registration<span class="cell-sub">${plan(u.fee)}</span></div>
-        <div class="sl-cell" data-label="Status"><span class="tag ${tone}">${label}</span>${u.fee.status === 'due' ? '<span class="tag warn">Fee due</span>' : ''}</div>
+        <div class="sl-cell" data-label="Status"><span class="tag ${tone}">${label}</span>${u.paused ? '<span class="tag warn">Paused</span>' : ''}${u.fee.status === 'due' ? '<span class="tag warn">Fee due</span>' : ''}</div>
         <div class="sl-cell" data-label="Products">${u.listings.live} live${u.listings.review ? `<span class="cell-sub">${u.listings.review} in review</span>` : ''}${u.listings.rejected ? `<span class="cell-sub">${u.listings.rejected} rejected</span>` : ''}</div>
         <div class="sl-cell" data-label="Sales">${inr(u.money.sales)}<span class="cell-sub">${u.money.units} units · ${inr(u.money.commission)} commission</span></div>
         <div class="sl-cell" data-label="Wallet"><b class="${u.money.balance > 0 ? 'due-amt' : ''}">${inr(u.money.balance)}</b></div>
@@ -1617,6 +1675,7 @@ function renderSellers() {
             ${payTo ? `Pay to: ${payTo}` : 'No payout details yet'}</p>
           <p>${u.geo ? `Shop location: <a href="https://www.google.com/maps?q=${u.geo.lat},${u.geo.lon}" target="_blank" rel="noopener">${u.geo.lat}, ${u.geo.lon}</a>`
             : '<span class="due-text">No shop location yet: delivers to every area until it is set.</span>'}</p>
+          <p>${perfText(u.perf)}</p>
           ${u.feed ? '<p class="sl-reason">Madhuram Pazhamudhir Solai products update on this account from their billing system.</p>' : ''}
           ${u.statusNote ? `<p class="sl-reason">Reason given: “${esc(u.statusNote)}”</p>` : ''}
         </div>
@@ -1624,6 +1683,7 @@ function renderSellers() {
           ${u.status !== 'approved' ? act('approve', u.status === 'suspended' ? 'Reactivate' : 'Approve', 'btn-primary') : ''}
           ${u.status === 'pending' ? act('reject', 'Reject') : ''}
           ${u.status === 'approved' ? act('suspend', 'Suspend') : ''}
+          ${u.status === 'approved' ? act('pause', u.paused ? 'Start orders' : 'Pause orders', u.paused ? 'btn-tint' : 'btn-secondary') : ''}
           ${act('location', u.geo ? 'Change location' : 'Set location')}
           ${act('reset', u.autoMade ? 'Set password' : 'Reset password')}
           ${mpsOn && !u.feed && u.status === 'approved' ? act('mpslink', 'Give it the Madhuram Pazhamudhir Solai products') : ''}
@@ -1711,6 +1771,14 @@ if (PORTAL === 'admin') {
         const { users } = await api(`/api/staff/sellers/${encodeURIComponent(user)}/status`, { method: 'POST', body: { status, note } });
         renderUsers(users);
         return toast({ approved: `"${user}" approved. Their approved products are now in the shop.`, rejected: `"${user}" rejected`, suspended: `"${user}" suspended` }[status]);
+      }
+      if (b.dataset.uact === 'pause') {
+        const s = sellersAll.find(x => x.user === user);
+        const paused = !s?.paused;
+        if (paused && !window.confirm(`Pause new orders for "${user}"? Customers are served by the next nearest store until it starts again.`)) return;
+        const { users } = await api(`/api/staff/sellers/${encodeURIComponent(user)}/pause`, { method: 'PUT', body: { paused } });
+        renderUsers(users);
+        return toast(paused ? `"${user}" paused` : `"${user}" is taking orders again`);
       }
       if (b.dataset.uact === 'location') {
         const location = window.prompt(`Shop location of "${user}": open the shop in Google Maps, press and hold on it, and paste the numbers shown (like 13.0123, 80.1765). Leave empty to remove.`, '');

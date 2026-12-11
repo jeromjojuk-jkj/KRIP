@@ -105,11 +105,15 @@ function customerView(o) {
     live: liveView(o),
     timeline: o.timeline.map(t => ({ status: t.status, label: LABELS[t.status], at: t.at })),
     prefs: prefsView(o.prefs),
+    ...(o.rating ? { rating: { stars: o.rating.stars, comment: o.rating.comment || '', at: o.rating.at } } : {}),
   };
 }
 
+const IF_MISSING = { call: 'Call me', similar: 'Send a similar item', remove: 'Leave it out and refund' };
+
 function prefsView(p = {}) {
   const v = {};
+  if (p.ifMissing) v.ifMissing = IF_MISSING[p.ifMissing];
   if (p.dropOff) v.dropOff = DROP_LABELS[p.dropOff];
   if (p.riderNote) v.riderNote = p.riderNote;
   if (p.cashFor) Object.assign(v, { cashFor: p.cashFor, change: p.change });
@@ -231,6 +235,10 @@ function validPrefs(body = {}, method, total) {
     prefs.cashFor = body.cashFor;
     prefs.change = P.round2(body.cashFor - total);
   }
+  if (body.ifMissing !== undefined && body.ifMissing !== '') {
+    if (!IF_MISSING[body.ifMissing]) throw new HttpError(400, 'Choose what to do if an item is not available');
+    prefs.ifMissing = body.ifMissing;
+  }
   return prefs;
 }
 
@@ -240,6 +248,6 @@ function orderIdFor(n) {
 }
 
 module.exports = {
-  LABELS, STAGE_RANK, OUT_FOR_DELIVERY, CASH_NOTES, DROP_LABELS, defaultSettings, validCustomer, validAddress, validPrefs, pricedItems, setItemQty, customerView, staffView,
+  LABELS, IF_MISSING, STAGE_RANK, OUT_FOR_DELIVERY, CASH_NOTES, DROP_LABELS, defaultSettings, validCustomer, validAddress, validPrefs, pricedItems, setItemQty, customerView, staffView,
   setStatus, validRider, riderOf, newToken, orderIdFor, fmtKg, VIA, validHandoff, handoffsView, liveView,
 };

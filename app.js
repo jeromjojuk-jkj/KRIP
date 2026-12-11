@@ -305,7 +305,13 @@ function renderHome() {
   if (noStore) {
     const none = Boolean(area && CATALOG.coverage && CATALOG.coverage.areaId === area.id && CATALOG.coverage.stores === 0);
     noStore.hidden = !none;
-    if (none) noStore.innerHTML = `<b>We don't deliver to ${esc(area.name)} yet</b><span>Kripfresh is coming to more areas soon. Try another delivery address.</span>`;
+    if (none) {
+      const asked = store.get(`krip.asked.${area.id}`, 0);
+      noStore.innerHTML = `<b>We don't deliver to ${esc(area.name)} yet</b><span>Kripfresh is coming to more areas soon. Try another delivery address.</span>
+        ${asked ? `<span class="ns-done">We'll let you know when we deliver here.</span>` : ONLINE ? `
+        <div class="ns-ask"><input id="notifyPhone" class="input" inputmode="tel" maxlength="13" placeholder="Mobile number (optional)" aria-label="Mobile number (optional)">
+          <button type="button" class="btn btn-primary" data-act="notify-area">Tell me when you deliver here</button></div>` : ''}`;
+    }
   }
   const groups = qtab === 'all' ? GROUPS.map(g => g.id) : [qtab];
   const inScope = p => qtab === 'all' || deptById[p.dept].group === qtab;
@@ -534,6 +540,8 @@ function renderStoreLine() {
 let dropOff = store.get('krip.dropOff', '');
 let riderNote = store.get('krip.riderNote', '');
 let cashFor = 0;
+let ifMissing = store.get('krip.ifMissing', 'call');
+const MISSING_OPTS = [['call', 'Call me'], ['similar', 'Send a similar item'], ['remove', 'Leave it out and refund']];
 const DROP_OPTS = [['', 'Hand it to me'], ['call', 'Call when you arrive'], ['door', 'Leave at the door'], ['security', 'Leave with security'], ['no_bell', "Don't ring the bell"]];
 const CASH_NOTES = [100, 200, 500, 2000];
 
@@ -545,6 +553,9 @@ function prefsSection() {
         `<button type="button" class="chip ${dropOff === v ? 'on' : ''}" data-drop="${v}" aria-pressed="${dropOff === v}">${esc(l)}</button>`).join('')}</div>
       <label class="field rider-note"><span class="field-label">Note for the rider (optional)</span>
         <input id="riderNote" class="input" maxlength="140" placeholder="e.g. Blue gate, second floor" value="${esc(riderNote)}"></label>
+      <p class="field-label if-missing">If an item is not available</p>
+      <div class="chips">${MISSING_OPTS.map(([v, l]) =>
+        `<button type="button" class="chip ${ifMissing === v ? 'on' : ''}" data-missing="${v}" aria-pressed="${ifMissing === v}">${esc(l)}</button>`).join('')}</div>
     </section>`;
 }
 
@@ -1307,7 +1318,7 @@ async function placeOrder() {
         payment: CONFIG.payments.online ? payMethod : 'cod',
         expectedTotal: t.total,
         ...(couponCode ? { coupon: couponCode } : {}),
-        dropOff, riderNote,
+        dropOff, riderNote, ifMissing,
         ...(payMethod === 'cod' && cashFor ? { cashFor } : {}),
       },
     });
@@ -1527,7 +1538,7 @@ async function renderTracking() {
   if (drawerMode !== 'track' || trackId !== id) return;
   const oldMap = $('#liveMap iframe');
   oldMap?.remove();
-  body.innerHTML = trackingHtml(o);
+  body.innerHTML = trackingHtml(o) + rateHtml(o);
   placeLiveMap(oldMap);
   $('#drawerFoot').innerHTML = `
     ${o.status === 'awaiting_payment' ? `<button type="button" class="btn btn-primary btn-lg btn-block" data-act="pay-now">Pay ${inr(o.total)}</button>` : ''}
@@ -1561,6 +1572,54 @@ async function payNow() {
   try {
     const { payment } = await api(`/api/orders/${trackId}/pay`, { method: 'POST', body: { token: ref.token } });
     await payOnline(trackId, payment);
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+// Rating a delivered order: stars and an optional comment, changeable for a week.
+let rateStars = 0;
+function rateHtml(o) {
+  if (o.status !== 'delivered') return '';
+  const done = o.rating;
+  if (done && Date.now() - Date.parse(done.at) > 7 * 864e5) {
+    return `<section class="sec rate"><h3 class="sec-title">Your rating</h3>
+      <p class="stars-text" aria-label="${done.stars} of 5 stars">${'★'.repeat(done.stars)}${'☆'.repeat(5 - done.stars)}</p>
+      ${done.comment ? `<p class="muted">${esc(done.comment)}</p>` : ''}</section>`;
+  }
+  rateStars = done?.stars || 0;
+  return `
+    <section class="sec rate">
+      <h3 class="sec-title">${done ? 'Your rating' : 'How was your order?'}</h3>
+      <div class="stars" role="group" aria-label="Rating">${[1, 2, 3, 4, 5].map(n =>
+        `<button type="button" class="star ${n <= rateStars ? 'on' : ''}" data-star="${n}" aria-pressed="${n <= rateStars}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`).join('')}</div>
+      <label class="field"><span class="field-label">Anything to tell the shop? (optional)</span>
+        <textarea id="rateComment" class="input" maxlength="300" rows="2" placeholder="Fresh, on time, missing item…">${esc(done?.comment || '')}</textarea></label>
+      <button type="button" class="btn btn-tint" data-act="rate-order">${done ? 'Update rating' : 'Send rating'}</button>
+    </section>`;
+}
+
+async function rateOrder() {
+  if (!rateStars) { toast('Tap the stars to rate'); return; }
+  const ref = myOrders.find(o => o.id === trackId);
+  try {
+    await api(`/api/orders/${trackId}/rate`, { method: 'POST', body: { token: ref?.token, stars: rateStars, comment: $('#rateComment')?.value || '' } });
+    toast('Thanks for rating your order');
+    renderTracking();
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+/** "Tell me when you deliver here": the phone number is optional. */
+async function notifyArea() {
+  if (!area) return;
+  const phone = ($('#notifyPhone')?.value || '').trim();
+  try {
+    await api('/api/demand', { method: 'POST', body: { areaId: area.id, phone } });
+    store.set(`krip.asked.${area.id}`, 1);
+    renderHome();
+    toast(phone ? "Thanks, we'll call you when we deliver here" : "Thanks, we've noted your area");
   } catch (e) {
     toast(e.message);
   }
@@ -2363,6 +2422,8 @@ function act(name, el) {
     case 'geo': detectAddress(); break;
     case 'pay-now': payNow(); break;
     case 'cancel-order': cancelOrder(); break;
+    case 'rate-order': rateOrder(); break;
+    case 'notify-area': notifyArea(); break;
     case 'more': showMore(); break;
     case 'home': if (searching && !query.trim()) { searching = false; $('#search').blur(); renderView(); } else goBack(); break;
     case 'free-rules': showFreeRules(); break;
@@ -2520,6 +2581,11 @@ document.addEventListener('click', e => {
   }
   else if (d.drop !== undefined) { dropOff = d.drop; store.set('krip.dropOff', dropOff); renderCart(); }
   else if (d.cash !== undefined) { cashFor = +d.cash; renderCart(); }
+  else if (d.missing) { ifMissing = d.missing; store.set('krip.ifMissing', ifMissing); renderCart(); }
+  else if (d.star) {
+    rateStars = +d.star;
+    $$('[data-star]').forEach(b => { const on = +b.dataset.star <= rateStars; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  }
   else if (d.reorder) reorder(d.reorder);
   else if (d.track) showTracking(d.track);
   else if (d.act) act(d.act, t);

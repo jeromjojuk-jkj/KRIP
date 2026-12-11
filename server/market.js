@@ -55,6 +55,8 @@ function createMarket({ products, staff, shopSeller, radiusKm = DEFAULT_RADIUS_K
   const located = user => user !== shopSeller && staff[user]?.geo?.lat !== undefined;
   /** How far a store is from an area (road km), and whether it delivers there. */
   function reach(user, area) {
+    // A store that paused its orders gets none until it starts again (the shop's own items always stay).
+    if (user !== shopSeller && staff[user]?.paused) return { km: Number(area.km) || 0, inRange: false, paused: true };
     if (!located(user)) return { km: Number(area.km) || 0, inRange: true };
     const km = round2(straightKm(staff[user].geo, area) * ROAD_FACTOR);
     return { km, inRange: km <= radiusKm };
