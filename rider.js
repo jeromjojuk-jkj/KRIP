@@ -236,6 +236,7 @@
       ${data.cashDue?.orders ? `<div class="rd-stat rd-hand"><b>${money(data.cashDue.amount)}</b><span>Cash to hand in to the shop (${data.cashDue.orders} order${data.cashDue.orders === 1 ? '' : 's'})</span></div>` : ''}
       ${data.rating ? `<div class="rd-stat"><b>★ ${data.rating.avg}</b><span>Customers' rating of your deliveries (${data.rating.count})</span></div>` : ''}
       ${data.earned || data.week?.earned ? `<div class="rd-stat"><b>${money(data.earned || 0)}</b><span>Your pay today · ${money(data.week?.earned || 0)} in 7 days (${data.week?.delivered || 0} deliveries)</span></div>` : ''}
+      ${data.pay && (data.pay.earned || data.pay.paid) ? `<div class="rd-stat${data.pay.balance > 0 ? ' rd-hand' : ''}"><b>${money(Math.max(0, data.pay.balance))}</b><span>Pay due to you · ${money(data.pay.paid)} paid so far${data.pay.payouts?.[0] ? ` · last ${money(data.pay.payouts[0].amount)} on ${new Date(data.pay.payouts[0].at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</span></div>` : ''}
       ${tab === 'done' ? '<a class="rd-csv" href="api/rider/pay.csv">Download my deliveries (30 days)</a>' : ''}`;
     syncLocation();
     renderGeo();

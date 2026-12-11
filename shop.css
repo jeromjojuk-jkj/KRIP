@@ -708,3 +708,4 @@ button.promise-card:hover { border-color: var(--brand); }
 .ref-row span:last-child{color:var(--green,#0a7f3f);font-weight:600}
 .rate-sub{margin:12px 0 4px;font-weight:600}
 .stars-sm .star{font-size:1.5rem}
+.wish-drop{margin:0 4px 10px;padding:10px 12px;border-radius:12px;background:#e8f7ee;color:#11633a;display:flex;flex-direction:column;gap:2px;font-size:.88rem}.wish-drop b{font-size:.95rem}.wish-drop s{color:#888}

@@ -1436,6 +1436,11 @@ async function loadSellerHome() {
         <p class="muted small">${d.quality?.score != null ? `Your quality score: <span class="q-score ${d.quality.score < 70 ? 'bad' : d.quality.score < 85 ? 'mid' : 'good'}">${d.quality.score}/100</span> (last 30 days). Fewer cancellations, missing items and complaints raise it; stores with a high score get more orders.`
           : 'Your quality score appears after 5 orders. Fewer cancellations, missing items and complaints raise it.'}</p>`;
     }
+    const rv = d.reviews;
+    if ($('#shReviews')) $('#shReviews').innerHTML = rv?.count
+      ? `<p class="small"><b>★ ${rv.avg}</b> from ${rv.count} rating${rv.count === 1 ? '' : 's'} of orders with your products</p>${rv.list.slice(0, 8).map(x => `<div class="sh-order"><div><b>${'★'.repeat(x.stars)}${'☆'.repeat(5 - x.stars)}</b>${x.comment ? `<span class="cell-sub">“${esc(x.comment)}”</span>` : ''}</div>
+        <span class="muted small">${esc(x.name || 'Customer')} · ${new Date(x.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span></div>`).join('')}`
+      : '<p class="muted small">When customers rate orders with your products, their stars and comments show here.</p>';
     $('#shWanted').innerHTML = d.wanted?.length ? d.wanted.map(w => `<div class="sh-order"><b>${esc(w.name)}</b>
         <span class="mp-left ${w.inStockNow ? '' : 'out'}">${w.asks} ask${w.asks === 1 ? '' : 's'}${w.inStockNow ? ' · back in stock' : ''}</span></div>`).join('')
       : '<p class="muted small">When customers ask for one of your out-of-stock products, it shows here. Restock it to win the order.</p>';

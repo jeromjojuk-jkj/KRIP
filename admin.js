@@ -146,6 +146,36 @@
     } catch (e) { box.closest('.panel').hidden = true; }
   }
   $('#repDay')?.addEventListener('change', loadDaily);
+  async function loadMonthly() {
+    const box = $('#monBody');
+    if (!box) return;
+    const month = $('#monMonth').value || istDay().slice(0, 7);
+    $('#monMonth').value = month;
+    $('#monMonth').max = istDay().slice(0, 7);
+    $('#monCsv').href = `/api/staff/reports/monthly.csv?month=${month}`;
+    try {
+      const { accounts: a } = await api(`/api/staff/reports/monthly?month=${month}`);
+      const row = (l, v, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${l}</td><td class="num">${v}</td></tr>`;
+      box.innerHTML = `<div class="kpis inline tight">${kpi('Orders', num(a.orders), a.cancelled ? `${a.cancelled} cancelled` : '')}${kpi('Item sales', inr(a.itemSales))}${kpi('Kripfresh earned', inr(a.kripfresh))}${kpi('Owed to stores', inr(Math.max(0, a.storesEarned - a.storePayouts)))}</div>
+        <div class="rep-cols"><div><h3>Money in</h3><table class="mon-table"><tbody>
+          ${row('Paid online', inr(a.collectedOnline))}${row('Cash on delivery', inr(a.collectedCash))}${row('Wallet credit used', inr(a.walletUsed))}${row('Delivery charges', inr(a.delivery))}${a.tips ? row('Tips', inr(a.tips)) : ''}${row('Discounts given', (a.discounts ? '−' : '') + inr(a.discounts))}${row('Refunds', `${inr(a.refunds.amount)}${a.refunds.wallet ? ` (+${inr(a.refunds.wallet)} wallet)` : ''}`)}
+        </tbody></table></div>
+        <div><h3>Kripfresh's share</h3><table class="mon-table"><tbody>
+          ${row('Commission from stores', inr(a.commission))}${row('Delivery charges', inr(a.delivery))}${row('Discounts', (a.discounts ? '−' : '') + inr(a.discounts))}${row('Rider pay', (a.riderPay ? '−' : '') + inr(a.riderPay))}${row('Earned', inr(a.kripfresh), 'tot')}${row('Plus own shop sales', inr(a.ownSales))}
+        </tbody></table></div>
+        <div><h3>Stores and riders</h3><table class="mon-table"><tbody>
+          ${row('Store sales', inr(a.storeSales))}${row('Stores earned', inr(a.storesEarned))}${row('Paid to stores', inr(a.storePayouts))}${row('Rider pay earned', inr(a.riderPay))}${row('Paid to riders', inr(a.riderPayouts))}
+        </tbody></table></div></div>
+        ${a.stores.length ? `<h3>By store</h3><table class="mon-table"><thead><tr><th>Store</th><th class="num">Sales</th><th class="num">Commission</th></tr></thead><tbody>${a.stores.map(s => `<tr><td>${esc(s.name)}</td><td class="num">${inr(s.sales)}</td><td class="num">${inr(s.commission)}</td></tr>`).join('')}</tbody></table>` : ''}`;
+    } catch (e) { box.closest('.panel').hidden = true; }
+  }
+  $('#monMonth')?.addEventListener('change', loadMonthly);
+  $('#monPrint')?.addEventListener('click', () => {
+    const w = window.open('', '_blank');
+    if (!w) return toast('Allow pop-ups to print');
+    w.document.write(`<!doctype html><title>Kripfresh accounts ${esc($('#monMonth').value)}</title><style>body{font:14px system-ui,sans-serif;padding:24px}.kpis{display:flex;gap:16px;flex-wrap:wrap}.kpi{border:1px solid #ddd;border-radius:8px;padding:8px 12px}.kpi small{display:block;color:#666}h3{margin:16px 0 4px}table{border-collapse:collapse}td,th{padding:3px 10px;border-bottom:1px solid #eee;text-align:left}.num{text-align:right}.tot td{font-weight:700}</style><h1>Kripfresh monthly accounts · ${esc($('#monMonth').value)}</h1>${$('#monBody').innerHTML}`);
+    w.document.close(); w.focus(); w.print();
+  });
   $('#repPrint')?.addEventListener('click', () => {
     const w = window.open('', '_blank');
     if (!w) return toast('Allow pop-ups to print');
@@ -155,6 +185,7 @@
   async function loadDashboard() {
     loadReport();
     loadDaily();
+    loadMonthly();
     $$('#dashDays button').forEach(b => b.classList.toggle('on', Number(b.dataset.days) === dashDays));
     try {
       const d = await api(`/api/staff/insights?days=${dashDays}`);
@@ -1038,10 +1069,11 @@
         <td><a href="tel:+91${esc(r.phone)}">${esc(r.phone)}</a></td>
         <td class="small">${esc(vehicleOf(r)) || '<span class="muted">Not given</span>'}${r.area ? `<span class="cell-sub">${esc(r.area)}</span>` : ''}</td>
         <td><span class="tag ${STATUS[r.status][1]}">${STATUS[r.status][0]}</span>${r.active ? '' : ' <span class="tag warn">Switched off</span>'}</td>
-        <td class="small">${r.today.delivered} today${r.today.cash ? ` · ${inr(r.today.cash)} cash` : ''}${r.today.earned ? ` · earned ${inr(r.today.earned)}` : ''}${r.onRoad.length ? `<span class="cell-sub">On the road: ${r.onRoad.map(esc).join(', ')}</span>` : ''}${r.status === 'approved' && r.active ? `<span class="cell-sub">${r.onDuty ? '● On duty' : 'Off duty'}</span>` : ''}${r.cashDue?.orders ? `<span class="cell-sub due-text">Cash to hand in: ${inr(r.cashDue.amount)} (${r.cashDue.orders} order${r.cashDue.orders === 1 ? '' : 's'})</span>` : ''}${r.cashLog?.[0] ? `<span class="cell-sub">Last handed in ${inr(r.cashLog[0].amount)} · ${fmtTime(r.cashLog[0].at)}${r.cashLog[0].short ? ` · ₹${r.cashLog[0].short} short` : ''}</span>` : ''}</td>
+        <td class="small">${r.today.delivered} today${r.today.cash ? ` · ${inr(r.today.cash)} cash` : ''}${r.today.earned ? ` · earned ${inr(r.today.earned)}` : ''}${r.onRoad.length ? `<span class="cell-sub">On the road: ${r.onRoad.map(esc).join(', ')}</span>` : ''}${r.status === 'approved' && r.active ? `<span class="cell-sub">${r.onDuty ? '● On duty' : 'Off duty'}</span>` : ''}${r.cashDue?.orders ? `<span class="cell-sub due-text">Cash to hand in: ${inr(r.cashDue.amount)} (${r.cashDue.orders} order${r.cashDue.orders === 1 ? '' : 's'})</span>` : ''}${r.cashLog?.[0] ? `<span class="cell-sub">Last handed in ${inr(r.cashLog[0].amount)} · ${fmtTime(r.cashLog[0].at)}${r.cashLog[0].short ? ` · ₹${r.cashLog[0].short} short` : ''}</span>` : ''}${r.pay && (r.pay.earned || r.pay.paid) ? `<span class="cell-sub">Pay: earned ${inr(r.pay.earned)} · paid ${inr(r.pay.paid)}${r.pay.balance > 0 ? ` · <span class="due-text">due ${inr(r.pay.balance)}</span>` : ''}</span>` : ''}</td>
         <td class="row-actions">${r.status === 'pending' ? `<button type="button" class="btn btn-sm btn-primary" data-approve="${esc(r.user)}">Approve</button>` : ''}
           <button type="button" class="btn btn-sm btn-secondary" data-rider="${esc(r.user)}">${r.status === 'pending' ? 'Check' : 'Edit'}</button>
           ${r.status === 'pending' ? '' : `<a class="btn btn-sm btn-secondary" href="/api/staff/riders/${encodeURIComponent(r.user)}/pay.csv">Pay CSV</a>`}
+          ${r.pay?.balance > 0 ? `<button type="button" class="btn btn-sm btn-secondary" data-riderpay="${esc(r.user)}">Record pay</button>` : ''}
           ${r.cashDue?.orders ? `<button type="button" class="btn btn-sm btn-primary" data-cash="${esc(r.user)}">Cash received</button>` : ''}</td></tr>`).join('')}</tbody>`
         : '<tbody><tr><td class="muted">No riders yet. Riders register themselves at the rider link below, or you can add one here.</td></tr></tbody>';
     } catch (e) { toast(e.message); }
@@ -1095,6 +1127,22 @@
   }
   $('#riderAdd').addEventListener('click', () => riderDialog(null));
   $('#riderTable').addEventListener('click', async e => {
+    const pb = e.target.closest('[data-riderpay]');
+    if (pb) {
+      const r = riders.find(x => x.user === pb.dataset.riderpay);
+      return formDialog({
+        title: `Pay ${r.name || r.user}`, save: 'Record pay',
+        fields: [
+          { id: 'amount', label: 'Amount paid (₹)', value: r.pay.balance, attrs: 'inputmode="decimal"', hint: `Due: ${inr(r.pay.balance)} (earned ${inr(r.pay.earned)}, paid ${inr(r.pay.paid)})` },
+          { id: 'ref', label: 'UPI or bank reference', hint: 'Optional' },
+        ],
+        onSave: async v => {
+          await api(`/api/staff/riders/${encodeURIComponent(r.user)}/payouts`, { method: 'POST', body: { amount: v.amount, ref: v.ref } });
+          toast('Pay recorded');
+          loadRiders();
+        },
+      });
+    }
     const cb = e.target.closest('[data-cash]');
     if (cb) {
       const r = riders.find(x => x.user === cb.dataset.cash);

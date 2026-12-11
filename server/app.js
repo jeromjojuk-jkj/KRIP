@@ -1018,6 +1018,12 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
           lowStock: mine.filter(p => p.stock !== null && p.stock !== undefined && p.stock <= 5).length, outOfStock: mine.filter(p => !p.inStock).length };
       })(),
       quality: (await storePerformance())[staff.user] || null,
+      reviews: await (async () => {
+        const rated = (await store.recentOrders(3000)).filter(o => o.rating && o.items.some(i => i.seller === staff.user && i.qty > 0));
+        const list = rated.slice(0, 20).map(o => ({ order: o.id, stars: o.rating.stars, comment: o.rating.comment || '', at: o.rating.at,
+          name: String(o.customer.name || '').split(' ')[0] || 'Customer' }));
+        return { avg: rated.length ? Math.round(rated.reduce((s, o) => s + o.rating.stars, 0) / rated.length * 10) / 10 : null, count: rated.length, list };
+      })(),
     };
   }, { staff: 'seller' });
 
@@ -2407,6 +2413,61 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { promo: promoView(x) };
   }, { staff: 'owner' });
 
+  // Monthly accounts: money in and out for one month, for the owner's books.
+  async function monthlyAccounts(month) {
+    const from = new Date(`${month}-01T00:00:00+05:30`);
+    const next = new Date(from); next.setUTCMonth(next.getUTCMonth() + 1);
+    const [a, b] = [from.toISOString(), next.toISOString()];
+    const inMonth = at => at && at >= a && at < b;
+    const all = (await store.ordersSince(new Date(Date.parse(a) - 62 * 864e5).toISOString()));
+    const placed = all.filter(o => inMonth(o.createdAt) && o.status !== 'awaiting_payment');
+    const live = placed.filter(I.counted);
+    const delivered = live.filter(o => o.status === 'delivered');
+    const sum = (list, f) => P.round2(list.reduce((s, o) => s + (Number(f(o)) || 0), 0));
+    let storeSales = 0, commission = 0, ownSales = 0;
+    const byStore = {};
+    for (const o of delivered) for (const i of o.items.filter(x => x.qty > 0)) {
+      if (i.seller && i.seller !== SHOP_SELLER) {
+        const c = lineCommission(i);
+        storeSales += i.total; commission += c;
+        const s = (byStore[i.sellerName || i.seller] ||= { name: i.sellerName || i.seller, sales: 0, commission: 0 });
+        s.sales = P.round2(s.sales + i.total); s.commission = P.round2(s.commission + c);
+      } else ownSales += i.total;
+    }
+    const staff = await store.listStaff();
+    const paidIn = role => P.round2(Object.values(staff).filter(r => r.role === role).flatMap(r => r.payouts || []).filter(p => inMonth(p.at)).reduce((s, p) => s + p.amount, 0));
+    const refunded = all.filter(o => inMonth(o.payment?.refundedAt));
+    const delivery = sum(delivered, o => o.delivery?.charge);
+    const discounts = sum(delivered, o => o.discount?.total);
+    const riderPay = sum(delivered, o => o.riderPay);
+    return {
+      month, orders: live.length, cancelled: placed.length - live.length, delivered: delivered.length,
+      itemSales: sum(delivered, o => o.merchandise), delivery, tips: sum(delivered, o => o.tip), discounts, walletUsed: sum(delivered, o => o.walletUsed),
+      collectedOnline: sum(delivered.filter(o => o.payment.method === 'online'), o => o.total), collectedCash: sum(delivered.filter(o => o.payment.method === 'cod' && !o.payment.wallet), o => o.total),
+      storeSales: P.round2(storeSales), commission: P.round2(commission), ownSales: P.round2(ownSales), storesEarned: P.round2(storeSales - commission),
+      storePayouts: paidIn(ROLES.seller), riderPay, riderPayouts: paidIn(ROLES.rider),
+      refunds: { count: refunded.length, amount: sum(refunded, o => (o.payment.status === 'refunded' ? o.total : o.payment.refundDue)), wallet: refunded.filter(o => o.payment.refundRef === 'Kripfresh wallet').length },
+      kripfresh: P.round2(commission + delivery - discounts - riderPay),
+      stores: Object.values(byStore).sort((x, y) => y.sales - x.sales),
+    };
+  }
+  const monthOf = q => { const m = String(q.get('month') || OF.todayIST().slice(0, 7)); if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) throw new HttpError(400, 'Month as YYYY-MM'); return m; };
+  route('GET', '/api/staff/reports/monthly', async ({ query }) => ({ accounts: await monthlyAccounts(monthOf(query)) }), { staff: 'owner' });
+  route('GET', '/api/staff/reports/monthly.csv', async ({ query }) => {
+    const r = await monthlyAccounts(monthOf(query));
+    const rows = [['Kripfresh monthly accounts', r.month], [],
+      ['Orders placed', r.orders], ['Cancelled', r.cancelled], ['Delivered', r.delivered], [],
+      ['Item sales (delivered)', r.itemSales], ['Delivery charges', r.delivery], ['Tips', r.tips], ['Discounts given', r.discounts], ['Paid from customer wallets', r.walletUsed],
+      ['Collected online', r.collectedOnline], ['Collected in cash', r.collectedCash], [],
+      ['Stores\' sales', r.storeSales], ['Commission earned', r.commission], ['Stores earned (after commission)', r.storesEarned], ['Paid to stores this month', r.storePayouts],
+      ['Kripfresh\'s own products sold', r.ownSales], [],
+      ['Rider pay earned', r.riderPay], ['Paid to riders this month', r.riderPayouts], [],
+      ['Refunds', r.refunds.count], ['Refund amount', r.refunds.amount], [],
+      ['Kripfresh earnings (commission + delivery charges - discounts - rider pay)', r.kripfresh], [],
+      ['Store', 'Sales', 'Commission'], ...r.stores.map(s => [s.name, s.sales, s.commission])];
+    return csvReply(rows, `kripfresh-accounts-${r.month}.csv`);
+  }, { staff: 'owner' });
+
   // Daily report: one day's orders, sales and stores, for the owner each morning.
   async function dailyReport(day) {
     const from = new Date(`${day}T00:00:00+05:30`).toISOString();
@@ -2850,6 +2911,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       mine: open.filter(o => o.riderUser === staff.user && O.OUT_FOR_DELIVERY.includes(o.status)).map(riderJob)
         .sort((a, b) => String(a.takenAt).localeCompare(String(b.takenAt))),
       done: today.done, cash: today.cash, earned: today.earned, week: await riderWeek(staff.user), onDuty: duty,
+      pay: await riderMoney(staff.user, me),
       rating: await (async () => {
         const rated = (await store.recentOrders(2000)).filter(o => o.riderUser === staff.user && o.rating?.rider).map(o => o.rating.rider);
         return rated.length ? { avg: Math.round(rated.reduce((a, b) => a + b, 0) / rated.length * 10) / 10, count: rated.length } : null;
@@ -2955,6 +3017,25 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   /** Cash a rider collected on delivery and has not handed in yet. */
   const cashWith = async user => cashWithSync(user, await store.recentOrders(3000));
   // The admin counts what the rider hands in. Less than due needs a reason; it is kept in the rider's cash log.
+  // Rider pay: earned on delivered orders (rider pay settings), what the shop has paid, the balance.
+  async function riderMoney(user, r, recent) {
+    const list = recent || await store.recentOrders(5000);
+    const earned = P.round2(list.filter(o => o.riderUser === user && o.status === 'delivered').reduce((s, o) => s + (o.riderPay || 0), 0));
+    const paid = P.round2((r.payouts || []).reduce((s, p) => s + p.amount, 0));
+    return { earned, paid, balance: P.round2(earned - paid), payouts: (r.payouts || []).slice(0, 5) };
+  }
+  route('POST', '/api/staff/riders/:user/payouts', async ({ params, body, staff }) => {
+    const r = await store.getStaff(params.user);
+    if (!r || r.role !== ROLES.rider) throw new HttpError(404, 'No such rider');
+    const amount = Number(body.amount);
+    if (!(amount > 0 && amount <= 1000000)) throw new HttpError(400, 'Enter the amount paid to the rider');
+    const ref = String(body.ref || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 60);
+    (r.payouts ||= []).unshift({ id: crypto.randomBytes(4).toString('hex'), amount: P.round2(amount), ref, at: new Date().toISOString(), by: staff.user });
+    r.payouts = r.payouts.slice(0, 200);
+    await store.putStaff(params.user, r);
+    return { pay: await riderMoney(params.user, r) };
+  }, { staff: 'owner' });
+
   route('POST', '/api/staff/riders/:user/cash-received', async ({ params, body, staff }) => {
     const r = await riderOrThrow(params.user);
     const due = await cashWith(params.user);
@@ -2979,12 +3060,13 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const open = list.length ? await store.openOrders() : [];
     const recent = list.length ? await store.recentOrders(3000) : [];
     const since = sinceIST();
-    return list.map(([user, r]) => {
+    return Promise.all(list.map(async ([user, r]) => {
       const done = recent.filter(o => o.riderUser === user && o.status === 'delivered' &&
         ([...o.timeline].reverse().find(t => t.status === 'delivered')?.at || '') >= since);
       const rated = recent.filter(o => o.riderUser === user && o.rating?.rider).map(o => o.rating.rider);
       return {
         rating: rated.length ? Math.round(rated.reduce((a, b) => a + b, 0) / rated.length * 10) / 10 : null, ratings: rated.length,
+        pay: await riderMoney(user, r, recent),
         user, name: r.name || '', phone: r.phone || '', active: r.active !== false, createdAt: r.createdAt || null, lastLoginAt: r.lastLoginAt || null,
         status: riderStatus(r), statusNote: r.statusNote || '', self: r.createdBy === 'self',
         vehicle: VEHICLES[r.vehicle] || '', vehicleNo: r.vehicleNo || '', licence: r.licence || '', area: r.area || '', upi: r.upi || '',
@@ -2993,7 +3075,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         today: { delivered: done.length, cash: P.round2(done.filter(o => o.payment.method === 'cod').reduce((s, o) => s + o.total, 0)),
           earned: P.round2(done.reduce((s, o) => s + (o.riderPay || 0), 0)) },
       };
-    }).sort((a, b) => (b.status === 'pending') - (a.status === 'pending') || b.active - a.active || a.name.localeCompare(b.name));
+    })).then(rows => rows.sort((a, b) => (b.status === 'pending') - (a.status === 'pending') || b.active - a.active || a.name.localeCompare(b.name)));
   }
   async function riderOrThrow(user) {
     const r = await store.getStaff(String(user));

@@ -132,7 +132,8 @@ let histSkipPop = 0;    // our own history.go() calls, whose popstate is not a B
 let histRestoring = false;
 let drawerMode = 'cart';                      // cart | orders | track
 let pendingCheckout = false;
-let wish = store.get('krip.wish', []);             // products the customer hearted (wishlist), newest first
+let wish = store.get('krip.wish', []);
+let wishPrice = store.get('krip.wishPrice', {});    // price when each wishlist item was saved, to spot price drops             // products the customer hearted (wishlist), newest first
 let recents = store.get('krip.recent', []);        // recent searches, newest first
 let bought = store.get('krip.bought', []);         // products ordered on this device, newest first (Buy again)
 let addrLabel = store.get('krip.addrLabel', 'Home'); // what the current address is saved as: Home, Work or Other
@@ -1866,7 +1867,7 @@ function renderProfile() {
       ${wallet?.phone ? listRow('wallet', 'Kripfresh wallet', 'data-act="wallet-info"', `${inr(wallet.balance)} to spend`) : ''}
       ${CONFIG.referral ? listRow('gift', 'Invite friends', 'data-act="invite"', CONFIG.referral.referrer ? `Get ${inr(CONFIG.referral.referrer)} for each friend` : 'Share your code') : ''}
       ${bought.length ? listRow('reorder', 'Buy again', 'data-tab="again"', 'Items you ordered before') : ''}
-      ${listRow('heart', 'Your wishlist', 'data-page="wish"', wish.length ? plural(wish.length, 'item') : '')}
+      ${listRow('heart', 'Your wishlist', 'data-page="wish"', wish.length ? plural(wish.length, 'item') + (wishDrops().length ? ` · ${wishDrops().length} price drop${wishDrops().length === 1 ? '' : 's'}` : '') : '')}
       ${u ? listRow('edit', 'Edit profile', 'data-page="edit"') : ''}
     </section>
     <section class="plist"><h3>Other information</h3>
@@ -1946,16 +1947,25 @@ $('#askForm').addEventListener('submit', e => {
   toast(sf.whatsapp ? 'Opening WhatsApp…' : 'Opening your email…');
 });
 
+function wishDrops() {
+  let added = false;                                  // items saved before prices were tracked start from today's price
+  wish.forEach(id => { if (byId[id] && wishPrice[id] == null) { wishPrice[id] = byId[id].price; added = true; } });
+  if (added) store.set('krip.wishPrice', wishPrice);
+  return wish.map(id => byId[id]).filter(p => p && wishPrice[p.id] && p.price < wishPrice[p.id]);
+}
 function renderWish() {
   const list = wish.map(id => byId[id]).filter(Boolean);
+  const drops = wishDrops();
   $('#drawerBody').innerHTML = list.length
-    ? `<p class="muted small wish-note">${plural(list.length, 'item')} you saved. Tap ADD to put one in your cart.</p><div class="grid wish-grid">${list.map(p => card(p, { mini: true })).join('')}</div>`
+    ? `${drops.length ? `<div class="wish-drop"><b>Price dropped on ${plural(drops.length, 'item')}</b>${drops.map(p => `<span>${esc(p.name)}: <s>${inr(wishPrice[p.id])}</s> ${inr(p.price)}</span>`).join('')}</div>` : ''}<p class="muted small wish-note">${plural(list.length, 'item')} you saved. Tap ADD to put one in your cart.</p><div class="grid wish-grid">${list.map(p => card(p, { mini: true })).join('')}</div>`
     : emptyPanel(`<span class="empty-ic">${icon('heart', 'ic-xl')}</span>`, 'Your wishlist is empty', 'Tap the ♡ on any product to save it here for later.');
 }
 function toggleWish(id) {
   const on = !wish.includes(id);
   wish = on ? [id, ...wish] : wish.filter(x => x !== id);
   store.set('krip.wish', wish);
+  if (on && byId[id]) wishPrice[id] = byId[id].price; else delete wishPrice[id];
+  store.set('krip.wishPrice', wishPrice);
   $$(`[data-wish="${CSS.escape(id)}"]`).forEach(b => {
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', String(on));
@@ -2053,7 +2063,7 @@ document.addEventListener('submit', e => {
 });
 function forgetMe() {
   if (!confirm('Delete your cart, addresses, wishlist and login from this device?')) return;
-  ['krip.users', 'krip.session', 'krip.cart', 'krip.cartOrder', 'krip.wish', 'krip.recent', 'krip.addrs', 'krip.bought', 'krip.myOrders', 'krip.coupon']
+  ['krip.users', 'krip.session', 'krip.cart', 'krip.cartOrder', 'krip.wish', 'krip.wishPrice', 'krip.recent', 'krip.addrs', 'krip.bought', 'krip.myOrders', 'krip.coupon']
     .forEach(k => { try { localStorage.removeItem(k); } catch { /* storage blocked */ } });
   location.replace('/');
 }
