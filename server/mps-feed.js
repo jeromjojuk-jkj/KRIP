@@ -17,7 +17,11 @@ const ID_PREFIX = 'mps';
 const SHOP_NAME = 'Madhuram Pazhamudhir Solai';
 const round2 = n => Math.round(n * 100) / 100;
 // Products whose photo from the feed was poor: a cleaner photo is kept in the site's own assets.
-const OWN_PHOTOS = new Set(Object.keys(require('../data/mps-photos.json').ids || {}));
+// The address carries a short fingerprint of the file, so a replaced photo is not served from a day-old cache.
+const OWN_PHOTOS = new Map(Object.keys(require('../data/mps-photos.json').ids || {}).map(id => {
+  try { return [id, crypto.createHash('sha1').update(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'assets', 'products', `mps${id}.webp`))).digest('hex').slice(0, 8)]; }
+  catch { return [id, null]; }
+}).filter(([, v]) => v));
 const normName = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 /** The feed's item as Kripfresh product fields, or a reason it is not listed. */
@@ -42,7 +46,7 @@ function mapItem(item, deptIndex) {
   return {
     id: ID_PREFIX + Number(item.id), feedId: Number(item.id), name, dept, price: round2(price), mrp: round2(mrp),
     size: kg ? 'per kg' : '', kg, stock, barcodes, feedImg: image,
-    img: OWN_PHOTOS.has(String(Number(item.id))) ? `assets/products/mps${Number(item.id)}.webp`
+    img: OWN_PHOTOS.has(String(Number(item.id))) ? `assets/products/mps${Number(item.id)}.webp?v=${OWN_PHOTOS.get(String(Number(item.id)))}`
       : `api/mps-photos/${Number(item.id)}?v=${crypto.createHash('sha1').update(image).digest('hex').slice(0, 10)}`,
     feedUpdatedAt: String(item.updated_at || ''),
   };
