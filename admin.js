@@ -1058,7 +1058,22 @@
 
   // ---------- staff & roles: delivery riders ----------
   let riders = [];
+  let lbDays = 7;
+  async function loadLeaderboard() {
+    const box = $('#lbBody');
+    if (!box) return;
+    $$('#lbDays button').forEach(b => b.classList.toggle('on', Number(b.dataset.days) === lbDays));
+    try {
+      const { riders: rows } = await api(`/api/staff/riders/leaderboard?days=${lbDays}`);
+      box.innerHTML = rows.length ? `<ol class="lb-list">${rows.map((x, i) => `<li><span class="lb-rank">${i + 1}</span><b>${esc(x.name)}</b>
+        <span class="muted small">${x.deliveries} deliver${x.deliveries === 1 ? 'y' : 'ies'}${x.avgMins != null ? ` · ${x.avgMins} min on average` : ''}${x.rating ? ` · ★ ${x.rating} (${x.ratings})` : ''}${x.km ? ` · ${x.km} km` : ''}${x.problems ? ` · <span class="due-text">${x.problems} problem${x.problems === 1 ? '' : 's'}</span>` : ''}</span></li>`).join('')}</ol>
+        <p class="muted small">Average time is from taking the order to marking it delivered.</p>`
+        : '<p class="muted small">No deliveries by riders in this period.</p>';
+    } catch { box.innerHTML = ''; }
+  }
+  $('#lbDays')?.addEventListener('click', e => { const b = e.target.closest('[data-days]'); if (b) { lbDays = Number(b.dataset.days); loadLeaderboard(); } });
   async function loadRiders() {
+    loadLeaderboard();
     if (me?.role !== 'owner') { $('#riderPanel').hidden = true; return; }
     try {
       ({ riders } = await api('/api/staff/riders'));

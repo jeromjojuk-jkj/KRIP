@@ -344,7 +344,7 @@ function row(o) {
   return `
     <div class="orow ${open ? 'open' : ''}" role="listitem">
       <div class="orow-main" data-toggle="${esc(o.id)}">
-        <div class="c-id"><span class="cell-strong">${esc(o.id)}</span><span class="cell-sub">${fmtTime(o.createdAt)}</span></div>
+        <div class="c-id">${o.status === 'placed' ? `<label class="pick" title="Select"><input type="checkbox" data-pick="${esc(o.id)}" ${picked.has(o.id) ? 'checked' : ''} aria-label="Select ${esc(o.id)}" /></label>` : ''}<span class="cell-strong">${esc(o.id)}</span><span class="cell-sub">${fmtTime(o.createdAt)}</span></div>
         <div class="c-cust"><span class="cell-strong">${esc(o.customer.name)}</span><span class="cell-sub">${esc(o.address.areaName)} · ${esc(o.customer.phone)}${o.prefs?.cashFor ? ` · <b>Change for ${inr(o.prefs.cashFor)}</b>` : ''}</span></div>
         <div class="c-items cell-num">${o.items.filter(i => i.qty > 0).length} item${o.items.filter(i => i.qty > 0).length === 1 ? '' : 's'}<span class="cell-sub">${o.weightKg} kg</span></div>
         <div class="c-total"><span class="cell-strong cell-num">${inr(o.total)}</span><span class="cell-sub ${payCls}">${payLabel}</span></div>
@@ -356,6 +356,14 @@ function row(o) {
     </div>`;
 }
 
+const picked = new Set();   // new orders ticked for "Mark packed"
+function paintBulk() {
+  for (const id of picked) if (!orders.some(o => o.id === id && o.status === 'placed')) picked.delete(id);
+  const bar = $('#bulkBar');
+  if (!bar) return;
+  bar.hidden = !picked.size;
+  $('#bulkCount').textContent = `${picked.size} order${picked.size === 1 ? '' : 's'} selected`;
+}
 function renderOrders() {
   const list = search
     ? orders.filter(o => [o.id, o.customer.name, o.customer.phone].some(v => String(v).toLowerCase().includes(search)))
@@ -366,6 +374,7 @@ function renderOrders() {
     ? `<div class="orders-head" aria-hidden="true"><span>Order</span><span>Customer</span><span>Items</span><span>Total</span><span>Status</span><span>Next step</span><span></span></div>
        ${list.map(row).join('')}`
     : `<p class="empty-state">${empty}</p>`;
+  paintBulk();
 }
 
 async function orderAction(act, id, data = {}) {
@@ -495,6 +504,27 @@ function printInvoice(o) {
 }
 
 // Keep what is typed in the rider form across the list's automatic refresh.
+$('#orderList').addEventListener('change', e => {
+  const c = e.target.closest('[data-pick]');
+  if (!c) return;
+  if (c.checked) picked.add(c.dataset.pick); else picked.delete(c.dataset.pick);
+  paintBulk();
+});
+$('#bulkAll')?.addEventListener('click', () => {
+  orders.filter(o => o.status === 'placed').forEach(o => picked.add(o.id));
+  renderOrders();
+});
+$('#bulkClear')?.addEventListener('click', () => { picked.clear(); renderOrders(); });
+$('#bulkPack')?.addEventListener('click', async () => {
+  const ids = [...picked];
+  if (!ids.length || !window.confirm(`Mark ${ids.length} order${ids.length === 1 ? '' : 's'} as packed?`)) return;
+  try {
+    const r = await api('/api/staff/orders/bulk', { method: 'POST', body: { action: 'pack', ids } });
+    picked.clear();
+    toast(`${r.done.length} marked packed${r.skipped.length ? `; ${r.skipped.length} skipped (no longer new)` : ''}`);
+  } catch (err) { toast(err.message); }
+  loadOrders();
+});
 $('#orderList').addEventListener('input', e => {
   const el = e.target.closest('[data-rider]');
   const f = el && sending.get(el.dataset.id);
@@ -1448,6 +1478,7 @@ async function loadSellerHome() {
     $('#shLow').innerHTML = d.lowStock.length ? d.lowStock.map(p => `<div class="sh-order"><b>${esc(p.name)}</b>
         <span class="mp-left ${p.stock <= 0 ? 'out' : 'low'}">${p.stock <= 0 ? 'Out of stock' : `${p.stock}${p.kg ? ' kg' : ''} left`}</span></div>`).join('')
       : '<p class="muted small">Nothing running low. Set a stock quantity on a product to track it.</p>';
+    if ($('#lowAt') && document.activeElement !== $('#lowAt')) $('#lowAt').value = d.lowAt ?? 5;
   } catch (err) {
     toast(err.message);
   }
@@ -1617,7 +1648,45 @@ async function checkNewOrders() {
     alertKnown = ids;
   } catch { /* try again next time */ }
 }
+$('#lowAtForm')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    const r = await api('/api/seller/stock-alerts', { method: 'PUT', body: { lowAt: $('#lowAt').value.trim() === '' ? null : Number($('#lowAt').value) } });
+    toast(`You'll be told when a product has ${r.lowAt} or fewer left`);
+    stockKnown = null; checkStock();
+    loadSellerHome();
+  } catch (err) { toast(err.message); }
+});
+// Stock alerts: tell the store (sound, pop-up, phone notification) the moment a product runs low or sells out.
+let stockKnown = null;
+async function checkStock() {
+  if (!me || me.role !== 'seller') return;
+  try {
+    const r = await api('/api/seller/stock-alerts');
+    const now = new Map([...r.out.map(p => [`o:${p.id}`, `${p.name} is out of stock`]), ...r.low.map(p => [`l:${p.id}`, `${p.name}: only ${p.stock}${p.kg ? ' kg' : ''} left`])]);
+    const tag = $('#stockTag');
+    if (tag) { tag.hidden = !(r.out.length + r.low.length); tag.textContent = `${r.out.length + r.low.length} stock alert${r.out.length + r.low.length === 1 ? '' : 's'}`; }
+    if (stockKnown) {
+      const fresh = [...now].filter(([k]) => !stockKnown.has(k)).map(([, v]) => v);
+      if (fresh.length) {
+        ring();
+        const text = fresh.length === 1 ? fresh[0] : `${fresh.length} products are running low or out of stock`;
+        toast(text);
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          navigator.serviceWorker?.ready.then(w => w.showNotification('Kripfresh: stock alert', { body: text, tag: 'krip-stock' }))
+            .catch(() => { try { new Notification('Kripfresh: stock alert', { body: text, tag: 'krip-stock' }); } catch { /* not supported */ } });
+        }
+      }
+    }
+    stockKnown = new Set(now.keys());
+  } catch { /* try again next time */ }
+}
+let stockAlertTimer = null;
 function startOrderAlerts() {
+  clearInterval(stockAlertTimer);
+  stockKnown = null;
+  checkStock();
+  stockAlertTimer = setInterval(checkStock, 60000);
   clearInterval(alertTimer);
   alertKnown = null;
   paintAlertBtn();

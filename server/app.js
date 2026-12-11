@@ -481,6 +481,35 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       earned: P.round2(mine.filter(o => o.referral.paidAt).reduce((s, o) => s + (o.referral.referrer || 0), 0)) };
   });
 
+  // The customer's history across their orders: totals, money saved and the things they buy most.
+  route('POST', '/api/my/summary', async ({ body, ip }) => {
+    if (!await limits.hit('wallet', ip)) throw new HttpError(429, 'Please wait a few minutes and try again');
+    const phones = [...new Set(await walletPhones(body.proofs))];
+    const phone = phones.includes(String(body.phone || '')) ? String(body.phone) : phones[0];
+    if (!phone) return { phone: null };
+    const mine = (await store.recentOrders(5000)).filter(o => o.customer.phone === phone && I.counted(o));
+    const items = new Map();
+    let saved = 0;
+    for (const o of mine) {
+      saved += o.discount?.total || 0;
+      for (const i of o.items.filter(x => x.qty > 0)) {
+        const mrp = i.mrp || catalog.products.get(i.id)?.mrp;
+        if (mrp && i.price && mrp > i.price) saved += (mrp - i.price) * i.qty;
+        const e = items.get(i.id) || { id: i.id, name: i.name, qty: 0, orders: 0 };
+        e.qty += i.qty; e.orders += 1;
+        items.set(i.id, e);
+      }
+    }
+    const spent = P.round2(mine.reduce((s, o) => s + (o.total || 0), 0));
+    const months = mine.length ? Math.max(1, Math.round((Date.now() - Date.parse(mine[mine.length - 1].createdAt)) / (30 * 864e5))) : 1;
+    return {
+      phone, orders: mine.length, delivered: mine.filter(o => o.status === 'delivered').length, spent, saved: P.round2(saved),
+      since: mine.length ? mine[mine.length - 1].createdAt : null, perMonth: P.round2(spent / months),
+      favourites: [...items.values()].sort((a, b) => b.orders - a.orders || b.qty - a.qty).slice(0, 6)
+        .map(f => ({ ...f, inShop: catalog.products.has(f.id) })),
+    };
+  });
+
   route('POST', '/api/wallet', async ({ body, ip }) => {
     if (!await limits.hit('wallet', ip)) throw new HttpError(429, 'Please wait a few minutes and try again');
     const phones = [...new Set(await walletPhones(body.proofs))];
@@ -985,8 +1014,35 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     createdAt: r.createdAt, geo: r.geo || null, paused: Boolean(r.paused), commission: r.commission ? commissionText(r.commission) : null, hours: M.validHours(r.hours), openNow: M.isOpen(r), feed: Boolean(r.feed), autoMade: Boolean(r.autoMade || r.fee?.note === 'Product feed'),
   });
 
+  // A store's own "warn me at" stock level; the shop-wide level until it sets one.
+  const storeLowAt = async r => (Number.isFinite(r?.lowStock) ? r.lowStock : lowLimit(await settings()));
+  const isLow = (p, at) => p.stock !== null && p.stock !== undefined && p.stock <= at;
+  route('GET', '/api/seller/stock-alerts', async ({ staff }) => {
+    const r = await sellerRecord(staff.user);
+    const at = await storeLowAt(r);
+    const out = await store.outOfStock();
+    const mine = (await store.listProducts()).filter(p => p.seller === staff.user && p.review !== 'rejected').map(p => productView(p, out));
+    return {
+      lowAt: at, own: Number.isFinite(r.lowStock),
+      out: mine.filter(p => !p.inStock).map(p => ({ id: p.id, name: p.name })).slice(0, 100),
+      low: mine.filter(p => p.inStock && isLow(p, at)).map(p => ({ id: p.id, name: p.name, stock: p.stock, kg: p.kg })).slice(0, 100),
+    };
+  }, { staff: 'seller' });
+  route('PUT', '/api/seller/stock-alerts', async ({ body, staff }) => {
+    const r = await sellerRecord(staff.user);
+    if (body.lowAt === null || body.lowAt === '') delete r.lowStock;
+    else {
+      const n = Number(body.lowAt);
+      if (!Number.isInteger(n) || n < 0 || n > 1000) throw new HttpError(400, 'Use a whole number from 0 to 1000');
+      r.lowStock = n;
+    }
+    await store.putStaff(staff.user, r);
+    return { lowAt: await storeLowAt(r) };
+  }, { staff: 'seller' });
+
   route('GET', '/api/seller/dashboard', async ({ staff }) => {
     const r = await sellerRecord(staff.user);
+    const lowAt = await storeLowAt(r);
     const out = await store.outOfStock();
     const mine = (await store.listProducts()).filter(p => p.seller === staff.user).map(p => productView(p, out));
     const orders = (await store.recentOrders(400)).filter(o => o.status !== 'awaiting_payment' && o.items.some(i => i.seller === staff.user && i.qty > 0));
@@ -1003,7 +1059,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         toPrepare: orders.filter(o => ['placed', 'packed'].includes(o.status) && !o.ready?.[staff.user]).length,
         salesMonth: P.round2(orders.filter(o => o.createdAt.slice(0, 7) === month && o.status !== 'cancelled').reduce((s, o) => s + mySum(o), 0)),
       },
-      lowStock: mine.filter(p => p.stock !== null && p.stock !== undefined && p.stock <= 5)
+      lowAt,
+      lowStock: mine.filter(p => isLow(p, lowAt))
         .map(p => ({ id: p.id, name: p.name, stock: p.stock, kg: p.kg })).slice(0, 10),
       recent: orders.slice(0, 5).map(o => sellerOrderView(o, staff.user)),
       insights: sellerInsights(orders, staff.user),
@@ -1015,7 +1072,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         const kept = y.filter(o => o.status !== 'cancelled');
         return { day: from, orders: kept.length, cancelled: y.length - kept.length, sales: P.round2(kept.reduce((s, o) => s + mySum(o), 0)),
           problems: y.filter(o => o.problem && (o.problem.items || []).some(id => o.items.some(i => i.id === id && i.seller === staff.user))).length,
-          lowStock: mine.filter(p => p.stock !== null && p.stock !== undefined && p.stock <= 5).length, outOfStock: mine.filter(p => !p.inStock).length };
+          lowStock: mine.filter(p => isLow(p, lowAt)).length, outOfStock: mine.filter(p => !p.inStock).length };
       })(),
       quality: (await storePerformance())[staff.user] || null,
       reviews: await (async () => {
@@ -1524,6 +1581,21 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     O.setStatus(o, 'packed', `Packed by ${staff.user}`);
     await store.putOrder(o);
     return { order: O.staffView(o, staff.role) };
+  }, { staff: 'any' });
+
+  route('POST', '/api/staff/orders/bulk', async ({ body, staff }) => {
+    const ids = [...new Set(Array.isArray(body.ids) ? body.ids.map(String) : [])].slice(0, 50);
+    if (!ids.length) throw new HttpError(400, 'Choose at least one order');
+    if (body.action !== 'pack') throw new HttpError(400, 'Unknown action');
+    const done = [], skipped = [];
+    for (const id of ids) {
+      const o = await store.getOrder(id).catch(() => null);
+      if (!o || o.status !== 'placed') { skipped.push(id); continue; }
+      O.setStatus(o, 'packed', `Packed by ${staff.user}`);
+      await store.putOrder(o);
+      done.push(id);
+    }
+    return { done, skipped };
   }, { staff: 'any' });
 
   // Change an item's quantity on a new order (− / +): e.g. only one of two packs in stock. The delivery charge
@@ -3053,6 +3125,27 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const entry = { at, due: due.amount, amount: P.round2(got), orders: due.orders.length, by: staff.user, ...(short > 0.5 ? { short, note } : {}) };
     await store.putStaff(params.user, { ...r, cashLog: [entry, ...(r.cashLog || [])].slice(0, 200) });
     return { riders: await riderList() };
+  }, { staff: 'owner' });
+
+  route('GET', '/api/staff/riders/leaderboard', async ({ query }) => {
+    const days = [1, 7, 30].includes(Number(query.get('days'))) ? Number(query.get('days')) : 7;
+    const since = new Date(Date.now() - days * 864e5).toISOString();
+    const riders = Object.entries(await store.listStaff()).filter(([, r]) => r.role === ROLES.rider);
+    const done = (await store.ordersSince(new Date(Date.parse(since) - 864e5).toISOString())).filter(o => o.riderUser && o.status === 'delivered');
+    const at = (o, s) => [...o.timeline].reverse().find(t => t.status === s)?.at || null;
+    const rows = riders.map(([user, r]) => {
+      const mine = done.filter(o => o.riderUser === user && (at(o, 'delivered') || '') >= since);
+      const mins = mine.map(o => (Date.parse(at(o, 'delivered')) - Date.parse(at(o, 'picked_up') || at(o, 'delivered'))) / 60000).filter(m => m >= 0 && m < 600);
+      const rated = mine.map(o => o.rating?.rider).filter(Boolean);
+      return {
+        user, name: r.name || user, deliveries: mine.length,
+        avgMins: mins.length ? Math.round(mins.reduce((a, b) => a + b, 0) / mins.length) : null,
+        rating: rated.length ? Math.round(rated.reduce((a, b) => a + b, 0) / rated.length * 10) / 10 : null, ratings: rated.length,
+        km: P.round2(mine.reduce((s, o) => s + (o.delivery?.km || 0), 0)),
+        problems: mine.filter(o => o.problem).length,
+      };
+    }).filter(x => x.deliveries).sort((a, b) => b.deliveries - a.deliveries || (a.avgMins ?? 1e9) - (b.avgMins ?? 1e9));
+    return { days, riders: rows };
   }, { staff: 'owner' });
 
   async function riderList() {

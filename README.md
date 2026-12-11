@@ -110,6 +110,10 @@ Kripfresh connects nearby supermarkets. Customers see **one list of products**; 
 - **Monthly accounts:** under the daily report, pick a month to see money in (online, cash, wallet, refunds), Kripfresh's share (commission and delivery charges less discounts and rider pay), what stores earned and were paid, and sales by store. CSV and print.
 - **Rider pay ledger:** each rider's pay earned, paid and due shows in Delivery riders; **Record pay** saves a payment with its UPI or bank reference. Riders see what is due and what they have been paid on the Done tab.
 - **What customers say:** the seller portal home shows the stars and comments from orders that contained the store's products (first names only).
+- **Store stock alerts:** each store sets "warn me when stock is at or below" on its home page. The seller portal checks every minute and rings, shows a pop-up and a phone notification when a product runs low or sells out.
+- **Your Kripfresh (shop profile):** orders, money spent and saved, and the products the customer buys most, with ADD buttons. Worked out only from orders placed on that phone.
+- **Rider leaderboard:** under Delivery riders, today / 7 days / 30 days: deliveries, average minutes from pickup to delivery, rating, km and problems.
+- **Pack several orders at once:** tick new orders (or "Select all new") in Orders and press **Mark packed**.
 - **Price drops on the wishlist:** the shop remembers the price when an item is saved and shows which wishlist items are now cheaper.
 - **Store performance:** each store's entry in Sellers shows its last 30 days: orders, delivered, cancelled (%), orders with items missing, typical time to get ready, and the customers' average rating.
 - **If an item is not available:** at checkout the customer picks **Call me**, **Send a similar item** or **Leave it out and refund**. The store and the admin see it on the order.

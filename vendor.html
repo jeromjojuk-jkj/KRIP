@@ -114,7 +114,8 @@
         <section class="panel sh-panel"><div class="panel-head"><h2>Customers asked for</h2><button type="button" class="link-btn" data-goto="products">Products</button></div><div id="shWanted"></div></section>
         <section class="panel sh-panel"><div class="panel-head"><h2>What customers say</h2></div><div id="shReviews"></div></section>
         <section class="panel sh-panel"><div class="panel-head"><h2>Recent orders</h2><button type="button" class="link-btn" data-goto="sorders">All orders</button></div><div id="shRecent"></div></section>
-        <section class="panel sh-panel"><div class="panel-head"><h2>Low stock</h2><button type="button" class="link-btn" data-goto="products">Products</button></div><div id="shLow"></div></section>
+        <section class="panel sh-panel"><div class="panel-head"><h2>Low stock</h2><button type="button" class="link-btn" data-goto="products">Products</button></div><div id="shLow"></div>
+          <form class="low-at" id="lowAtForm"><label for="lowAt">Warn me when stock is at or below</label><input id="lowAt" class="input input-sm" type="number" min="0" max="1000" step="1" inputmode="numeric" /><button type="submit" class="btn btn-sm btn-secondary">Save</button></form></section>
         <section class="panel sh-panel sh-help"><div class="panel-head"><h2>Need help?</h2></div>
           <p class="muted small">Questions about orders, payouts or your account: contact the shop.</p>
           <a class="link-btn" href="/seller">Selling on Kripfresh: how it works</a></section>
@@ -228,6 +229,10 @@
           <svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>
         </button>
       </div>
+      <div class="bulk-bar" id="bulkBar" hidden><span id="bulkCount"></span>
+        <button type="button" class="btn btn-sm btn-primary" id="bulkPack">Mark packed</button>
+        <button type="button" class="btn btn-sm btn-secondary" id="bulkAll">Select all new</button>
+        <button type="button" class="btn btn-sm btn-secondary" id="bulkClear">Clear</button></div>
       <div class="orders" id="orderList" role="list"></div>
     </section>
 

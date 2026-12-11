@@ -207,6 +207,10 @@
           <svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>
         </button>
       </div>
+      <div class="bulk-bar" id="bulkBar" hidden><span id="bulkCount"></span>
+        <button type="button" class="btn btn-sm btn-primary" id="bulkPack">Mark packed</button>
+        <button type="button" class="btn btn-sm btn-secondary" id="bulkAll">Select all new</button>
+        <button type="button" class="btn btn-sm btn-secondary" id="bulkClear">Clear</button></div>
       <div class="orders" id="orderList" role="list"></div>
     
     </section>
@@ -636,6 +640,8 @@
         <div class="panel-head"><h2>Delivery riders</h2><button type="button" class="btn btn-sm btn-primary" id="riderAdd">+ Add a rider</button></div>
         <p class="muted small pad">Riders register themselves at the rider link below (or you add them here), and you approve each one. Approved riders see orders ready to go out, take one, call the customer or open the map, and mark it delivered with the cash collected. Customers see the rider's name and phone once the order is on the way.</p>
         <div class="table-wrap"><table class="dtable" id="riderTable"></table></div>
+        <div class="lb-head"><h3>Leaderboard</h3><div class="seg" id="lbDays" aria-label="Period"><button type="button" data-days="1">Today</button><button type="button" class="on" data-days="7">7 days</button><button type="button" data-days="30">30 days</button></div></div>
+        <div id="lbBody" class="pad"></div>
       </div>
       <div class="roles">
         <div class="role-card"><b>Admin</b><span>Everything in this portal: orders, products, sellers, money, marketing and settings.</span></div>

@@ -709,3 +709,5 @@ button.promise-card:hover { border-color: var(--brand); }
 .rate-sub{margin:12px 0 4px;font-weight:600}
 .stars-sm .star{font-size:1.5rem}
 .wish-drop{margin:0 4px 10px;padding:10px 12px;border-radius:12px;background:#e8f7ee;color:#11633a;display:flex;flex-direction:column;gap:2px;font-size:.88rem}.wish-drop b{font-size:.95rem}.wish-drop s{color:#888}
+.my-sum{margin:12px 0;padding:14px;border-radius:14px;background:#fff;border:1px solid var(--line,#e6ebe8)}.my-sum h3{margin:0 0 10px;font-size:1rem}.my-sum h4{margin:12px 0 6px;font-size:.9rem}
+.my-sum-row{display:flex;gap:10px}.my-sum-row div{flex:1;padding:10px;border-radius:10px;background:#f2faf5;text-align:center}.my-sum-row b{display:block;font-size:1.05rem}.my-sum-row small{color:#5b6b63}

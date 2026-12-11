@@ -1207,6 +1207,24 @@ const cartArt = () => (deptById.veg ? `<img class="empty-art" src="${esc(deptByI
 
 // Kripfresh wallet: store credit from refunds. Proved by this phone's earlier orders (id + token).
 let wallet = null;
+let mySummary = null;   // the customer's totals and favourites, from their own orders
+async function loadSummary() {
+  if (!ONLINE || !myOrders.length) return;
+  try {
+    mySummary = await api('/api/my/summary', { method: 'POST', body: { proofs: myOrders.slice(0, 30), phone: user()?.phone || '' } });
+    if ($('#drawer').classList.contains('open') && drawerMode === 'profile') renderDrawer();
+  } catch { /* optional */ }
+}
+function summaryHtml() {
+  const s = mySummary;
+  if (!s?.orders || !user() || s.phone !== user().phone) return '';
+  const fav = s.favourites.filter(f => f.inShop && byId[f.id]);
+  return `<section class="my-sum"><h3>Your Kripfresh</h3>
+    <div class="my-sum-row"><div><b>${s.orders}</b><small>order${s.orders === 1 ? '' : 's'}</small></div><div><b>${inr(Math.round(s.spent))}</b><small>spent</small></div>${s.saved >= 1 ? `<div><b>${inr(Math.round(s.saved))}</b><small>saved</small></div>` : ''}</div>
+    <p class="muted small">Ordering since ${new Date(s.since).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}${Date.now() - Date.parse(s.since) > 45 * 864e5 ? ` · about ${inr(Math.round(s.perMonth))} a month` : ''}</p>
+    ${fav.length ? `<h4>You buy these most</h4><div class="grid wish-grid">${fav.slice(0, 4).map(f => card(byId[f.id], { mini: true })).join('')}</div>` : ''}
+  </section>`;
+}
 let useWallet = true;
 function showWallet() {
   if (!wallet) return;
@@ -1860,6 +1878,7 @@ function renderProfile() {
       <button type="button" class="pf-tile" data-page="help">${icon('headset')}<span>Help &amp; support</span></button>
       <button type="button" class="pf-tile" data-page="wish">${icon('heart')}<span>Your wishlist</span></button>
     </div>
+    ${summaryHtml()}
     ${canInstall() ? `<button type="button" class="pf-banner" data-act="install">${icon('download')}<span><b>Install the Kripfresh app</b><small>Order in two taps from your home screen</small></span>${icon('chevron-right', 'ic-sm')}</button>` : ''}
     <section class="plist"><h3>Your information</h3>
       ${listRow('pin', 'Address book', 'data-page="addresses"', area ? esc(`${addrLabel}: ${withArea(addrLine, area)}`) : 'Add where we deliver')}
@@ -2903,6 +2922,7 @@ setInterval(rotateHint, 2600);
   returnFromPayment();
   pickUpReferral();
   loadWallet();
+  loadSummary();
   setTimeout(offerInstall, 2000);
   // First visit: ask for the address once and try to detect it (the browser asks the customer's permission).
   if (!addressReady() && !store.get('krip.locAsked', false)) {
