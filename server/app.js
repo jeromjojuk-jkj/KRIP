@@ -403,6 +403,39 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return { merchandise, ...quoteForCustomer(q), discount, ...(couponError ? { couponError } : {}) };
   });
 
+  // ---------- Kripfresh wallet: store credit (refunds, goodwill) kept per mobile number ----------
+  // The shop has no customer passwords, so spending needs proof: the id and private token of an earlier order
+  // placed with that number (only the customer's own phone has them).
+  const walletKey = phone => `wallet:${phone}`;
+  const walletOf = async phone => (await store.kvGet(walletKey(phone))) || { balance: 0, log: [] };
+  async function walletMove(phone, amount, why, extra = {}) {
+    const w = await walletOf(phone);
+    const balance = P.round2(w.balance + amount);
+    if (balance < -0.009) throw new HttpError(409, 'Not enough in the wallet');
+    const next = { balance, log: [{ at: new Date().toISOString(), amount: P.round2(amount), why, ...extra }, ...(w.log || [])].slice(0, 100) };
+    await store.kvSet(walletKey(phone), next);
+    return next;
+  }
+  async function walletPhones(proofs) {
+    const list = Array.isArray(proofs) ? proofs.slice(0, 30) : [];
+    const found = await Promise.all(list.map(({ id, token } = {}) => customerOrder(id, token).catch(() => null)));
+    return found.filter(Boolean).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(o => o.customer.phone);
+  }
+  route('POST', '/api/wallet', async ({ body, ip }) => {
+    if (!await limits.hit('wallet', ip)) throw new HttpError(429, 'Please wait a few minutes and try again');
+    const phones = [...new Set(await walletPhones(body.proofs))];
+    const phone = phones.includes(String(body.phone || '')) ? String(body.phone) : phones[0];
+    if (!phone) return { phone: null, balance: 0, log: [] };
+    const w = await walletOf(phone);
+    return { phone, balance: w.balance, log: (w.log || []).slice(0, 20) };
+  });
+  const returnWallet = async (o, why) => {
+    if (o.walletUsed && !o.walletReturned) {
+      await walletMove(o.customer.phone, o.walletUsed, why, { order: o.id });
+      o.walletReturned = new Date().toISOString();
+    }
+  };
+
   route('POST', '/api/orders', async ({ body, ip, req }) => {
     if (!await limits.hit('order', ip)) throw new HttpError(429, 'Too many orders from this connection, please wait a minute');
     const customer = O.validCustomer(body.customer);
@@ -427,10 +460,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       }
     }
     const tip = 0; // no rider tips (orders from before may still carry one)
-    const method = body.payment;
+    let method = body.payment;
     if (method !== 'cod' && method !== 'online') throw new HttpError(400, 'Choose how you want to pay');
-    if (method === 'online' && !payments) throw new HttpError(400, 'Online payment is not available. Please choose cash on delivery.');
-    if (method === 'cod' && !codOn(await settings())) throw new HttpError(400, 'Cash on delivery is not available right now. Please pay online.');
 
     const merchandise = merchandiseOf(items);
     const weightKg = weightOf(items);
@@ -438,11 +469,20 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const q = await quoter.quote({ areaId: address.areaId, merchandise, km });
     const { discount, couponError } = await discountOn(merchandise, body.coupon, customer.phone);
     if (couponError) throw new HttpError(400, couponError, { couponError });
-    const total = P.round2(merchandise - discount.total + q.deliveryCharge + tip);
-    if (body.expectedTotal !== undefined && Math.abs(Number(body.expectedTotal) - total) > 0.009) {
-      throw new HttpError(409, `Prices have changed. Your new total is ₹${total}. Please check your cart.`, { total });
+    const fullTotal = P.round2(merchandise - discount.total + q.deliveryCharge + tip);
+    if (body.expectedTotal !== undefined && Math.abs(Number(body.expectedTotal) - fullTotal) > 0.009) {
+      throw new HttpError(409, `Prices have changed. Your new total is ₹${fullTotal}. Please check your cart.`, { total: fullTotal });
     }
-    const prefs = O.validPrefs(body, method, total);
+    let walletUsed = 0;
+    if (body.useWallet) {
+      if (!(await walletPhones(body.proofs)).includes(customer.phone)) throw new HttpError(403, 'The wallet can be used only from the phone that ordered with this number before');
+      walletUsed = P.round2(Math.min((await walletOf(customer.phone)).balance, fullTotal));
+    }
+    const total = P.round2(fullTotal - walletUsed);
+    if (total <= 0) method = 'wallet';
+    if (method === 'online' && !payments) throw new HttpError(400, 'Online payment is not available. Please choose cash on delivery.');
+    if (method === 'cod' && !codOn(await settings())) throw new HttpError(400, 'Cash on delivery is not available right now. Please pay online.');
+    const prefs = O.validPrefs(body, method === 'wallet' ? 'online' : method, total);
     const slot = await validSlot(body.slot);
     const minOrder = Number((await settings()).minOrder) || 0;
     if (minOrder && merchandise < minOrder) throw new HttpError(409, `The minimum order is ₹${minOrder}. Add ₹${P.round2(minOrder - merchandise)} more to order.`, { minOrder });
@@ -452,16 +492,19 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       id: O.orderIdFor(await store.nextOrderNumber()), token: O.newToken(), createdAt: now,
       status: method === 'online' ? 'awaiting_payment' : 'placed',
       customer, address, items, merchandise, weightKg, tip, total, prefs, ...(slot ? { slot } : {}), ...(discount.total || discount.coupon ? { discount } : {}),
+      ...(walletUsed ? { walletUsed } : {}),
       delivery: {
         charge: q.deliveryCharge, paidDelivery: q.paidDelivery, free: q.free, courierCost: q.courierCost,
         storeFee: q.storeFee, km: q.area.km,
         stores: [...new Set(items.map(i => i.seller))].map(u => ({ user: u, name: items.find(i => i.seller === u).sellerName || u, km: market.reach(u, area).km })),
       },
-      payment: { method, status: method === 'cod' ? 'cod_due' : 'pending' },
+      payment: method === 'wallet' ? { method: 'cod', status: 'cod_collected', collectedAt: now, collectedBy: 'wallet', handedAt: now, wallet: true }
+        : { method, status: method === 'cod' ? 'cod_due' : 'pending' },
       timeline: [{ status: method === 'online' ? 'awaiting_payment' : 'placed', at: now }],
     };
     let payment = null;
     if (method === 'online') payment = await startOnlinePayment(o, req);
+    if (walletUsed) await walletMove(customer.phone, -walletUsed, 'Used for an order', { order: o.id });
     await store.putOrder(o);
     await moveStock(o.items, -1, { reason: 'Sold', order: o.id });
     if (discount.coupon) { // count the use (for the usage limit and the admin's numbers)
@@ -510,6 +553,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (!['awaiting_payment', 'placed'].includes(o.status)) throw new HttpError(409, 'This order is already being packed and can no longer be cancelled here. Please call the shop.');
     O.setStatus(o, 'cancelled', 'Cancelled by customer');
     if (o.payment.status === 'paid') o.payment.status = 'refund_due';
+    await returnWallet(o, 'Order cancelled: wallet amount returned');
     await store.putOrder(o);
     await moveStock(o.items, 1, { reason: 'Cancelled by the customer', order: o.id });
     return { order: O.customerView(o) };
@@ -895,6 +939,16 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       recent: orders.slice(0, 5).map(o => sellerOrderView(o, staff.user)),
       insights: sellerInsights(orders, staff.user),
       wanted: (await wantedList(new Set(mine.map(p => p.master || p.id)))).slice(0, 10).map(w => ({ name: w.name, asks: w.asks, inStockNow: w.inStockNow })),
+      yesterday: (() => {
+        const to = new Date(`${OF.todayIST()}T00:00:00+05:30`).toISOString();
+        const from = new Date(Date.parse(to) - 864e5).toISOString();
+        const y = orders.filter(o => o.createdAt >= from && o.createdAt < to);
+        const kept = y.filter(o => o.status !== 'cancelled');
+        return { day: from, orders: kept.length, cancelled: y.length - kept.length, sales: P.round2(kept.reduce((s, o) => s + mySum(o), 0)),
+          problems: y.filter(o => o.problem && (o.problem.items || []).some(id => o.items.some(i => i.id === id && i.seller === staff.user))).length,
+          lowStock: mine.filter(p => p.stock !== null && p.stock !== undefined && p.stock <= 5).length, outOfStock: mine.filter(p => !p.inStock).length };
+      })(),
+      quality: (await storePerformance())[staff.user] || null,
     };
   }, { staff: 'seller' });
 
@@ -1476,6 +1530,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (FINAL.includes(o.status)) throw new HttpError(409, 'This order is already finished');
     O.setStatus(o, 'cancelled', String(body.reason || `Cancelled by ${staff.user}`).slice(0, 200));
     if (o.payment.status === 'paid') o.payment.status = 'refund_due';
+    await returnWallet(o, 'Order cancelled: wallet amount returned');
     await store.putOrder(o);
     await moveStock(o.items, 1, { reason: 'Order cancelled', order: o.id, by: staff.user });
     return { order: O.staffView(o, staff.role) };
@@ -1768,13 +1823,23 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }, { staff: 'owner' });
 
   /** Each store's last 30 days: orders, how many were delivered, cancelled or short, how fast it got ready, and ratings. */
+  // Quality score out of 100 over the last 30 days: starts at 100 and loses points for cancelled orders,
+  // missing items and problem reports; ratings move it up or down. Null until a store has 5 orders.
+  function qualityScore(s) {
+    if (s.orders < 5) return null;
+    const pct = n => (n / s.orders) * 100;
+    const stars = s.stars.length ? s.stars.reduce((a, b) => a + b, 0) / s.stars.length : null;
+    let score = 100 - pct(s.cancelled) - pct(s.short) * 0.7 - pct(s.problems) * 1.5 + (stars === null ? 0 : (stars - 4) * 8);
+    return Math.max(0, Math.min(100, Math.round(score)));
+  }
   async function storePerformance() {
     const since = new Date(Date.now() - 30 * 864e5).toISOString();
     const by = {};
     for (const o of await store.ordersSince(since)) {
       if (o.status === 'awaiting_payment') continue;
       for (const user of new Set(o.items.map(i => i.seller))) {
-        const s = (by[user] ||= { orders: 0, delivered: 0, cancelled: 0, short: 0, readyMins: [], stars: [] });
+        const s = (by[user] ||= { orders: 0, delivered: 0, cancelled: 0, short: 0, readyMins: [], stars: [], problems: 0 });
+        if (o.problem && (o.problem.items || []).some(id => o.items.some(i => i.id === id && i.seller === user))) s.problems += 1;
         s.orders += 1;
         if (o.status === 'delivered') s.delivered += 1;
         if (o.status === 'cancelled') s.cancelled += 1;
@@ -1788,7 +1853,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       orders: s.orders, delivered: s.delivered, cancelled: s.cancelled, short: s.short,
       cancelRate: s.orders ? Math.round(s.cancelled / s.orders * 100) : 0,
       readyMins: s.readyMins.length ? Math.round(s.readyMins.sort((a, b) => a - b)[Math.floor(s.readyMins.length / 2)]) : null,
-      rating: avg(s.stars), ratings: s.stars.length,
+      rating: avg(s.stars), ratings: s.stars.length, problems: s.problems,
+      score: qualityScore(s),
     }]));
   }
 
@@ -2300,10 +2366,12 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const o = await findOrder(params.id);
     const due = o.payment.status === 'refund_due' || (o.payment.refundDue && !o.payment.refundedAt);
     if (!due) throw new HttpError(409, 'No refund is due on this order');
+    const amount = o.payment.status === 'refund_due' ? o.total : o.payment.refundDue;
+    if (body.wallet) await walletMove(o.customer.phone, amount, 'Refund', { order: o.id, by: staff.user });
     if (o.payment.status === 'refund_due') o.payment.status = 'refunded';
     o.payment.refundedAt = new Date().toISOString();
     o.payment.refundedBy = staff.user;
-    o.payment.refundRef = String(body.ref || '').trim().slice(0, 60);
+    o.payment.refundRef = body.wallet ? 'Kripfresh wallet' : String(body.ref || '').trim().slice(0, 60);
     await store.putOrder(o);
     return { order: O.staffView(o, staff.role) };
   }, { staff: 'owner' });
@@ -2311,9 +2379,13 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   route('POST', '/api/staff/orders/:id/problem/resolve', async ({ params, body, staff }) => {
     const o = await findOrder(params.id);
     if (!o.problem) throw new HttpError(404, 'No problem was reported on this order');
-    const resolution = String(body.resolution ?? '').replace(/\s+/g, ' ').trim();
+    let resolution = String(body.resolution ?? '').replace(/\s+/g, ' ').trim();
+    const credit = P.round2(Number(body.credit) || 0);
+    if (credit < 0 || credit > Math.max(o.total + (o.walletUsed || 0), 1)) throw new HttpError(400, 'The wallet credit can be up to the order total');
+    if (!resolution && credit) resolution = `Added ₹${credit.toLocaleString('en-IN')} to your Kripfresh wallet`;
     if (!resolution) throw new HttpError(400, 'Say what you did (the customer sees it)');
     if (resolution.length > 300) throw new HttpError(400, 'Keep it under 300 characters');
+    if (credit) await walletMove(o.customer.phone, credit, `For a problem with order ${o.id}`, { order: o.id, by: staff.user });
     Object.assign(o.problem, { status: 'resolved', resolution, resolvedAt: new Date().toISOString(), resolvedBy: staff.user });
     await store.putOrder(o);
     return { order: O.staffView(o, staff.role) };
@@ -2342,7 +2414,18 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       orders: orders.slice(0, 50).map(o => ({ id: o.id, createdAt: o.createdAt, status: O.LABELS[o.status], total: o.total,
         items: o.items.filter(i => i.qty > 0).length, payment: o.payment.method === 'online' ? 'Online' : 'Cash' })),
       notes: Array.isArray(note) ? note : [],
+      wallet: await (async () => { const w = await walletOf(phone); return { balance: w.balance, log: (w.log || []).slice(0, 20) }; })(),
     };
+  }, { staff: 'owner' });
+  route('POST', '/api/staff/customers/:phone/wallet', async ({ params, body, staff }) => {
+    const phone = String(params.phone).replace(/\D/g, '').slice(-10);
+    if (!/^[6-9]\d{9}$/.test(phone)) throw new HttpError(400, 'Not a mobile number');
+    const amount = P.round2(Number(body.amount));
+    if (!Number.isFinite(amount) || !amount || Math.abs(amount) > 10000) throw new HttpError(400, 'Enter an amount up to ₹10,000 (minus to take credit back)');
+    const why = String(body.why ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!why) throw new HttpError(400, 'Say why (the customer sees it)');
+    const w = await walletMove(phone, amount, why, { by: staff.user, ...(body.order ? { order: String(body.order).slice(0, 20) } : {}) });
+    return { wallet: { balance: w.balance, log: w.log.slice(0, 20) } };
   }, { staff: 'owner' });
   route('POST', '/api/staff/customers/:phone/notes', async ({ params, body, staff }) => {
     const phone = String(params.phone).replace(/\D/g, '').slice(-10);

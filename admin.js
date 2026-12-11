@@ -481,6 +481,7 @@
   });
 
   /** A customer's page in a dialog: totals, addresses, their orders and private notes. */
+  const walletLog = log => (log && log.length ? log.slice(0, 8).map(e => `<li><b class="${e.amount < 0 ? 'due-text' : ''}">${e.amount > 0 ? '+' : '−'}${inr(Math.abs(e.amount))}</b> ${esc(e.why || '')}${e.order ? ` · ${esc(e.order)}` : ''} <small class="muted">${fmtTime(e.at)}</small></li>`).join('') : '<li class="muted small">No wallet activity yet.</li>');
   async function openCustomer(phone) {
     let d;
     try { d = await api(`/api/staff/customers/${encodeURIComponent(phone)}`); } catch (e) { toast(e.message); return; }
@@ -498,6 +499,12 @@
         <h3>Orders</h3>
         <div class="table-wrap"><table class="dtable"><thead><tr><th>Order</th><th>Date</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th></tr></thead>
           <tbody>${d.orders.map(o => `<tr class="click-row" data-order="${esc(o.id)}"><td><b>${esc(o.id)}</b></td><td class="muted">${fmtTime(o.createdAt)}</td><td>${o.items}</td><td>${inr(o.total)}</td><td>${esc(o.payment)}</td><td>${esc(o.status)}</td></tr>`).join('')}</tbody></table></div>
+        <h3>Kripfresh wallet <small class="muted">balance <b class="wallet-bal">${inr(d.wallet?.balance || 0)}</b></small></h3>
+        <form class="wallet-box"><input class="input" type="number" step="1" min="-10000" max="10000" placeholder="₹ e.g. 50" aria-label="Amount" required />
+          <input class="input why" maxlength="120" placeholder="Why, e.g. sorry for the late delivery" aria-label="Reason" required />
+          <button type="submit" class="btn btn-sm btn-primary">Add credit</button></form>
+        <p class="muted small">Use a minus amount, like -50, to take credit back. Customers spend it at checkout.</p>
+        <ul class="wallet-log">${walletLog(d.wallet?.log)}</ul>
         <h3>Private notes <small class="muted">only the admin team sees these</small></h3>
         <ul class="note-list">${notesHtml(d.notes)}</ul>
         <form class="note-form"><textarea class="input" rows="2" maxlength="500" placeholder="e.g. Prefers delivery after 6 pm" aria-label="New note"></textarea>
@@ -518,6 +525,17 @@
       const del = e.target.closest('[data-note-del]');
       if (del && confirm('Delete this note?')) await saveNotes({ remove: del.dataset.noteDel });
       if (e.target.closest('[data-order]')) close();
+    });
+    dlg.querySelector('.wallet-box').addEventListener('submit', async e => {
+      e.preventDefault();
+      const [amt, why] = e.target.querySelectorAll('input');
+      try {
+        const r = await api(`/api/staff/customers/${encodeURIComponent(c.phone)}/wallet`, { method: 'POST', body: { amount: Number(amt.value), why: why.value } });
+        dlg.querySelector(".wallet-bal").textContent = inr(r.wallet.balance);
+        dlg.querySelector(".wallet-log").innerHTML = walletLog(r.wallet.log);
+        amt.value = ''; why.value = '';
+        toast('Wallet updated');
+      } catch (err) { toast(err.message); }
     });
     dlg.querySelector('.note-form').addEventListener('submit', async e => {
       e.preventDefault();

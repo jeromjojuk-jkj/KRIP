@@ -850,3 +850,9 @@ button.todo:hover { background: var(--canvas); }
 
 .so-problem{display:flex;gap:8px;align-items:flex-start;background:#fff4e5;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px}
 .prob-row .cell-sub{display:block}
+
+.q-score{display:inline-block;padding:1px 8px;border-radius:999px;font-weight:600;font-size:.85em}
+.q-score.good{background:#e6f6e8;color:#17702a}.q-score.mid{background:#fff4dc;color:#8a5a00}.q-score.bad{background:#fde8e8;color:#a32020}
+.wallet-box{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 4px}
+.wallet-box .input{max-width:140px}.wallet-box .input.why{max-width:260px;flex:1}
+.wallet-log{margin:4px 0 0;padding:0;list-style:none;font-size:.9em}.wallet-log li{padding:3px 0;border-bottom:1px solid var(--line,#eee)}

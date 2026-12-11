@@ -292,6 +292,11 @@
       <label class="field field-pin"><span class="field-label">PIN code</span>
         <input id="pinInput" class="input" inputmode="numeric" maxlength="6" placeholder="600125" autocomplete="postal-code" />
       </label>
+      <button type="button" class="btn btn-secondary btn-block pin-btn" data-act="pin-map">
+        <svg class="ic ic-sm" aria-hidden="true"><use href="#i-pin"/></svg><span id="pinMapText">Pin the exact spot on a map</span>
+      </button>
+      <div id="pinMap" class="pin-map" hidden></div>
+      <p class="note" id="pinMapNote" hidden></p>
       <fieldset class="addr-labels">
         <legend class="field-label">Save as</legend>
         <label><input type="radio" name="addrLabel" value="Home" checked /><span><svg class="ic ic-sm" aria-hidden="true"><use href="#i-home"/></svg>Home</span></label>

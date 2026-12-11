@@ -379,16 +379,24 @@ async function orderAction(act, id, data = {}) {
   if (act === 'unsend') { sending.delete(id); return renderOrders(); }
   if (act === 'print') return printInvoice(orders.find(o => o.id === id));
   if (act === 'resolve') {
-    const resolution = window.prompt('What did you do? The customer sees this, e.g. "Refunded ₹40 to your UPI" or "Sent a new packet"', '');
-    if (!resolution || !resolution.trim()) return;
-    try { await api(`/api/staff/orders/${encodeURIComponent(id)}/problem/resolve`, { method: 'POST', body: { resolution } }); toast('Marked sorted. The customer sees what you did.'); } catch (e) { toast(e.message); }
+    const credit = window.prompt('Add money to the customer\'s Kripfresh wallet? Type an amount in ₹, or leave empty for none.', '');
+    if (credit === null) return;
+    const amount = Number(credit.trim() || 0);
+    if (!(amount >= 0)) return toast('Type an amount in rupees, like 40');
+    const resolution = window.prompt('What did you do? The customer sees this, e.g. "Sent a new packet"' + (amount ? ' (leave empty for "Added ₹' + amount + ' to your Kripfresh wallet")' : ''), '');
+    if (resolution === null || (!amount && !resolution.trim())) return;
+    try { await api(`/api/staff/orders/${encodeURIComponent(id)}/problem/resolve`, { method: 'POST', body: { resolution, ...(amount ? { credit: amount } : {}) } }); toast(amount ? `Sorted. ₹${amount} added to their wallet.` : 'Marked sorted. The customer sees what you did.'); } catch (e) { toast(e.message); }
     return loadOrders();
   }
   if (act === 'packlist') { const o = orders.find(x => x.id === id); return o && printPacking(o, o.items.filter(i => (i.sellerName || 'Kripfresh') === data.store), data.store); }
   let ref = '';
   if (act === 'refunded') {
-    ref = window.prompt(`Refund for ${id} paid? Add the UPI or bank reference (optional):`, '');
+    ref = window.prompt(`Refund for ${id}: type the UPI or bank reference (optional), or type WALLET to give it as Kripfresh wallet credit instead:`, '');
     if (ref === null) return;
+    if (ref.trim().toLowerCase() === 'wallet') {
+      try { await run('refunded', { wallet: true }); toast(`Refund for ${id} added to the customer's wallet`); } catch (e) { toast(e.message); }
+      return loadOrders();
+    }
   }
   if (act === 'out') { sending.set(id, sending.get(id) || { name: '', phone: '', via: 'own', link: '' }); expanded.add(id); return renderOrders(); }
   if (act === 'handoff') {
@@ -1358,6 +1366,13 @@ async function loadSellerHome() {
         <span class="sh-tick">${done ? icon('check', 'ic-xs') : ''}</span><span>${esc(text)}</span>
         ${done ? '' : fee ? '<button type="button" class="link-btn" data-pay-fee>Pay now</button>' : `<button type="button" class="link-btn" data-goto="${view}">Do it</button>`}</li>`).join('');
     $('#shInsights').innerHTML = insightsHtml(d.insights);
+    const y = d.yesterday;
+    if (y && $('#shYesterday')) {
+      $('#shYesterday').innerHTML = `<div class="kpis inline tight">${[['Orders', y.orders], ['Sales', inr(y.sales)], ['Cancelled', y.cancelled], ['Problems', y.problems], ['Low stock', y.lowStock], ['Out of stock', y.outOfStock]]
+        .map(([k, v]) => `<div class="kpi"><small>${k}</small><b>${v}</b></div>`).join('')}</div>
+        <p class="muted small">${d.quality?.score != null ? `Your quality score: <span class="q-score ${d.quality.score < 70 ? 'bad' : d.quality.score < 85 ? 'mid' : 'good'}">${d.quality.score}/100</span> (last 30 days). Fewer cancellations, missing items and complaints raise it; stores with a high score get more orders.`
+          : 'Your quality score appears after 5 orders. Fewer cancellations, missing items and complaints raise it.'}</p>`;
+    }
     $('#shWanted').innerHTML = d.wanted?.length ? d.wanted.map(w => `<div class="sh-order"><b>${esc(w.name)}</b>
         <span class="mp-left ${w.inStockNow ? '' : 'out'}">${w.asks} ask${w.asks === 1 ? '' : 's'}${w.inStockNow ? ' · back in stock' : ''}</span></div>`).join('')
       : '<p class="muted small">When customers ask for one of your out-of-stock products, it shows here. Restock it to win the order.</p>';
@@ -1756,6 +1771,8 @@ function perfText(p) {
   if (p.short) parts.push(`${p.short} with items missing`);
   if (p.readyMins !== null) parts.push(`ready in about ${p.readyMins} min`);
   parts.push(p.rating ? `rated <b>${p.rating}</b> ★ (${p.ratings})` : 'no ratings yet');
+  if (p.problems) parts.push(`<span class="due-text">${p.problems} problem${p.problems === 1 ? '' : 's'} reported</span>`);
+  if (p.score !== null && p.score !== undefined) parts.unshift(`<span class="q-score ${p.score < 70 ? 'bad' : p.score < 85 ? 'mid' : 'good'}">Quality ${p.score}/100</span>`);
   return parts.join(' · ');
 }
 

@@ -691,3 +691,13 @@ button.promise-card:hover { border-color: var(--brand); }
 .problem-fix{color:#16701b;font-weight:600}
 .sec.problem.open{border-left:3px solid #e0a106;padding-left:12px}
 #problemNote{font:inherit}
+
+.wallet-row{cursor:pointer}
+.wallet-row input{margin:0 8px 0 0;vertical-align:-2px;accent-color:var(--green, #1e9b26)}
+.wallet-row small{color:var(--muted, #667)}
+
+.pin-btn{margin-top:4px}
+.pin-map{height:240px;border-radius:12px;overflow:hidden;border:1px solid var(--line,#e5e7eb);margin-top:8px}
+#pinMapNote{margin-top:6px}
+.drop-pin span{display:block;width:30px;height:30px;border-radius:50% 50% 50% 0;background:#0a7f3f;transform:rotate(-45deg);box-shadow:0 2px 6px rgba(0,0,0,.35);border:3px solid #fff;box-sizing:border-box}
+.drop-pin span::after{content:"";position:absolute;width:8px;height:8px;border-radius:50%;background:#fff;left:8px;top:8px}

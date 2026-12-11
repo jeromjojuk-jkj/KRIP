@@ -1204,6 +1204,23 @@ function emptyPanel(art, title, text, action = 'Browse products') {
 }
 const cartArt = () => (deptById.veg ? `<img class="empty-art" src="${esc(deptById.veg.img)}" alt="">` : icon('bag', 'ic-xl'));
 
+// Kripfresh wallet: store credit from refunds. Proved by this phone's earlier orders (id + token).
+let wallet = null;
+let useWallet = true;
+function showWallet() {
+  if (!wallet) return;
+  const last = (wallet.log || []).slice(0, 3).map(e => `${e.amount > 0 ? '+' : '−'}${inr(Math.abs(e.amount))} ${e.why}`).join(' · ');
+  toast(`Wallet: ${inr(wallet.balance)}. It is used at checkout automatically.${last ? ` Recent: ${last}` : ''}`);
+}
+async function loadWallet() {
+  if (!ONLINE || !myOrders.length) return;
+  try {
+    wallet = await api('/api/wallet', { method: 'POST', body: { proofs: myOrders.slice(0, 30), phone: user()?.phone || '' } });
+    if ($('#drawer').classList.contains('open')) renderDrawer();
+  } catch { /* the wallet is optional */ }
+}
+const walletFor = total => (wallet && useWallet && user() && wallet.phone === user().phone && wallet.balance > 0 ? round2(Math.min(wallet.balance, total)) : 0);
+
 function renderCart() {
   $('#drawerTitle').textContent = 'My Cart';
   const t = totals();
@@ -1267,7 +1284,8 @@ function renderCart() {
       ${q?.discount?.festival ? `<div class="bill-row disc"><span>${icon('offer')}${esc(q.discount.festival.name)} (${q.discount.festival.pct}% off)</span><span>−${inr(q.discount.festival.amount)}</span></div>` : ''}
       ${q?.discount?.coupon ? `<div class="bill-row disc"><span>${icon('offer')}Coupon ${esc(q.discount.coupon.code)}</span><span>−${inr(q.discount.coupon.amount)}</span></div>` : ''}
       <div class="bill-row"><span>${icon('scooter')}Delivery fee</span>${deliveryCell}</div>
-      <div class="bill-row total"><span>To pay</span><span>${inr(t.total)}</span></div>
+      ${q && wallet?.balance > 0 && user() && wallet.phone === user().phone ? `<label class="bill-row wallet-row"><span><input type="checkbox" data-act="wallet-toggle" ${useWallet ? 'checked' : ''} />Kripfresh wallet <small>(${inr(wallet.balance)})</small></span><span>${useWallet ? `−${inr(walletFor(t.total))}` : ''}</span></label>` : ''}
+      <div class="bill-row total"><span>To pay</span><span>${inr(round2(t.total - (q ? walletFor(t.total) : 0)))}</span></div>
       ${quoteError ? `<p class="bill-note err">${esc(quoteError)}</p>` : q ? '' : '<p class="bill-note">The delivery fee is added once you choose your area.</p>'}
     </section>
     ${saved > 0 ? `<section class="sec savings-card"><b>${inr(saved)}</b><span>Your total savings on this order</span></section>` : ''}
@@ -1299,7 +1317,10 @@ function renderCart() {
   else if (!addressReady()) btn = '<button type="button" class="pay-cta pay center" data-act="addr">Add delivery address</button>';
   else if (!ONLINE) btn = '<button type="button" class="pay-cta pay center" disabled>Ordering is offline</button>';
   else if (!q) btn = `<button type="button" class="pay-cta pay center" disabled>${quoteError ? 'Delivery unavailable' : 'Calculating delivery…'}</button>`;
-  else btn = `<button type="button" class="pay-cta pay" data-act="pay"><span>${inr(t.total)}<small>TO PAY</small></span>${go(payMethod === 'online' ? 'Pay and place order' : 'Place order')}</button>`;
+  else {
+    const due = round2(t.total - walletFor(t.total));
+    btn = `<button type="button" class="pay-cta pay" data-act="pay"><span>${inr(due)}<small>TO PAY</small></span>${go(due <= 0 ? 'Place order' : payMethod === 'online' ? 'Pay and place order' : 'Place order')}</button>`;
+  }
 
   foot.innerHTML = `
     <div class="pay-row">
@@ -1336,6 +1357,7 @@ async function placeOrder() {
         items: t.items.map(x => ({ id: x.p.id, qty: x.qty })),
         payment: CONFIG.payments.online ? payMethod : 'cod',
         expectedTotal: t.total,
+        ...(walletFor(t.total) > 0 ? { useWallet: true, proofs: myOrders.slice(0, 30) } : {}),
         ...(couponCode ? { coupon: couponCode } : {}),
         dropOff, riderNote, ifMissing,
         ...(slotId !== 'now' ? { slot: slotId } : {}),
@@ -1343,6 +1365,7 @@ async function placeOrder() {
       },
     });
     myOrders = [{ id: res.order.id, token: res.token }, ...myOrders.filter(o => o.id !== res.order.id)].slice(0, 30);
+    if (res.order.walletUsed) loadWallet();
     store.set('krip.myOrders', myOrders);
     bought = [...new Set([...t.items.map(x => x.p.id), ...bought])].slice(0, 60);
     store.set('krip.bought', bought);
@@ -1490,7 +1513,8 @@ function trackingHtml(o) {
       ${o.discount?.coupon ? `<div class="bill-row disc"><span>Coupon ${esc(o.discount.coupon.code)}</span><span>−${inr(o.discount.coupon.amount)}</span></div>` : ''}
       <div class="bill-row"><span>Delivery charge</span><span>${o.deliveryFree ? '<span class="free">FREE</span>' : inr(o.deliveryCharge)}</span></div>
       ${o.tip ? `<div class="bill-row"><span>Delivery partner tip</span><span>${inr(o.tip)}</span></div>` : ''}
-      <div class="bill-row total"><span>${o.payment.status === 'paid' ? 'Order total' : 'To pay'}</span><span>${o.originalTotal ? `<s>${inr(o.originalTotal)}</s>` : ''}${inr(o.total)}</span></div>
+      ${o.walletUsed ? `<div class="bill-row disc"><span>Paid from Kripfresh wallet</span><span>−${inr(o.walletUsed)}</span></div>` : ''}
+      <div class="bill-row total"><span>${o.payment.status === 'paid' || o.payment.wallet ? 'Order total' : 'To pay'}</span><span>${o.originalTotal ? `<s>${inr(o.originalTotal)}</s>` : ''}${inr(o.total)}</span></div>
       ${o.originalTotal ? `<p class="bill-note edited">The shop updated your order because some items were short.${o.payment.refundDue
         ? ` You paid ${inr(o.originalTotal)}; ${inr(o.payment.refundDue)} will be refunded to the same payment method.` : ''}</p>` : ''}
       <p class="bill-note">${PAY_NOTE[o.payment.status] || ''}</p>
@@ -1799,6 +1823,7 @@ function renderProfile() {
     <section class="plist"><h3>Your information</h3>
       ${listRow('pin', 'Address book', 'data-page="addresses"', area ? esc(`${addrLabel}: ${withArea(addrLine, area)}`) : 'Add where we deliver')}
       ${listRow('receipt', 'Your orders', 'data-page="orders"')}
+      ${wallet?.phone ? listRow('wallet', 'Kripfresh wallet', 'data-act="wallet-info"', `${inr(wallet.balance)} to spend`) : ''}
       ${bought.length ? listRow('reorder', 'Buy again', 'data-tab="again"', 'Items you ordered before') : ''}
       ${listRow('heart', 'Your wishlist', 'data-page="wish"', wish.length ? plural(wish.length, 'item') : '')}
       ${u ? listRow('edit', 'Edit profile', 'data-page="edit"') : ''}
@@ -2408,6 +2433,58 @@ async function detectAddress() {
   return true;
 }
 
+// ---------- Map pin: an exact drop point for riders ----------
+let pinMap = null;
+let pinMarker = null;
+function loadAsset(tag, attrs) {
+  const sel = tag === 'link' ? `link[href="${attrs.href}"]` : `script[src="${attrs.src}"]`;
+  if (document.querySelector(sel)) return Promise.resolve();
+  return new Promise((ok, fail) => {
+    const el = document.createElement(tag);
+    Object.assign(el, attrs);
+    el.onload = ok;
+    el.onerror = () => fail(new Error('The map did not load. Please check your connection.'));
+    document.head.append(el);
+  });
+}
+async function openPinMap() {
+  const box = $('#pinMap');
+  const start = detected || (pickedArea ? { lat: pickedArea.lat, lon: pickedArea.lon } : null);
+  if (!start) { $('#locErr').textContent = 'Choose your area first, then pin the spot'; $('#areaInput').focus(); return; }
+  $('#locErr').textContent = '';
+  try {
+    await loadAsset('link', { rel: 'stylesheet', href: 'assets/leaflet/leaflet.css' });
+    await loadAsset('script', { src: 'assets/leaflet/leaflet.js' });
+  } catch (e) { toast(e.message); return; }
+  box.hidden = false;
+  const note = $('#pinMapNote');
+  note.hidden = false;
+  note.textContent = 'Drag the pin, or tap the map, to the gate or door the rider should come to.';
+  const place = (lat, lon) => {
+    if (pickedArea && haversineKm(lat, lon, pickedArea.lat, pickedArea.lon) > 6) {
+      note.textContent = `That spot is far from ${pickedArea.name}. Move the pin closer, or choose a different area.`;
+      return false;
+    }
+    detected = { lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6 };
+    note.textContent = 'Pinned. Riders will come to this spot. Save the address to keep it.';
+    renderAreaQuote();
+    return true;
+  };
+  if (!pinMap) {
+    pinMap = L.map(box, { scrollWheelZoom: false, zoomControl: true });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(pinMap);
+    pinMarker = L.marker([start.lat, start.lon], { draggable: true, keyboard: true, title: 'Delivery spot', icon: L.divIcon({ className: 'drop-pin', html: '<span></span>', iconSize: [30, 40], iconAnchor: [15, 40] }) }).addTo(pinMap);
+    let last = [start.lat, start.lon];
+    pinMarker.on('dragend', () => { const p = pinMarker.getLatLng(); if (place(p.lat, p.lng)) last = [p.lat, p.lng]; else pinMarker.setLatLng(last); });
+    pinMap.on('click', e => { if (place(e.latlng.lat, e.latlng.lng)) { pinMarker.setLatLng(e.latlng); last = [e.latlng.lat, e.latlng.lng]; } });
+  } else {
+    pinMarker.setLatLng([start.lat, start.lon]);
+  }
+  pinMap.setView([start.lat, start.lon], detected ? 18 : 16);
+  setTimeout(() => pinMap.invalidateSize(), 50);
+  if (!detected) place(start.lat, start.lon);
+}
+
 let addingNew = false; // the dialog adds another address (the current one is kept in the address book)
 function askAddress({ detect = false, fresh = false } = {}) {
   addingNew = fresh && !!area;
@@ -2421,6 +2498,8 @@ function askAddress({ detect = false, fresh = false } = {}) {
   const label = fresh ? (addrLabel === 'Home' ? 'Work' : 'Home') : addrLabel;
   $$('input[name=addrLabel]').forEach(r => { r.checked = r.value === label; });
   $('#locErr').textContent = '';
+  $('#pinMap').hidden = true;
+  $('#pinMapNote').hidden = true;
   geoStatus('');
   renderAreaList();
   renderAreaQuote();
@@ -2496,6 +2575,9 @@ function act(name, el) {
     case 'close-dialog': el.closest('dialog')?.close(); break;
     case 'login-checkout': startLogin(true); break;
     case 'pay': placeOrder(); break;
+    case 'pin-map': openPinMap(); break;
+    case 'wallet-toggle': useWallet = el.checked; renderCart(); break;
+    case 'wallet-info': showWallet(); break;
     case 'addr': askAddress(); break;
     case 'orders': openDrawer('orders', true); break;
     case 'logout': logout(); break;
@@ -2762,6 +2844,7 @@ setInterval(rotateHint, 2600);
   }
   await (window.kripIntro || Promise.resolve()); // let the opening animation finish first
   returnFromPayment();
+  loadWallet();
   setTimeout(offerInstall, 2000);
   // First visit: ask for the address once and try to detect it (the browser asks the customer's permission).
   if (!addressReady() && !store.get('krip.locAsked', false)) {
