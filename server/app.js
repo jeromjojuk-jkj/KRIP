@@ -548,9 +548,11 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   async function wantedList(only = null) {
     await freshProducts();
     const out = new Set(await outIds());
+    const done = (await store.kvGet('wants-done')) || {};
     const by = {};
     for (const e of await store.listEntries('wants', 5000)) {
       if (only && !only.has(e.key)) continue;
+      if (done[e.key] && e.at <= done[e.key]) continue;
       const w = (by[e.key] ||= { key: e.key, name: e.name, asks: 0, phones: [], last: e.at, areas: {} });
       w.asks += 1;
       if (e.phone && !w.phones.includes(e.phone) && w.phones.length < 30) w.phones.push(e.phone);
@@ -559,9 +561,18 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     }
     return Object.values(by).map(w => ({ ...w, areas: Object.entries(w.areas).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([a]) => a),
       inStockNow: (market.groups.get(w.key) || []).some(p => !out.has(p.id) && !(p.stock !== null && p.stock !== undefined && p.stock <= 0)) }))
-      .sort((a, b) => Number(a.inStockNow) - Number(b.inStockNow) || b.asks - a.asks);
+      .sort((a, b) => Number(b.inStockNow) - Number(a.inStockNow) || b.asks - a.asks);
   }
   route('GET', '/api/staff/wants', async () => ({ wants: (await wantedList()).slice(0, 100) }), { staff: 'owner' });
+  // The owner has called everyone who asked: clear those requests (new asks after this start a new list).
+  route('POST', '/api/staff/wants/done', async ({ body }) => {
+    const key = String(body.key || '');
+    if (!key) throw new HttpError(400, 'Which product?');
+    const done = (await store.kvGet('wants-done')) || {};
+    done[key] = new Date().toISOString();
+    await store.kvSet('wants-done', done);
+    return { wants: (await wantedList()).slice(0, 100) };
+  }, { staff: 'owner' });
 
   // "Tell me when you deliver here": customers in an area no store covers yet. The admin sees which areas ask most.
   route('POST', '/api/demand', async ({ body, ip }) => {
@@ -2200,6 +2211,16 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       const waiting = Object.values(await store.listStaff()).filter(r => r.role === ROLES.rider && r.status === 'pending');
       if (waiting.length) n.push({ id: `riders-${waiting.length}`, title: `Riders waiting: ${waiting.length}`, detail: 'New riders registered. Check their details and approve them',
         go: 'staff', at: waiting.map(r => r.createdAt || '').sort().pop(), tone: 'warn' });
+      for (const w of (await wantedList()).filter(x => x.inStockNow).slice(0, 10)) {
+        n.push({ id: `back-${w.key}-${w.asks}`, title: `Back in stock: ${w.name}`,
+          detail: `${w.asks} customer${w.asks === 1 ? '' : 's'} asked for it${w.phones.length ? `. Call ${w.phones.slice(0, 5).join(', ')}${w.phones.length > 5 ? ` and ${w.phones.length - 5} more` : ''}` : ''}`,
+          go: 'stock', at: w.last, tone: 'info' });
+      }
+      const due = await payoutsDue();
+      if (due.stores.length && due.reminder) {
+        n.push({ id: `payouts-${due.week}`, title: `Weekly payouts: ${due.stores.length} store${due.stores.length === 1 ? '' : 's'} to pay`,
+          detail: `₹${due.total.toLocaleString('en-IN')} due in all. Pay them and press "Done for this week"`, go: 'payouts', at: due.week, tone: 'warn' });
+      }
       const fails = (await store.listEntries('logins', 200)).filter(e => e.outcome !== 'success' && e.site === 'admin' && Date.parse(e.at) > Date.now() - 864e5);
       if (fails.length >= 5) n.push({ id: `signin-${fails.length}`, title: `${fails.length} failed admin sign-ins in 24 hours`, detail: 'Check the sign-in history', go: 'security', at: fails[0].at, tone: 'bad' });
     }
@@ -2207,6 +2228,22 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const items = n.sort((a, b) => b.at.localeCompare(a.at)).map(x => ({ ...x, unread: x.sticky || x.at > seen }));
     return { items, unread: items.filter(x => x.unread).length };
   }, { staff: 'owner' });
+  /** Stores with a balance due, and whether this week's payout round is still to do (weeks start Monday, India time). */
+  async function payoutsDue() {
+    const ist = new Date(Date.now() + 5.5 * 36e5);
+    const monday = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() - ((ist.getUTCDay() + 6) % 7)) - 5.5 * 36e5).toISOString();
+    const round = await store.kvGet('payout-round');
+    const stores = (await accounts()).filter(u => u.seller && u.money.balance > 0)
+      .map(u => ({ user: u.user, shopName: u.shopName, balance: u.money.balance, phone: u.phone }))
+      .sort((a, b) => b.balance - a.balance);
+    return { week: monday, round: round || null, reminder: !round || round < monday, stores, total: P.round2(stores.reduce((s, u) => s + u.balance, 0)) };
+  }
+  route('GET', '/api/staff/payouts/due', async () => payoutsDue(), { staff: 'owner' });
+  route('POST', '/api/staff/payouts/round', async () => {
+    await store.kvSet('payout-round', new Date().toISOString());
+    return payoutsDue();
+  }, { staff: 'owner' });
+
   route('POST', '/api/staff/notifications/seen', async ({ staff }) => {
     const me = await store.getStaff(staff.user);
     if (me) await store.putStaff(staff.user, { ...me, notificationsSeenAt: new Date().toISOString() });
@@ -2468,21 +2505,32 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     });
   }
 
+  // On duty: riders turn it on when they start and off when they stop. It turns off by itself after 14 hours.
+  const DUTY_HOURS = 14;
+  const onDuty = r => r.duty !== false && !(r.duty === true && r.dutyAt && Date.now() - Date.parse(r.dutyAt) > DUTY_HOURS * 36e5);
+  route('PUT', '/api/rider/duty', async ({ staff, body }) => {
+    const r = await riderRecord(staff);
+    const on = body.on === true;
+    await store.putStaff(staff.user, { ...r, duty: on, dutyAt: new Date().toISOString() });
+    return { onDuty: on };
+  }, { staff: 'rider', sites: ['rider'] });
+
   route('GET', '/api/rider/jobs', async ({ staff, query }) => {
-    await riderRecord(staff);
+    const me = await riderRecord(staff);
+    const duty = onDuty(me);
     await rerouteLate();
     const open = await store.openOrders();
     const today = await riderToday(staff.user);
     const lat = Number(query.get('lat'));
     const lon = Number(query.get('lon'));
     const from = lat > 6 && lat < 37 && lon > 68 && lon < 98 ? { lat, lon } : null;
-    const ready = await Promise.all(open.filter(readyToGo).map(async o => ({ ...riderJob(o), pickups: await pickupsOf(o, from) })));
+    const ready = duty ? await Promise.all(open.filter(readyToGo).map(async o => ({ ...riderJob(o), pickups: await pickupsOf(o, from) }))) : [];
     const near = j => Math.min(...j.pickups.map(p => (p.km === null ? 999 : p.km)));
     return {
       ready: ready.sort((a, b) => (from ? near(a) - near(b) : 0) || a.createdAt.localeCompare(b.createdAt)),
       mine: open.filter(o => o.riderUser === staff.user && O.OUT_FOR_DELIVERY.includes(o.status)).map(riderJob)
         .sort((a, b) => String(a.takenAt).localeCompare(String(b.takenAt))),
-      done: today.done, cash: today.cash, earned: today.earned, week: await riderWeek(staff.user),
+      done: today.done, cash: today.cash, earned: today.earned, week: await riderWeek(staff.user), onDuty: duty,
     };
   }, { staff: 'rider', sites: ['rider'] });
 
@@ -2491,6 +2539,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const o = await findOrder(params.id);
     if (o.riderUser === staff.user && O.OUT_FOR_DELIVERY.includes(o.status)) return { job: riderJob(o) };
     if (O.OUT_FOR_DELIVERY.includes(o.status)) throw new HttpError(409, 'Another rider has already taken this order');
+    if (!onDuty(r)) throw new HttpError(409, 'Go on duty first, then take orders');
     assertDispatchable(o);
     o.rider = { name: r.name || staff.user, phone: r.phone || '' };
     o.riderUser = staff.user;
@@ -2586,7 +2635,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         user, name: r.name || '', phone: r.phone || '', active: r.active !== false, createdAt: r.createdAt || null, lastLoginAt: r.lastLoginAt || null,
         status: riderStatus(r), statusNote: r.statusNote || '', self: r.createdBy === 'self',
         vehicle: VEHICLES[r.vehicle] || '', vehicleNo: r.vehicleNo || '', licence: r.licence || '', area: r.area || '', upi: r.upi || '',
-        onRoad: open.filter(o => o.riderUser === user && O.OUT_FOR_DELIVERY.includes(o.status)).map(o => o.id),
+        onRoad: open.filter(o => o.riderUser === user && O.OUT_FOR_DELIVERY.includes(o.status)).map(o => o.id), onDuty: onDuty(r),
         today: { delivered: done.length, cash: P.round2(done.filter(o => o.payment.method === 'cod').reduce((s, o) => s + o.total, 0)),
           earned: P.round2(done.reduce((s, o) => s + (o.riderPay || 0), 0)) },
       };

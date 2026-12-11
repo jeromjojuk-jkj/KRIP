@@ -361,7 +361,28 @@
 
   // ---------- seller payouts ----------
   let payUsers = [];
+  async function loadPayWeek() {
+    try {
+      const d = await api('/api/staff/payouts/due');
+      const when = d.round ? `Last round done ${fmtTime(d.round)}.` : 'No payout round marked done yet.';
+      $('#payRoundNote').textContent = d.stores.length
+        ? `${when} ${d.reminder ? 'This week\'s round is still to do: pay each store below, record it, then press "Done for this week".' : 'This week\'s round is done.'}`
+        : `${when} No store has a balance due.`;
+      $('#payRound').hidden = !d.stores.length || !d.reminder;
+      $('#payWeek').innerHTML = d.stores.length ? `<div class="want-list">${d.stores.map(s => `<div class="want-row"><div><b>${esc(s.shopName)}</b>
+          <span class="cell-sub">@${esc(s.user)} · <a href="tel:${esc(s.phone)}">${esc(s.phone)}</a></span></div>
+          <span class="want-side"><b class="due-amt">${inr(s.balance)}</b><button type="button" class="btn btn-sm btn-primary" data-pay="${esc(s.user)}">Record payout</button></span></div>`).join('')}</div>
+          <p class="small"><b>Total due: ${inr(d.total)}</b></p>` : '';
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+  $('#payRound')?.addEventListener('click', async () => {
+    try { await api('/api/staff/payouts/round', { method: 'POST', body: {} }); toast('This week\'s payouts marked done'); loadPayWeek(); } catch (e) { toast(e.message); }
+  });
+
   async function loadPayouts() {
+    loadPayWeek();
     try {
       const { users } = await api('/api/staff/users');
       payUsers = users.filter(u => u.seller);
@@ -389,10 +410,11 @@
     }
   }
   VIEW_HOOKS.payouts = loadPayouts;
-  $('#payTable').addEventListener('click', e => {
+  $('#payoutsView').addEventListener('click', e => {
     const b = e.target.closest('[data-pay]');
     if (!b) return;
     const u = payUsers.find(x => x.user === b.dataset.pay);
+    if (!u) return;
     formDialog({
       title: `Payout to ${u.shopName}`, save: 'Record payout',
       fields: [
@@ -952,7 +974,7 @@
         <td><a href="tel:+91${esc(r.phone)}">${esc(r.phone)}</a></td>
         <td class="small">${esc(vehicleOf(r)) || '<span class="muted">Not given</span>'}${r.area ? `<span class="cell-sub">${esc(r.area)}</span>` : ''}</td>
         <td><span class="tag ${STATUS[r.status][1]}">${STATUS[r.status][0]}</span>${r.active ? '' : ' <span class="tag warn">Switched off</span>'}</td>
-        <td class="small">${r.today.delivered} today${r.today.cash ? ` · ${inr(r.today.cash)} cash` : ''}${r.today.earned ? ` · earned ${inr(r.today.earned)}` : ''}${r.onRoad.length ? `<span class="cell-sub">On the road: ${r.onRoad.map(esc).join(', ')}</span>` : ''}</td>
+        <td class="small">${r.today.delivered} today${r.today.cash ? ` · ${inr(r.today.cash)} cash` : ''}${r.today.earned ? ` · earned ${inr(r.today.earned)}` : ''}${r.onRoad.length ? `<span class="cell-sub">On the road: ${r.onRoad.map(esc).join(', ')}</span>` : ''}${r.status === 'approved' && r.active ? `<span class="cell-sub">${r.onDuty ? '● On duty' : 'Off duty'}</span>` : ''}</td>
         <td class="row-actions">${r.status === 'pending' ? `<button type="button" class="btn btn-sm btn-primary" data-approve="${esc(r.user)}">Approve</button>` : ''}
           <button type="button" class="btn btn-sm btn-secondary" data-rider="${esc(r.user)}">${r.status === 'pending' ? 'Check' : 'Edit'}</button>
           ${r.status === 'pending' ? '' : `<a class="btn btn-sm btn-secondary" href="/api/staff/riders/${encodeURIComponent(r.user)}/pay.csv">Pay CSV</a>`}</td></tr>`).join('')}</tbody>`

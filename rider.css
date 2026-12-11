@@ -117,3 +117,7 @@ body.rider { background: var(--canvas); min-height: 100vh; padding-bottom: env(s
 .rd-pick a { margin-left: 4px; }
 
 .rd-csv{display:block;grid-column:1/-1;font-size:14px;font-weight:600;color:inherit;text-decoration:underline;padding:4px 2px}
+
+.rd-duty{border:1.5px solid rgba(255,255,255,.7);background:transparent;color:#fff;border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.rd-duty.on{background:#fff;color:#1e7b22;border-color:#fff}
+.rd-duty.on::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-right:6px;vertical-align:1px}

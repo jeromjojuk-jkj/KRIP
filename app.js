@@ -1558,6 +1558,7 @@ async function renderTracking() {
   if (drawerMode !== 'track' || trackId !== id) return;
   const oldMap = $('#liveMap iframe');
   oldMap?.remove();
+  trackOrder = o;
   body.innerHTML = trackingHtml(o) + rateHtml(o);
   placeLiveMap(oldMap);
   $('#drawerFoot').innerHTML = `
@@ -1565,7 +1566,7 @@ async function renderTracking() {
     <div class="actions-row split">
       ${['awaiting_payment', 'placed'].includes(o.status) ? '<button type="button" class="btn btn-danger" data-act="cancel-order">Cancel order</button>' : ''}
       <button type="button" class="btn btn-secondary" data-act="orders">My orders</button>
-      <button type="button" class="btn btn-secondary" data-act="close">Keep shopping</button>
+      ${['delivered', 'cancelled'].includes(o.status) ? `<button type="button" class="btn btn-tint" data-reorder="${esc(o.id)}">Order again</button>` : '<button type="button" class="btn btn-secondary" data-act="close">Keep shopping</button>'}
     </div>`;
   if (!['delivered', 'cancelled'].includes(o.status)) trackTimer = setTimeout(renderTracking, 10000);
 }
@@ -1718,14 +1719,23 @@ async function renderOrders() {
     </section>`).join('') : empty;
 }
 
+let trackOrder = null;
 function reorder(id) {
-  const o = lastOrders.find(x => x.id === id);
+  const o = lastOrders.find(x => x.id === id) || (trackOrder?.id === id ? trackOrder : null);
   if (!o) return;
-  o.items.forEach(i => { if (byId[i.id]) cart[i.id] = Math.min(byId[i.id].max, (cart[i.id] || 0) + i.qty); });
+  let added = 0;
+  const missing = [];
+  o.items.filter(i => i.qty > 0).forEach(i => {
+    const p = byId[i.id];
+    if (!p || OUT.has(i.id) || p.max <= 0) { missing.push(i.name); return; }
+    cart[i.id] = Math.min(p.max, (cart[i.id] || 0) + i.qty);
+    added += 1;
+  });
+  if (!added) { toast('None of these items are available right now'); return; }
   saveCart();
   renderAll();
   openDrawer('cart', true);
-  toast('Items added to your cart');
+  toast(missing.length ? `Added ${added} item${added === 1 ? '' : 's'}. Not available now: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ` and ${missing.length - 3} more` : ''}` : 'Items added to your cart');
 }
 
 // ---------- Profile, help, wishlist, addresses ----------

@@ -152,6 +152,16 @@
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#work').hidden) load(); });
 
+  $('#duty').addEventListener('click', async () => {
+    const on = data.onDuty === false;
+    if (!on && data.mine.length && !confirm('You still have orders to deliver. Go off duty anyway? You keep those orders.')) return;
+    try {
+      await api('PUT', 'rider/duty', { on });
+      toast(on ? 'You are on duty. New orders show in To pick up.' : 'You are off duty. You won\'t see new orders.');
+      load();
+    } catch (x) { toast(x.message); }
+  });
+
   $('#tabs').addEventListener('click', e => {
     const b = e.target.closest('button[data-tab]');
     if (!b) return;
@@ -211,6 +221,10 @@
     done: ['No deliveries yet today', 'Orders you deliver today are listed here.'],
   };
   function render() {
+    const on = data.onDuty !== false;
+    $('#duty').textContent = on ? 'On duty' : 'Off duty';
+    $('#duty').setAttribute('aria-pressed', String(on));
+    $('#duty').classList.toggle('on', on);
     $('#nReady').textContent = data.ready.length;
     $('#nMine').textContent = data.mine.length;
     $('#nDone').textContent = data.done.length;
@@ -225,7 +239,8 @@
     renderGeo();
     const list = data[tab];
     $('#list').innerHTML = list.length ? list.map(card).join('')
-      : `<div class="rd-empty"><b>${EMPTY[tab][0]}</b>${EMPTY[tab][1]}</div>`;
+      : tab === 'ready' && data.onDuty === false ? '<div class="rd-empty"><b>You are off duty</b>Tap “Off duty” at the top to go on duty and see orders to pick up.</div>'
+        : `<div class="rd-empty"><b>${EMPTY[tab][0]}</b>${EMPTY[tab][1]}</div>`;
   }
 
   // ---------- live location: shared while the rider has orders on the way, so customers see them on a map ----------

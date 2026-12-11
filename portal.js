@@ -558,7 +558,8 @@ async function loadWants() {
     box.innerHTML = wants.length ? `<div class="want-list">${wants.slice(0, 50).map(w => `<div class="want-row">
         <div><b>${esc(w.name)}</b><span class="cell-sub">${w.asks} ask${w.asks === 1 ? '' : 's'} · last ${fmtTime(w.last)}${Object.keys(w.areas || {}).length ? ' · ' + esc(Object.entries(w.areas).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([a]) => a).join(', ')) : ''}</span>
           ${w.phones.length ? `<span class="cell-sub">${w.phones.map(p => `<a href="tel:+91${esc(p)}">${esc(p)}</a>`).join(' · ')}</span>` : ''}</div>
-        <span class="${w.inStockNow ? 'pay-ok' : 'due-text'}">${w.inStockNow ? 'Back in stock' : 'Still out'}</span></div>`).join('')}</div>`
+        <span class="want-side"><span class="${w.inStockNow ? 'pay-ok' : 'due-text'}">${w.inStockNow ? 'Back in stock: call them' : 'Still out'}</span>
+          ${w.inStockNow ? `<button type="button" class="btn btn-sm btn-tint" data-wdone="${esc(w.key)}">Called them</button>` : ''}</span></div>`).join('')}</div>`
       : '<p class="muted small">No requests yet.</p>';
   } catch (e) {
     box.innerHTML = `<p class="muted small">${esc(e.message)}</p>`;
@@ -583,6 +584,12 @@ $('#stockSearch').addEventListener('input', () => {
   stockTimer = setTimeout(renderStock, 120);
 });
 $('#stockView').addEventListener('click', async e => {
+  const wd = e.target.closest('[data-wdone]');
+  if (wd) {
+    wd.disabled = true;
+    try { await api('/api/staff/wants/done', { method: 'POST', body: { key: wd.dataset.wdone } }); toast('Done. New requests for it start a fresh list.'); } catch (err) { toast(err.message); }
+    return loadWants();
+  }
   const rm = e.target.closest('[data-premove]');
   if (rm) return removeProduct(rm);
   const b = e.target.closest('[data-stock]');

@@ -845,3 +845,5 @@ button.todo:hover { background: var(--canvas); }
 .want-list{display:grid;gap:2px}
 .want-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid var(--line, #e6e8eb)}
 .want-row .cell-sub{display:block}
+
+.want-side{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
