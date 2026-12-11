@@ -16,6 +16,8 @@ const MAX_PAGES = 20;
 const ID_PREFIX = 'mps';
 const SHOP_NAME = 'Madhuram Pazhamudhir Solai';
 const round2 = n => Math.round(n * 100) / 100;
+// Products whose photo from the feed was poor: a cleaner photo is kept in the site's own assets.
+const OWN_PHOTOS = new Set(Object.keys(require('../data/mps-photos.json').ids || {}));
 const normName = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 /** The feed's item as Kripfresh product fields, or a reason it is not listed. */
@@ -40,7 +42,8 @@ function mapItem(item, deptIndex) {
   return {
     id: ID_PREFIX + Number(item.id), feedId: Number(item.id), name, dept, price: round2(price), mrp: round2(mrp),
     size: kg ? 'per kg' : '', kg, stock, barcodes, feedImg: image,
-    img: `api/mps-photos/${Number(item.id)}?v=${crypto.createHash('sha1').update(image).digest('hex').slice(0, 10)}`,
+    img: OWN_PHOTOS.has(String(Number(item.id))) ? `assets/products/mps${Number(item.id)}.webp`
+      : `api/mps-photos/${Number(item.id)}?v=${crypto.createHash('sha1').update(image).digest('hex').slice(0, 10)}`,
     feedUpdatedAt: String(item.updated_at || ''),
   };
 }
