@@ -757,7 +757,70 @@ const PRODUCTS_API = PORTAL === 'admin' ? '/api/staff/products' : '/api/seller/p
 const MP_PAGE = 60;
 let mpShown = MP_PAGE;
 
+async function loadMyPromos() {
+  const box = $('#sPromoList');
+  if (!box) return;
+  try {
+    const { promos } = await api('/api/seller/promos');
+    const label = { pending: 'Waiting for the shop to approve', approved: 'Approved', rejected: 'Not approved', stopped: 'Stopped' };
+    box.innerHTML = promos.length ? promos.slice(0, 20).map(x => `<div class="promo-row">
+        <div><b>${x.pct}% off · ${esc(x.products)}</b>${x.title ? ` · ${esc(x.title)}` : ''}
+          <span class="cell-sub">${x.from === x.to ? esc(x.from) : `${esc(x.from)} to ${esc(x.to)}`} · ${x.live ? '<b class="ok-text">● Running now</b>' : esc(label[x.status] || x.status)}${x.note ? ` · ${esc(x.note)}` : ''}</span></div>
+        ${['pending', 'approved'].includes(x.status) ? `<button type="button" class="btn btn-sm btn-secondary" data-pstop="${esc(x.id)}">Stop</button>` : ''}</div>`).join('')
+      : '<p class="muted small">Run a discount to sell more: choose the products, how much off and for which days. The shop approves it, then customers see the lower price.</p>';
+  } catch { /* not for this account */ }
+}
+function newPromo() {
+  const dlg = document.createElement('dialog');
+  dlg.className = 'modal promo-dlg';
+  const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+  const week = new Date(Date.now() + 330 * 60000 + 6 * 864e5).toISOString().slice(0, 10);
+  const list = myProducts.filter(p => p.review !== 'rejected');
+  dlg.innerHTML = `
+    <div class="modal-head"><h2>New discount</h2><button class="icon-btn" type="button" data-x aria-label="Close">${icon('x')}</button></div>
+    <form class="modal-body form">
+      <label class="field"><span class="field-label">How much off (%)</span><input name="pct" class="input" type="number" min="5" max="50" step="1" value="10" required /></label>
+      <label class="field"><span class="field-label">Name (optional, e.g. Weekend fruit sale)</span><input name="title" class="input" maxlength="60" /></label>
+      <div class="set-fields two"><label class="field"><span class="field-label">First day</span><input name="from" class="input" type="date" min="${today}" value="${today}" required /></label>
+        <label class="field"><span class="field-label">Last day</span><input name="to" class="input" type="date" min="${today}" value="${week}" required /></label></div>
+      <label class="fd-check"><input type="checkbox" name="all" checked /><span>All my products</span></label>
+      <div class="promo-pick" hidden><input class="input" type="search" placeholder="Search your products" aria-label="Search your products" />
+        <div class="promo-items">${list.map(p => `<label><input type="checkbox" value="${esc(p.id)}" /> ${esc(p.name)} <span class="muted small">${inr(p.price)}</span></label>`).join('')}</div></div>
+      <p class="muted small">The discount comes off your price, so your earnings on these products are lower while it runs.</p>
+      <button type="submit" class="btn btn-primary btn-block">Send to the shop for approval</button>
+    </form>`;
+  document.body.appendChild(dlg);
+  dlg.addEventListener('close', () => dlg.remove());
+  const f = dlg.querySelector('form');
+  const pick = dlg.querySelector('.promo-pick');
+  f.all.addEventListener('change', () => { pick.hidden = f.all.checked; });
+  pick.querySelector('input[type=search]').addEventListener('input', e => {
+    const q = e.target.value.toLowerCase();
+    pick.querySelectorAll('.promo-items label').forEach(l => { l.hidden = q && !l.textContent.toLowerCase().includes(q); });
+  });
+  dlg.addEventListener('click', e => { if (e.target.closest('[data-x]')) dlg.close(); });
+  f.addEventListener('submit', async e => {
+    e.preventDefault();
+    const ids = [...pick.querySelectorAll('.promo-items input:checked')].map(i => i.value);
+    try {
+      await api('/api/seller/promos', { method: 'POST', body: { pct: Number(f.pct.value), title: f.title.value, from: f.from.value, to: f.to.value, all: f.all.checked, ids } });
+      dlg.close();
+      toast('Sent. The shop will approve it soon.');
+      loadMyPromos();
+    } catch (err) { toast(err.message); }
+  });
+  dlg.showModal();
+}
+$('#sPromoNew')?.addEventListener('click', newPromo);
+$('#sPromoList')?.addEventListener('click', async e => {
+  const b = e.target.closest('[data-pstop]');
+  if (!b || !confirm('Stop this discount? Prices go back to normal.')) return;
+  try { await api(`/api/seller/promos/${encodeURIComponent(b.dataset.pstop)}/stop`, { method: 'POST' }); toast('Stopped'); } catch (err) { toast(err.message); }
+  loadMyPromos();
+});
+
 async function loadMyProducts() {
+  loadMyPromos();
   try {
     await loadCatalogue().catch(() => {}); // for the category names
     myProducts = (await api(PRODUCTS_API)).products;
@@ -2097,7 +2160,34 @@ if (PORTAL === 'admin') {
 
   // ---------- listing review ----------
   const detailLine = (k, v) => (v ? `<p><b>${k}:</b> ${esc(v)}</p>` : '');
+  const promoWhen = x => `${x.from === x.to ? x.from : `${x.from} to ${x.to}`}`;
+  async function loadPromosAdmin() {
+    const box = $('#promoAdmin');
+    if (!box) return;
+    try {
+      const { promos } = await api('/api/staff/promos');
+      const open = promos.filter(x => x.status === 'pending' || (x.status === 'approved' && x.to >= new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)));
+      box.innerHTML = open.length ? open.map(x => `<div class="promo-row">
+          <div><b>${esc(x.shopName)}: ${x.pct}% off</b>${x.title ? ` · ${esc(x.title)}` : ''}
+            <span class="cell-sub">${esc(x.products)}${x.names?.length ? `: ${x.names.map(esc).join(', ')}${x.ids.length > x.names.length ? '…' : ''}` : ''} · ${esc(promoWhen(x))} · ${x.status === 'pending' ? '<span class="due-text">waiting for you</span>' : x.live ? '● running now' : 'approved, starts later'}</span></div>
+          <div class="rv-actions">${x.status === 'pending'
+            ? `<button type="button" class="btn btn-sm btn-primary" data-promo="${esc(x.id)}" data-pd="approved">Approve</button><button type="button" class="btn btn-sm btn-secondary" data-promo="${esc(x.id)}" data-pd="rejected">Reject</button>`
+            : `<button type="button" class="btn btn-sm btn-secondary" data-promo="${esc(x.id)}" data-pd="stopped">Stop</button>`}</div></div>`).join('')
+        : '<p class="muted small">No store discounts waiting or running.</p>';
+    } catch { box.closest('.panel').hidden = true; }
+  }
+  $('#promoAdmin')?.addEventListener('click', async e => {
+    const b = e.target.closest('[data-promo]');
+    if (!b) return;
+    const status = b.dataset.pd;
+    const note = status === 'rejected' ? window.prompt('Why? The store sees this (optional)', '') : '';
+    if (note === null) return;
+    if (status === 'stopped' && !confirm('Stop this discount now? Prices go back to normal.')) return;
+    try { await api(`/api/staff/promos/${encodeURIComponent(b.dataset.promo)}/decide`, { method: 'POST', body: { status, note } }); toast(status === 'approved' ? 'Approved. The lower price shows in the shop.' : status === 'stopped' ? 'Stopped' : 'Rejected'); } catch (err) { toast(err.message); }
+    loadPromosAdmin();
+  });
   async function loadReview() {
+    loadPromosAdmin();
     $('#rvBody').innerHTML = '<p class="muted">Loading…</p>';
     try {
       const { products } = await api('/api/staff/listings/review');
@@ -2165,6 +2255,7 @@ if (PORTAL === 'admin') {
           sellerFee: val('setSellerFee'),
           radiusKm: val('setRadius'),
           acceptMins: val('setAccept'), slots: $('#setSlots').checked, minOrder: val('setMinOrder'),
+          referral: { friend: val('setRefFriend') || 0, referrer: val('setRefReferrer') || 0 },
           riderPay: { base: val('setRiderBase') || 0, perKm: val('setRiderKm') || 0 },
           cod: $('#setCod').checked,
           pickup: {
@@ -2214,6 +2305,8 @@ async function loadSettings() {
     $('#setAccept').value = Number.isInteger(s.acceptMins) ? s.acceptMins : 5;
     $('#setSlots').checked = Boolean(s.slots);
     $('#setMinOrder').value = s.minOrder || 0;
+    $('#setRefFriend').value = s.referral?.friend ?? 0;
+    $('#setRefReferrer').value = s.referral?.referrer ?? 0;
     $('#setRiderBase').value = s.riderPay?.base ?? 0;
     $('#setRiderKm').value = s.riderPay?.perKm ?? 0;
     const online = Boolean(payments) && payments !== 'none';

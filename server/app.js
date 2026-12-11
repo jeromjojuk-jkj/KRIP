@@ -120,11 +120,25 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   async function freshProducts(force = false) {
     if (!force && Date.now() - productsAt < SETTINGS_FRESH_MS) return;
     const [list, staff] = await Promise.all([store.listProducts(), store.listStaff()]);
-    catalog.setProducts(list.filter(p => listed(p, staff)));
+    const promos = activePromos(await promoList());
+    catalog.setProducts(list.filter(p => listed(p, staff)).map(p => withPromo(p, promos)));
     staffNow = staff;
     market = M.createMarket({ products: [...catalog.products.values()], staff, shopSeller: SHOP_SELLER, radiusKm: radiusOf(await settings()), now: new Date() });
     productsAt = Date.now();
   }
+  // ---------- store discounts: a store offers % off its products for some days; the admin approves ----------
+  const promoList = async () => (await store.kvGet('promos')) || [];
+  const savePromos = list => store.kvSet('promos', list.slice(0, 500));
+  const activePromos = (list, day = OF.todayIST()) => list.filter(x => x.status === 'approved' && x.from <= day && x.to >= day);
+  function withPromo(p, promos) {
+    const hit = promos.filter(x => x.seller === p.seller && (x.all || (x.ids || []).includes(p.id))).sort((a, b) => b.pct - a.pct)[0];
+    if (!hit || !(p.price > 0)) return p;
+    const price = Math.max(1, P.round2(p.price * (1 - hit.pct / 100)));
+    return { ...p, price, mrp: Math.max(Number(p.mrp) || 0, p.price), promo: { pct: hit.pct, id: hit.id } };
+  }
+  const promoView = x => ({ ...x, products: x.all ? 'All products' : `${(x.ids || []).length} product${(x.ids || []).length === 1 ? '' : 's'}`,
+    live: activePromos([x]).length > 0 });
+
   let staffNow = {};
   let market = M.createMarket({ products: [], staff: {}, shopSeller: SHOP_SELLER });
   const radiusOf = s => (Number(s?.radiusKm) > 0 ? Number(s.radiusKm) : M.DEFAULT_RADIUS_KM);
@@ -329,6 +343,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       addressLookup: Boolean(geocoder),
       slots: s.slots ? slotChoices() : null,
       minOrder: Number(s.minOrder) > 0 ? Number(s.minOrder) : 0,
+      referral: (r => (r.friend || r.referrer ? r : null))(referralOf(s)),
       outOfStock: await outKeysFor(await areaFor(req)),
       ...OF.publicOffers(s),
     };
@@ -421,6 +436,51 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const found = await Promise.all(list.map(({ id, token } = {}) => customerOrder(id, token).catch(() => null)));
     return found.filter(Boolean).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(o => o.customer.phone);
   }
+  // ---------- referrals: a customer shares a code; after the friend's first order is delivered, both get wallet credit ----------
+  const referralOf = s => ({ friend: Number(s?.referral?.friend) || 0, referrer: Number(s?.referral?.referrer) || 0 });
+  async function codeFor(phone) {
+    let code = await store.kvGet(`refcode:${phone}`);
+    if (code) return code;
+    const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    for (let tries = 0; tries < 20; tries++) {
+      const c = 'KF' + Array.from(crypto.randomBytes(5), b => ABC[b % ABC.length]).join('');
+      if (!await store.kvGet(`ref:${c}`)) { code = c; break; }
+    }
+    await store.kvSet(`ref:${code}`, phone);
+    await store.kvSet(`refcode:${phone}`, code);
+    return code;
+  }
+  async function referralFor(input, phone) {
+    const code = String(input || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+    if (!code) return null;
+    const r = referralOf(await settings());
+    if (!r.friend && !r.referrer) return null;
+    const by = await store.kvGet(`ref:${code}`);
+    if (!by || by === phone) return null;
+    const before = (await store.recentOrders(5000)).some(o => o.customer.phone === phone && I.counted(o));
+    return before ? null : { code, by, friend: r.friend, referrer: r.referrer };
+  }
+  /** Runs when an order is marked delivered (by a rider, a store or the admin). */
+  async function afterDelivered(o) {
+    const ref = o.referral;
+    if (ref && !ref.paidAt) {
+      if (ref.friend) await walletMove(o.customer.phone, ref.friend, 'Welcome credit: a friend invited you', { order: o.id });
+      if (ref.referrer) await walletMove(ref.by, ref.referrer, `Your friend ${String(o.customer.name || '').split(' ')[0] || ''} got their first order`.replace('  ', ' '), { order: o.id });
+      ref.paidAt = new Date().toISOString();
+    }
+  }
+  route('POST', '/api/referral', async ({ body, ip }) => {
+    if (!await limits.hit('wallet', ip)) throw new HttpError(429, 'Please wait a few minutes and try again');
+    const r = referralOf(await settings());
+    if (!r.friend && !r.referrer) return { on: false };
+    const phones = [...new Set(await walletPhones(body.proofs))];
+    const phone = phones.includes(String(body.phone || '')) ? String(body.phone) : phones[0];
+    if (!phone) return { on: true, code: null, ...r };
+    const mine = (await store.recentOrders(5000)).filter(o => o.referral?.by === phone);
+    return { on: true, code: await codeFor(phone), ...r, invited: mine.length, joined: mine.filter(o => o.referral.paidAt).length,
+      earned: P.round2(mine.filter(o => o.referral.paidAt).reduce((s, o) => s + (o.referral.referrer || 0), 0)) };
+  });
+
   route('POST', '/api/wallet', async ({ body, ip }) => {
     if (!await limits.hit('wallet', ip)) throw new HttpError(429, 'Please wait a few minutes and try again');
     const phones = [...new Set(await walletPhones(body.proofs))];
@@ -486,6 +546,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const slot = await validSlot(body.slot);
     const minOrder = Number((await settings()).minOrder) || 0;
     if (minOrder && merchandise < minOrder) throw new HttpError(409, `The minimum order is ₹${minOrder}. Add ₹${P.round2(minOrder - merchandise)} more to order.`, { minOrder });
+    const referral = await referralFor(body.referral, customer.phone);
 
     const now = new Date().toISOString();
     const o = {
@@ -493,6 +554,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       status: method === 'online' ? 'awaiting_payment' : 'placed',
       customer, address, items, merchandise, weightKg, tip, total, prefs, ...(slot ? { slot } : {}), ...(discount.total || discount.coupon ? { discount } : {}),
       ...(walletUsed ? { walletUsed } : {}),
+      ...(referral ? { referral } : {}),
       delivery: {
         charge: q.deliveryCharge, paidDelivery: q.paidDelivery, free: q.free, courierCost: q.courierCost,
         storeFee: q.storeFee, km: q.area.km,
@@ -569,7 +631,14 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (!Number.isInteger(stars) || stars < 1 || stars > 5) throw new HttpError(400, 'Choose 1 to 5 stars');
     const comment = String(body.comment ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
     if (comment.length > 300) throw new HttpError(400, 'Keep the comment under 300 characters');
-    o.rating = { stars, ...(comment ? { comment } : {}), at: new Date().toISOString() };
+    let rider = o.rating?.rider;
+    if (body.riderStars !== undefined && body.riderStars !== null && body.riderStars !== '') {
+      const rs = Number(body.riderStars);
+      if (!o.rider) throw new HttpError(400, 'No delivery person was recorded on this order');
+      if (!Number.isInteger(rs) || rs < 1 || rs > 5) throw new HttpError(400, 'Rate the delivery with 1 to 5 stars');
+      rider = rs;
+    }
+    o.rating = { stars, ...(comment ? { comment } : {}), ...(rider ? { rider } : {}), at: new Date().toISOString() };
     await store.putOrder(o);
     return { order: O.customerView(o) };
   });
@@ -1414,6 +1483,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (![...partsOf(o)].every(p => p === staff.user)) throw new HttpError(403, 'The shop marks this order delivered, as it has other items too');
     if (!O.OUT_FOR_DELIVERY.includes(o.status)) throw new HttpError(409, 'Add the delivery person first');
     O.setStatus(o, 'delivered', `Marked delivered by ${staff.user}`);
+    await afterDelivered(o);
     await store.putOrder(o);
     return { order: sellerOrderView(o, staff.user, true) };
   }, { staff: 'seller' });
@@ -1510,6 +1580,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const o = await findOrder(params.id);
     if (!O.OUT_FOR_DELIVERY.includes(o.status)) throw new HttpError(409, 'Send the order out for delivery first');
     O.setStatus(o, 'delivered', `Marked delivered by ${staff.user}`);
+    await afterDelivered(o);
     await store.putOrder(o);
     return { order: O.staffView(o, staff.role) };
   }, { staff: 'any' });
@@ -1601,7 +1672,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (!p) throw new HttpError(404, 'This product is no longer sold');
     return {
       product: {
-        id: String(params.id), name: p.name, dept: p.dept, price: p.price, mrp: p.mrp, size: p.size || '', kg: Boolean(p.kg), img: imageOf(p),
+        id: String(params.id), name: p.name, dept: p.dept, price: offer.p.price ?? p.price, mrp: offer.p.mrp ?? p.mrp, size: p.size || '', kg: Boolean(p.kg), img: imageOf(p),
         inStock: offer.inStock, stock: p.stock ?? null,
         brand: p.brand || '', description: p.description || '', features: p.features || [], shelfLife: p.shelfLife || '',
         origin: p.origin || '', manufacturer: p.manufacturer || '', ingredients: p.ingredients || '',
@@ -1759,6 +1830,12 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       next.radiusKm = Math.round(km * 10) / 10;
     }
     if (body.slots !== undefined) next.slots = body.slots === true;
+    if (body.referral !== undefined) {
+      const friend = Number(body.referral?.friend ?? 0);
+      const referrer = Number(body.referral?.referrer ?? 0);
+      if (!(Number.isInteger(friend) && Number.isInteger(referrer) && friend >= 0 && friend <= 500 && referrer >= 0 && referrer <= 500)) throw new HttpError(400, 'Referral credit: whole rupees, ₹0 to ₹500 each (0 = off)');
+      next.referral = { friend, referrer };
+    }
     if (body.minOrder !== undefined && body.minOrder !== '') {
       const v = Number(body.minOrder);
       if (!(Number.isInteger(v) && v >= 0 && v <= 5000)) throw new HttpError(400, 'Minimum order: whole rupees, 0 to 5,000 (0 means no minimum)');
@@ -2269,6 +2346,114 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }, { staff: 'owner' });
 
   // ---------- admin: notifications (worked out from live data, so they cannot go stale) ----------
+  // Store discounts
+  function validPromo(body, mine) {
+    const pct = Number(body.pct);
+    if (!(Number.isInteger(pct) && pct >= 5 && pct <= 50)) throw new HttpError(400, 'Discount: a whole number from 5 to 50 %');
+    const DAY = /^\d{4}-\d{2}-\d{2}$/;
+    const today = OF.todayIST();
+    const from = String(body.from || today);
+    const to = String(body.to || '');
+    if (!DAY.test(from) || !DAY.test(to)) throw new HttpError(400, 'Choose the first and last day of the discount');
+    if (from < today) throw new HttpError(400, 'The discount cannot start in the past');
+    if (to < from) throw new HttpError(400, 'The last day must be on or after the first day');
+    if ((Date.parse(to) - Date.parse(from)) / 864e5 > 30) throw new HttpError(400, 'A discount can run for up to 31 days');
+    const all = body.all === true;
+    const own = new Set(mine.map(p => p.id));
+    const ids = all ? [] : [...new Set((Array.isArray(body.ids) ? body.ids : []).map(String))].filter(id => own.has(id));
+    if (!all && !ids.length) throw new HttpError(400, 'Choose the products, or "All my products"');
+    const title = String(body.title || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 60);
+    return { pct, from, to, all, ids: ids.slice(0, 2000), title };
+  }
+  route('GET', '/api/seller/promos', async ({ staff }) => ({
+    promos: (await promoList()).filter(x => x.seller === staff.user).map(promoView),
+  }), { staff: 'seller' });
+  route('POST', '/api/seller/promos', async ({ body, staff }) => {
+    const me = await store.getStaff(staff.user);
+    if (sellerStatus(me) !== 'approved') throw new HttpError(403, 'Your shop must be approved before it can run discounts');
+    const mine = (await store.listProducts()).filter(p => p.seller === staff.user);
+    const p = validPromo(body, mine);
+    const list = await promoList();
+    if (list.filter(x => x.seller === staff.user && ['pending', 'approved'].includes(x.status) && x.to >= OF.todayIST()).length >= 10) throw new HttpError(409, 'You can have up to 10 discounts at a time. Stop one first.');
+    const promo = { id: crypto.randomBytes(5).toString('hex'), seller: staff.user, shopName: me.shopName || staff.user, ...p, status: 'pending', createdAt: new Date().toISOString() };
+    list.unshift(promo);
+    await savePromos(list);
+    return { promo: promoView(promo) };
+  }, { staff: 'seller' });
+  route('POST', '/api/seller/promos/:id/stop', async ({ params, staff }) => {
+    const list = await promoList();
+    const x = list.find(p => p.id === params.id && p.seller === staff.user);
+    if (!x) throw new HttpError(404, 'No such discount');
+    x.status = 'stopped'; x.stoppedAt = new Date().toISOString();
+    await savePromos(list);
+    productsAt = 0;
+    return { promo: promoView(x) };
+  }, { staff: 'seller' });
+  route('GET', '/api/staff/promos', async () => {
+    const names = Object.fromEntries((await store.listProducts()).map(p => [p.id, p.name]));
+    return { promos: (await promoList()).slice(0, 100).map(x => ({ ...promoView(x), names: x.all ? [] : (x.ids || []).slice(0, 12).map(id => names[id] || id) })) };
+  }, { staff: 'owner' });
+  route('POST', '/api/staff/promos/:id/decide', async ({ params, body, staff }) => {
+    const list = await promoList();
+    const x = list.find(p => p.id === params.id);
+    if (!x) throw new HttpError(404, 'No such discount');
+    const to = body.status;
+    if (!['approved', 'rejected', 'stopped'].includes(to)) throw new HttpError(400, 'Approve, reject or stop');
+    if (to !== 'stopped' && x.status !== 'pending') throw new HttpError(409, 'This discount was already decided');
+    x.status = to; x.decidedBy = staff.user; x.decidedAt = new Date().toISOString();
+    if (body.note) x.note = String(body.note).slice(0, 200);
+    await savePromos(list);
+    productsAt = 0;
+    return { promo: promoView(x) };
+  }, { staff: 'owner' });
+
+  // Daily report: one day's orders, sales and stores, for the owner each morning.
+  async function dailyReport(day) {
+    const from = new Date(`${day}T00:00:00+05:30`).toISOString();
+    const to = new Date(Date.parse(from) + 864e5).toISOString();
+    const all = (await store.ordersSince(from)).filter(o => o.createdAt < to && o.status !== 'awaiting_payment');
+    const live = all.filter(I.counted);
+    const sum = (list, f) => P.round2(list.reduce((s, o) => s + (Number(f(o)) || 0), 0));
+    const before = new Set((await store.recentOrders(5000)).filter(o => o.createdAt < from && I.counted(o)).map(o => o.customer.phone));
+    const stores = {};
+    const items = {};
+    for (const o of live) {
+      for (const i of o.items.filter(x => x.qty > 0)) {
+        const name = i.sellerName || 'Kripfresh';
+        const s = (stores[name] ||= { name, orders: new Set(), sales: 0 });
+        s.orders.add(o.id); s.sales = P.round2(s.sales + i.price * i.qty);
+        const it = (items[i.id] ||= { name: i.name, qty: 0, sales: 0 });
+        it.qty = P.round2(it.qty + i.qty); it.sales = P.round2(it.sales + i.price * i.qty);
+      }
+    }
+    const riders = {};
+    for (const o of all.filter(x => x.status === 'delivered' && x.rider)) { const n = o.rider.name || 'Delivery person'; riders[n] = (riders[n] || 0) + 1; }
+    return {
+      day, orders: live.length, cancelled: all.length - live.length, sales: sum(live, o => o.merchandise), total: sum(live, o => o.total + (o.walletUsed || 0)),
+      delivery: sum(live, o => o.delivery?.charge), discounts: sum(live, o => o.discount?.total), wallet: sum(live, o => o.walletUsed),
+      online: live.filter(o => o.payment.method === 'online').length, cod: live.filter(o => o.payment.method === 'cod' && !o.payment.wallet).length,
+      delivered: all.filter(o => o.status === 'delivered').length,
+      newCustomers: new Set(live.filter(o => !before.has(o.customer.phone)).map(o => o.customer.phone)).size,
+      avgOrder: live.length ? P.round2(sum(live, o => o.merchandise) / live.length) : 0,
+      problems: all.filter(o => o.problem).length,
+      stores: Object.values(stores).map(s => ({ name: s.name, orders: s.orders.size, sales: s.sales })).sort((a, b) => b.sales - a.sales),
+      top: Object.values(items).sort((a, b) => b.sales - a.sales).slice(0, 10),
+      riders: Object.entries(riders).map(([name, n]) => ({ name, delivered: n })).sort((a, b) => b.delivered - a.delivered),
+    };
+  }
+  const reportDay = q => { const d = String(q.get('day') || OF.todayIST(Date.now() - 864e5)); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new HttpError(400, 'Day as YYYY-MM-DD'); return d; };
+  route('GET', '/api/staff/reports/daily', async ({ query }) => ({ report: await dailyReport(reportDay(query)) }), { staff: 'owner' });
+  route('GET', '/api/staff/reports/daily.csv', async ({ query }) => {
+    const r = await dailyReport(reportDay(query));
+    const rows = [['Kripfresh daily report', r.day], [],
+      ['Orders', r.orders], ['Cancelled', r.cancelled], ['Delivered', r.delivered], ['Item sales', r.sales], ['Order value', r.total], ['Delivery charges', r.delivery],
+      ['Discounts', r.discounts], ['Paid from wallet', r.wallet], ['Online orders', r.online], ['Cash orders', r.cod], ['New customers', r.newCustomers], ['Average order', r.avgOrder], ['Problems reported', r.problems], [],
+      ['Store', 'Orders', 'Sales'], ...r.stores.map(s => [s.name, s.orders, s.sales]), [],
+      ['Top product', 'Quantity', 'Sales'], ...r.top.map(t => [t.name, t.qty, t.sales]), [],
+      ['Delivery person', 'Delivered'], ...r.riders.map(x => [x.name, x.delivered])];
+    return csvReply(rows, `kripfresh-report-${r.day}.csv`);
+  }, { staff: 'owner' });
+
   route('GET', '/api/staff/notifications', async ({ staff }) => {
     const me = await store.getStaff(staff.user);
     const perms = staff.role === ROLES.owner ? ['all'] : me?.perms || [];
@@ -2306,6 +2491,14 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         n.push({ id: `back-${w.key}-${w.asks}`, title: `Back in stock: ${w.name}`,
           detail: `${w.asks} customer${w.asks === 1 ? '' : 's'} asked for it${w.phones.length ? `. Call ${w.phones.slice(0, 5).join(', ')}${w.phones.length > 5 ? ` and ${w.phones.length - 5} more` : ''}` : ''}`,
           go: 'stock', at: w.last, tone: 'info' });
+      }
+      const pend = (await promoList()).filter(x => x.status === 'pending');
+      if (pend.length) n.push({ id: `promos-${pend.length}-${pend[0].id}`, title: `Store discount${pend.length === 1 ? '' : 's'} to approve: ${pend.length}`, detail: pend.slice(0, 3).map(x => `${x.shopName} ${x.pct}% off`).join(' · '), go: 'review', at: pend[0].createdAt, tone: 'warn' });
+      const nowMins = (new Date().getUTCHours() * 60 + new Date().getUTCMinutes() + 330) % 1440;
+      if (nowMins >= 7 * 60) {
+        const y = OF.todayIST(Date.now() - 864e5);
+        const rep = await dailyReport(y);
+        if (rep.orders || rep.cancelled) n.push({ id: `report-${y}`, title: "Yesterday's report is ready", detail: `${rep.orders} order${rep.orders === 1 ? '' : 's'} · ₹${rep.sales.toLocaleString('en-IN')} item sales · ${rep.newCustomers} new customer${rep.newCustomers === 1 ? '' : 's'}`, go: 'dashboard', at: new Date(`${OF.todayIST()}T07:00:00+05:30`).toISOString(), tone: 'info' });
       }
       const due = await payoutsDue();
       if (due.stores.length && due.reminder) {
@@ -2657,6 +2850,10 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       mine: open.filter(o => o.riderUser === staff.user && O.OUT_FOR_DELIVERY.includes(o.status)).map(riderJob)
         .sort((a, b) => String(a.takenAt).localeCompare(String(b.takenAt))),
       done: today.done, cash: today.cash, earned: today.earned, week: await riderWeek(staff.user), onDuty: duty,
+      rating: await (async () => {
+        const rated = (await store.recentOrders(2000)).filter(o => o.riderUser === staff.user && o.rating?.rider).map(o => o.rating.rider);
+        return rated.length ? { avg: Math.round(rated.reduce((a, b) => a + b, 0) / rated.length * 10) / 10, count: rated.length } : null;
+      })(),
       cashDue: (({ amount, orders }) => ({ amount, orders: orders.length }))(await cashWith(staff.user)),
     };
   }, { staff: 'rider', sites: ['rider'] });
@@ -2684,6 +2881,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (due) Object.assign(o.payment, { status: 'cod_collected', collectedAt: new Date().toISOString(), collectedBy: staff.user });
     O.setStatus(o, 'delivered', `Delivered by ${r.name || staff.user}`);
     o.riderPay = riderPayFor(o, await settings());
+    await afterDelivered(o);
     await store.putOrder(o);
     return { job: riderJob(o) };
   }, { staff: 'rider', sites: ['rider'] });
@@ -2784,7 +2982,9 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return list.map(([user, r]) => {
       const done = recent.filter(o => o.riderUser === user && o.status === 'delivered' &&
         ([...o.timeline].reverse().find(t => t.status === 'delivered')?.at || '') >= since);
+      const rated = recent.filter(o => o.riderUser === user && o.rating?.rider).map(o => o.rating.rider);
       return {
+        rating: rated.length ? Math.round(rated.reduce((a, b) => a + b, 0) / rated.length * 10) / 10 : null, ratings: rated.length,
         user, name: r.name || '', phone: r.phone || '', active: r.active !== false, createdAt: r.createdAt || null, lastLoginAt: r.lastLoginAt || null,
         status: riderStatus(r), statusNote: r.statusNote || '', self: r.createdBy === 'self',
         vehicle: VEHICLES[r.vehicle] || '', vehicleNo: r.vehicleNo || '', licence: r.licence || '', area: r.area || '', upi: r.upi || '',

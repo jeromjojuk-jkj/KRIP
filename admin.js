@@ -126,8 +126,35 @@
       <span class="bl-bar"><i style="width:${Math.max(2, Math.round(v / max * 100))}%"></i></span></div>`;
   }).join('') : '<p class="empty-state small">No sales in this period.</p>');
   const STATUS_LABEL = { awaiting_payment: 'Waiting for payment', placed: 'To pack', packed: 'Packed', picked_up: 'Out for delivery', delivered: 'Delivered', cancelled: 'Cancelled' };
+  // Daily report (yesterday by default)
+  const istDay = (ms = Date.now()) => new Date(ms + 330 * 60000).toISOString().slice(0, 10);
+  async function loadDaily() {
+    const box = $('#repBody');
+    if (!box) return;
+    const day = $('#repDay').value || istDay(Date.now() - 864e5);
+    $('#repDay').value = day;
+    $('#repDay').max = istDay();
+    $('#repCsv').href = `/api/staff/reports/daily.csv?day=${day}`;
+    try {
+      const { report: r } = await api(`/api/staff/reports/daily?day=${day}`);
+      box.innerHTML = `<div class="kpis inline tight">${kpi('Orders', num(r.orders), r.cancelled ? `${r.cancelled} cancelled` : '')}${kpi('Item sales', inr(r.sales))}${kpi('Average order', inr(r.avgOrder))}${kpi('New customers', num(r.newCustomers))}</div>
+        <p class="muted small">${r.delivered} delivered · ${r.online} paid online · ${r.cod} cash · delivery charges ${inr(r.delivery)} · discounts ${inr(r.discounts)}${r.wallet ? ` · wallet ${inr(r.wallet)}` : ''}${r.problems ? ` · <span class="due-text">${r.problems} problem${r.problems === 1 ? '' : 's'} reported</span>` : ''}</p>
+        ${r.stores.length ? `<div class="rep-cols"><div><h3>By store</h3><ul class="plain-list">${r.stores.map(s => `<li><b>${esc(s.name)}</b> · ${s.orders} order${s.orders === 1 ? '' : 's'} · ${inr(s.sales)}</li>`).join('')}</ul></div>
+          <div><h3>Top products</h3><ol class="plain-list">${r.top.slice(0, 5).map(t => `<li>${esc(t.name)} · ${num(t.qty)} · ${inr(t.sales)}</li>`).join('')}</ol></div>
+          ${r.riders.length ? `<div><h3>Deliveries</h3><ul class="plain-list">${r.riders.map(x => `<li>${esc(x.name)} · ${x.delivered}</li>`).join('')}</ul></div>` : ''}</div>`
+          : '<p class="muted small">No orders on this day.</p>'}`;
+    } catch (e) { box.closest('.panel').hidden = true; }
+  }
+  $('#repDay')?.addEventListener('change', loadDaily);
+  $('#repPrint')?.addEventListener('click', () => {
+    const w = window.open('', '_blank');
+    if (!w) return toast('Allow pop-ups to print');
+    w.document.write(`<!doctype html><title>Kripfresh report ${esc($('#repDay').value)}</title><style>body{font:14px system-ui,sans-serif;padding:24px}.kpis{display:flex;gap:16px;flex-wrap:wrap}.kpi{border:1px solid #ddd;border-radius:8px;padding:8px 12px}.kpi small{display:block;color:#666}h3{margin:16px 0 4px}</style><h1>Kripfresh daily report · ${esc($('#repDay').value)}</h1>${$('#repBody').innerHTML}`);
+    w.document.close(); w.focus(); w.print();
+  });
   async function loadDashboard() {
     loadReport();
+    loadDaily();
     $$('#dashDays button').forEach(b => b.classList.toggle('on', Number(b.dataset.days) === dashDays));
     try {
       const d = await api(`/api/staff/insights?days=${dashDays}`);
@@ -1007,7 +1034,7 @@
       const STATUS = { pending: ['Waiting for you', 'warn'], approved: ['Approved', 'ok'], rejected: ['Rejected', 'bad'] };
       const vehicleOf = r => [r.vehicle, r.vehicleNo].filter(Boolean).join(' · ');
       $('#riderTable').innerHTML = riders.length ? `<thead><tr><th>Rider</th><th>Phone</th><th>Vehicle and area</th><th>Status</th><th>Deliveries</th><th></th></tr></thead><tbody>${riders.map(r => `
-        <tr><td><b>${esc(r.name)}</b><span class="cell-sub">${esc(r.user)}${r.self ? ` · registered ${fmtTime(r.createdAt)}` : ''}</span></td>
+        <tr><td><b>${esc(r.name)}</b>${r.rating ? ` <span class="rider-rate">★ ${r.rating} (${r.ratings})</span>` : ''}<span class="cell-sub">${esc(r.user)}${r.self ? ` · registered ${fmtTime(r.createdAt)}` : ''}</span></td>
         <td><a href="tel:+91${esc(r.phone)}">${esc(r.phone)}</a></td>
         <td class="small">${esc(vehicleOf(r)) || '<span class="muted">Not given</span>'}${r.area ? `<span class="cell-sub">${esc(r.area)}</span>` : ''}</td>
         <td><span class="tag ${STATUS[r.status][1]}">${STATUS[r.status][0]}</span>${r.active ? '' : ' <span class="tag warn">Switched off</span>'}</td>

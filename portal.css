@@ -856,3 +856,17 @@ button.todo:hover { background: var(--canvas); }
 .wallet-box{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 4px}
 .wallet-box .input{max-width:140px}.wallet-box .input.why{max-width:260px;flex:1}
 .wallet-log{margin:4px 0 0;padding:0;list-style:none;font-size:.9em}.wallet-log li{padding:3px 0;border-bottom:1px solid var(--line,#eee)}
+
+.promo-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line,#eee)}
+.promo-row:last-child{border-bottom:0}.promo-row .cell-sub{display:block}
+.promo-panel{margin-bottom:14px}
+.promo-pick .promo-items{max-height:240px;overflow:auto;border:1px solid var(--line,#e5e7eb);border-radius:10px;padding:6px 10px;margin-top:6px}
+.promo-pick .promo-items label{display:block;padding:4px 0}
+.promo-dlg{max-width:520px}
+.ok-text{color:#17702a}
+.rider-rate{color:#a86b00;font-weight:600;font-size:.9em}
+.rep-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.rep-cols h3{margin:10px 0 4px;font-size:.95rem}
+#dailyPanel{margin:16px 0}
+#dailyPanel .panel-head{flex-wrap:wrap;gap:8px}
+.input-sm{padding:6px 8px;height:auto;width:auto}
+#repBody{padding:12px 16px 16px}#repBody .kpis{margin:0 0 8px}

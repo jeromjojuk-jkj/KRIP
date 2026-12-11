@@ -701,3 +701,10 @@ button.promise-card:hover { border-color: var(--brand); }
 #pinMapNote{margin-top:6px}
 .drop-pin span{display:block;width:30px;height:30px;border-radius:50% 50% 50% 0;background:#0a7f3f;transform:rotate(-45deg);box-shadow:0 2px 6px rgba(0,0,0,.35);border:3px solid #fff;box-sizing:border-box}
 .drop-pin span::after{content:"";position:absolute;width:8px;height:8px;border-radius:50%;background:#fff;left:8px;top:8px}
+
+.invite-code{display:flex;justify-content:space-between;align-items:center;border:1.5px dashed var(--green,#0a7f3f);border-radius:12px;padding:12px 14px;margin:12px 0}
+.invite-code span{color:var(--muted,#667);font-size:.9em}.invite-code b{font-size:1.25em;letter-spacing:.08em}
+#inviteBody .btn{margin-top:8px}
+.ref-row span:last-child{color:var(--green,#0a7f3f);font-weight:600}
+.rate-sub{margin:12px 0 4px;font-weight:600}
+.stars-sm .star{font-size:1.5rem}

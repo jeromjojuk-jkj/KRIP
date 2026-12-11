@@ -1284,6 +1284,7 @@ function renderCart() {
       ${q?.discount?.festival ? `<div class="bill-row disc"><span>${icon('offer')}${esc(q.discount.festival.name)} (${q.discount.festival.pct}% off)</span><span>−${inr(q.discount.festival.amount)}</span></div>` : ''}
       ${q?.discount?.coupon ? `<div class="bill-row disc"><span>${icon('offer')}Coupon ${esc(q.discount.coupon.code)}</span><span>−${inr(q.discount.coupon.amount)}</span></div>` : ''}
       <div class="bill-row"><span>${icon('scooter')}Delivery fee</span>${deliveryCell}</div>
+      ${q && CONFIG.referral?.friend && store.get('krip.ref', '') && !myOrders.length ? `<div class="bill-row ref-row"><span>Friend's invite ${esc(store.get('krip.ref', ''))}</span><span>${inr(CONFIG.referral.friend)} after delivery</span></div>` : ''}
       ${q && wallet?.balance > 0 && user() && wallet.phone === user().phone ? `<label class="bill-row wallet-row"><span><input type="checkbox" data-act="wallet-toggle" ${useWallet ? 'checked' : ''} />Kripfresh wallet <small>(${inr(wallet.balance)})</small></span><span>${useWallet ? `−${inr(walletFor(t.total))}` : ''}</span></label>` : ''}
       <div class="bill-row total"><span>To pay</span><span>${inr(round2(t.total - (q ? walletFor(t.total) : 0)))}</span></div>
       ${quoteError ? `<p class="bill-note err">${esc(quoteError)}</p>` : q ? '' : '<p class="bill-note">The delivery fee is added once you choose your area.</p>'}
@@ -1358,6 +1359,7 @@ async function placeOrder() {
         payment: CONFIG.payments.online ? payMethod : 'cod',
         expectedTotal: t.total,
         ...(walletFor(t.total) > 0 ? { useWallet: true, proofs: myOrders.slice(0, 30) } : {}),
+        ...(store.get('krip.ref', '') ? { referral: store.get('krip.ref', '') } : {}),
         ...(couponCode ? { coupon: couponCode } : {}),
         dropOff, riderNote, ifMissing,
         ...(slotId !== 'now' ? { slot: slotId } : {}),
@@ -1366,6 +1368,7 @@ async function placeOrder() {
     });
     myOrders = [{ id: res.order.id, token: res.token }, ...myOrders.filter(o => o.id !== res.order.id)].slice(0, 30);
     if (res.order.walletUsed) loadWallet();
+    store.set('krip.ref', '');
     store.set('krip.myOrders', myOrders);
     bought = [...new Set([...t.items.map(x => x.p.id), ...bought])].slice(0, 60);
     store.set('krip.bought', bought);
@@ -1595,6 +1598,38 @@ async function renderTracking() {
   if (!['delivered', 'cancelled'].includes(o.status)) trackTimer = setTimeout(renderTracking, 10000);
 }
 
+// ---------- Invite friends (referral codes) ----------
+function pickUpReferral() {
+  const params = new URLSearchParams(location.search);
+  const code = (params.get('ref') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  if (!code) return;
+  params.delete('ref');
+  history.replaceState(history.state, '', location.pathname + (params.size ? `?${params}` : '') + location.hash);
+  if (myOrders.length) return; // only for a first order
+  store.set('krip.ref', code);
+  const r = CONFIG.referral;
+  if (r?.friend) toast(`A friend invited you. You get ${inr(r.friend)} in your Kripfresh wallet after your first order is delivered.`);
+}
+async function showInvite() {
+  const dlg = $('#inviteDialog');
+  const body = $('#inviteBody');
+  body.innerHTML = '<p class="muted">Loading…</p>';
+  dlg.showModal();
+  let r;
+  try { r = await api('/api/referral', { method: 'POST', body: { proofs: myOrders.slice(0, 30), phone: user()?.phone || '' } }); }
+  catch (e) { body.innerHTML = `<p>${esc(e.message)}</p>`; return; }
+  if (!r.on) { body.innerHTML = '<p>Inviting friends is not open right now.</p>'; return; }
+  if (!r.code) { body.innerHTML = `<p>Place your first order, then come back here for your invite code.</p>`; return; }
+  const link = `${location.origin}/?ref=${r.code}`;
+  const msg = `Get groceries delivered from shops near you with Kripfresh.${r.friend ? ` Use my link and get ${inr(r.friend)} off your next order, after your first one is delivered:` : ''} ${link}`;
+  body.innerHTML = `
+    <p>${r.referrer ? `You get <b>${inr(r.referrer)}</b>` : 'Share Kripfresh'}${r.friend ? `${r.referrer ? ' and' : ','} your friend gets <b>${inr(r.friend)}</b>` : ''} in the Kripfresh wallet when their first order is delivered.</p>
+    <div class="invite-code"><span>Your code</span><b>${esc(r.code)}</b></div>
+    <a class="btn btn-primary btn-block" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Share on WhatsApp</a>
+    <button type="button" class="btn btn-secondary btn-block" data-act="invite-copy" data-link="${esc(link)}">Copy invite link</button>
+    ${r.invited ? `<p class="muted small">${r.invited} friend${r.invited === 1 ? '' : 's'} used your code · ${r.joined} got their first order${r.earned ? ` · you earned ${inr(r.earned)}` : ''}</p>` : ''}`;
+}
+
 /** Back from the payment page (?paid=<order>): check the payment and show the order. */
 async function returnFromPayment() {
   const params = new URLSearchParams(location.search);
@@ -1624,6 +1659,7 @@ async function payNow() {
 
 // Rating a delivered order: stars and an optional comment, changeable for a week.
 let rateStars = 0;
+let rateRider = 0;
 function rateHtml(o) {
   if (o.status !== 'delivered') return '';
   const done = o.rating;
@@ -1633,11 +1669,15 @@ function rateHtml(o) {
       ${done.comment ? `<p class="muted">${esc(done.comment)}</p>` : ''}</section>`;
   }
   rateStars = done?.stars || 0;
+  rateRider = done?.rider || 0;
   return `
     <section class="sec rate">
       <h3 class="sec-title">${done ? 'Your rating' : 'How was your order?'}</h3>
       <div class="stars" role="group" aria-label="Rating">${[1, 2, 3, 4, 5].map(n =>
         `<button type="button" class="star ${n <= rateStars ? 'on' : ''}" data-star="${n}" aria-pressed="${n <= rateStars}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`).join('')}</div>
+      ${o.rider ? `<p class="rate-sub">How was the delivery${o.rider.name ? ` by ${esc(o.rider.name)}` : ''}?</p>
+      <div class="stars stars-sm" role="group" aria-label="Delivery rating">${[1, 2, 3, 4, 5].map(n =>
+        `<button type="button" class="star ${n <= rateRider ? 'on' : ''}" data-rstar="${n}" aria-pressed="${n <= rateRider}" aria-label="Delivery ${n} star${n > 1 ? 's' : ''}">★</button>`).join('')}</div>` : ''}
       <label class="field"><span class="field-label">Anything to tell the shop? (optional)</span>
         <textarea id="rateComment" class="input" maxlength="300" rows="2" placeholder="Fresh, on time, missing item…">${esc(done?.comment || '')}</textarea></label>
       <button type="button" class="btn btn-tint" data-act="rate-order">${done ? 'Update rating' : 'Send rating'}</button>
@@ -1685,7 +1725,7 @@ async function rateOrder() {
   if (!rateStars) { toast('Tap the stars to rate'); return; }
   const ref = myOrders.find(o => o.id === trackId);
   try {
-    await api(`/api/orders/${trackId}/rate`, { method: 'POST', body: { token: ref?.token, stars: rateStars, comment: $('#rateComment')?.value || '' } });
+    await api(`/api/orders/${trackId}/rate`, { method: 'POST', body: { token: ref?.token, stars: rateStars, comment: $('#rateComment')?.value || '', ...(rateRider ? { riderStars: rateRider } : {}) } });
     toast('Thanks for rating your order');
     renderTracking();
   } catch (e) {
@@ -1824,6 +1864,7 @@ function renderProfile() {
       ${listRow('pin', 'Address book', 'data-page="addresses"', area ? esc(`${addrLabel}: ${withArea(addrLine, area)}`) : 'Add where we deliver')}
       ${listRow('receipt', 'Your orders', 'data-page="orders"')}
       ${wallet?.phone ? listRow('wallet', 'Kripfresh wallet', 'data-act="wallet-info"', `${inr(wallet.balance)} to spend`) : ''}
+      ${CONFIG.referral ? listRow('gift', 'Invite friends', 'data-act="invite"', CONFIG.referral.referrer ? `Get ${inr(CONFIG.referral.referrer)} for each friend` : 'Share your code') : ''}
       ${bought.length ? listRow('reorder', 'Buy again', 'data-tab="again"', 'Items you ordered before') : ''}
       ${listRow('heart', 'Your wishlist', 'data-page="wish"', wish.length ? plural(wish.length, 'item') : '')}
       ${u ? listRow('edit', 'Edit profile', 'data-page="edit"') : ''}
@@ -2576,6 +2617,8 @@ function act(name, el) {
     case 'login-checkout': startLogin(true); break;
     case 'pay': placeOrder(); break;
     case 'pin-map': openPinMap(); break;
+    case 'invite': showInvite(); break;
+    case 'invite-copy': navigator.clipboard?.writeText(el.dataset.link).then(() => toast('Invite link copied'), () => toast(el.dataset.link)); break;
     case 'wallet-toggle': useWallet = el.checked; renderCart(); break;
     case 'wallet-info': showWallet(); break;
     case 'addr': askAddress(); break;
@@ -2758,6 +2801,10 @@ document.addEventListener('click', e => {
   else if (d.cash !== undefined) { cashFor = +d.cash; renderCart(); }
   else if (d.slot) { slotId = d.slot; renderCart(); }
   else if (d.missing) { ifMissing = d.missing; store.set('krip.ifMissing', ifMissing); renderCart(); }
+  else if (d.rstar) {
+    rateRider = +d.rstar;
+    $$('[data-rstar]').forEach(b => { const on = +b.dataset.rstar <= rateRider; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  }
   else if (d.star) {
     rateStars = +d.star;
     $$('[data-star]').forEach(b => { const on = +b.dataset.star <= rateStars; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
@@ -2844,6 +2891,7 @@ setInterval(rotateHint, 2600);
   }
   await (window.kripIntro || Promise.resolve()); // let the opening animation finish first
   returnFromPayment();
+  pickUpReferral();
   loadWallet();
   setTimeout(offerInstall, 2000);
   // First visit: ask for the address once and try to detect it (the browser asks the customer's permission).
