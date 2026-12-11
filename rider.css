@@ -115,3 +115,5 @@ body.rider { background: var(--canvas); min-height: 100vh; padding-bottom: env(s
 
 .rd-pick { margin: 6px 0; font-size: 14px; }
 .rd-pick a { margin-left: 4px; }
+
+.rd-csv{display:block;grid-column:1/-1;font-size:14px;font-weight:600;color:inherit;text-decoration:underline;padding:4px 2px}

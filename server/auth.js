@@ -70,7 +70,7 @@ function createSessions(store) {
 }
 
 /** Per-IP limits: [requests, seconds]. Only failed sign-ins count towards the sign-in limit. */
-const LIMITS = { login: [10, 60], order: [20, 60], geo: [30, 60], quote: [300, 60], signup: [5, 600], demand: [5, 600], rate: [10, 600] };
+const LIMITS = { login: [10, 60], order: [20, 60], geo: [30, 60], quote: [300, 60], signup: [5, 600], demand: [5, 600], rate: [10, 600], wants: [20, 600] };
 
 function createLimits(store) {
   return {

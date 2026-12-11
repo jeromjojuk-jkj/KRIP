@@ -219,7 +219,8 @@
     $('#summary').innerHTML = tab === 'ready' ? '' : `
       <div class="rd-stat"><b>${data.done.length}</b><span>Delivered today</span></div>
       <div class="rd-stat"><b>${money(data.cash)}</b><span>Cash collected today${toCollect ? ` · ${money(toCollect)} still to collect` : ''}</span></div>
-      ${data.earned || data.week?.earned ? `<div class="rd-stat"><b>${money(data.earned || 0)}</b><span>Your pay today · ${money(data.week?.earned || 0)} in 7 days (${data.week?.delivered || 0} deliveries)</span></div>` : ''}`;
+      ${data.earned || data.week?.earned ? `<div class="rd-stat"><b>${money(data.earned || 0)}</b><span>Your pay today · ${money(data.week?.earned || 0)} in 7 days (${data.week?.delivered || 0} deliveries)</span></div>` : ''}
+      ${tab === 'done' ? '<a class="rd-csv" href="api/rider/pay.csv">Download my deliveries (30 days)</a>' : ''}`;
     syncLocation();
     renderGeo();
     const list = data[tab];

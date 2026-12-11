@@ -841,3 +841,7 @@ button.todo:hover { background: var(--canvas); }
 .ins-top li > .muted { margin: 0 6px; }
 .ins-top li > b { float: right; }
 .file-btn { cursor: pointer; }
+
+.want-list{display:grid;gap:2px}
+.want-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid var(--line, #e6e8eb)}
+.want-row .cell-sub{display:block}

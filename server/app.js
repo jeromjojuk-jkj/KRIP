@@ -179,6 +179,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   // ---------- commission: a % of each seller sale (by the product's selling price per unit) ----------
   const commissionOf = s => ({ lowPct: 0, limit: 100, highPct: 0, ...(s.commission || {}) });
   const pctFor = (price, c) => (price <= c.limit ? c.lowPct : c.highPct);
+  /** A store's own commission (set by the owner in Sellers), or the shared one. */
+  const storeCommission = (user, shared) => (staffNow[user]?.commission ? { ...shared, ...staffNow[user].commission } : shared);
   const lineCommission = i => P.round2(i.total * (i.commissionPct || 0) / 100);
   /** Words for the seller page and the seller portal. */
   function commissionText(c) {
@@ -411,7 +413,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const { routed, back } = routeCart(body.items, area, out);
     const items = O.pricedItems(routed, catalog);
     const comm = commissionOf(await settings());
-    for (const i of items) if (i.seller && i.seller !== SHOP_SELLER) i.commissionPct = pctFor(i.price, comm);
+    for (const i of items) if (i.seller && i.seller !== SHOP_SELLER) i.commissionPct = pctFor(i.price, storeCommission(i.seller, comm));
     const gone = items.filter(i => out.has(i.id));
     if (gone.length) {
       throw new HttpError(409, gone.length === 1
@@ -527,6 +529,39 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     await store.putOrder(o);
     return { order: O.customerView(o) };
   });
+
+  // "Tell me when it's back": a customer asks for an out-of-stock product. The admin and the stores see what is wanted.
+  route('POST', '/api/wants', async ({ body, ip, req }) => {
+    await freshProducts();
+    const key = keyOfId(String(body.id || ''));
+    const group = market.groups.get(key);
+    if (!group?.length) throw new HttpError(404, 'This product is no longer sold');
+    const phone = String(body.phone ?? '').replace(/[\s-]/g, '').replace(/^(\+91|0)/, '');
+    if (phone && !/^[6-9]\d{9}$/.test(phone)) throw new HttpError(400, 'Enter a 10-digit mobile number, or leave it empty');
+    if (!await limits.hit('wants', ip)) throw new HttpError(429, 'Thanks, we have your requests. Please try again later.');
+    const area = await areaFor(req);
+    await store.addEntry('wants', { key, name: group[0].name, ...(phone ? { phone } : {}), area: area?.name || '', at: new Date().toISOString() }, 5000);
+    return { ok: true };
+  });
+
+  /** What customers asked for while it was out of stock, most asked first (only = the groups to include). */
+  async function wantedList(only = null) {
+    await freshProducts();
+    const out = new Set(await outIds());
+    const by = {};
+    for (const e of await store.listEntries('wants', 5000)) {
+      if (only && !only.has(e.key)) continue;
+      const w = (by[e.key] ||= { key: e.key, name: e.name, asks: 0, phones: [], last: e.at, areas: {} });
+      w.asks += 1;
+      if (e.phone && !w.phones.includes(e.phone) && w.phones.length < 30) w.phones.push(e.phone);
+      if (e.area) w.areas[e.area] = (w.areas[e.area] || 0) + 1;
+      if (e.at > w.last) w.last = e.at;
+    }
+    return Object.values(by).map(w => ({ ...w, areas: Object.entries(w.areas).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([a]) => a),
+      inStockNow: (market.groups.get(w.key) || []).some(p => !out.has(p.id) && !(p.stock !== null && p.stock !== undefined && p.stock <= 0)) }))
+      .sort((a, b) => Number(a.inStockNow) - Number(b.inStockNow) || b.asks - a.asks);
+  }
+  route('GET', '/api/staff/wants', async () => ({ wants: (await wantedList()).slice(0, 100) }), { staff: 'owner' });
 
   // "Tell me when you deliver here": customers in an area no store covers yet. The admin sees which areas ask most.
   route('POST', '/api/demand', async ({ body, ip }) => {
@@ -803,7 +838,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   const accountView = r => ({
     shopName: r.shopName, name: r.name, phone: r.phone, email: r.email || '', address: r.address || '', pin: r.pin || '',
     gstin: r.gstin || '', fssai: r.fssai || '', payout: { upi: '', holder: '', bank: '', account: '', ifsc: '', ...(r.payout || {}) },
-    createdAt: r.createdAt, geo: r.geo || null, paused: Boolean(r.paused), hours: M.validHours(r.hours), openNow: M.isOpen(r), feed: Boolean(r.feed), autoMade: Boolean(r.autoMade || r.fee?.note === 'Product feed'),
+    createdAt: r.createdAt, geo: r.geo || null, paused: Boolean(r.paused), commission: r.commission ? commissionText(r.commission) : null, hours: M.validHours(r.hours), openNow: M.isOpen(r), feed: Boolean(r.feed), autoMade: Boolean(r.autoMade || r.fee?.note === 'Product feed'),
   });
 
   route('GET', '/api/seller/dashboard', async ({ staff }) => {
@@ -828,6 +863,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         .map(p => ({ id: p.id, name: p.name, stock: p.stock, kg: p.kg })).slice(0, 10),
       recent: orders.slice(0, 5).map(o => sellerOrderView(o, staff.user)),
       insights: sellerInsights(orders, staff.user),
+      wanted: (await wantedList(new Set(mine.map(p => p.master || p.id)))).slice(0, 10).map(w => ({ name: w.name, asks: w.asks, inStockNow: w.inStockNow })),
     };
   }, { staff: 'seller' });
 
@@ -900,6 +936,44 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     result.updated = changed.length;
     return result;
   }, { staff: 'seller', maxBody: 2 * 1024 * 1024 });
+
+  const csvOf = rows => {
+    const q = v => (/[",\n]/.test(String(v ?? '')) ? `"${String(v).replace(/"/g, '""')}"` : String(v ?? ''));
+    return Buffer.from(`\ufeff${rows.map(r => r.map(q).join(',')).join('\r\n')}\r\n`);
+  };
+  const csvReply = (rows, name) => new RawReply('text/csv; charset=utf-8', csvOf(rows),
+    { 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
+  const istDate = iso => (iso ? new Date(Date.parse(iso) + 330 * 60000).toISOString().replace('T', ' ').slice(0, 16) : '');
+
+  /** A store's statement: every item it sold (with commission and what it earns), then every payout. */
+  async function sellerStatement(user) {
+    const r = await sellerRecord(user);
+    const rows = [['Date', 'Order', 'Status', 'Item', 'Qty', 'Sale (₹)', 'Commission (₹)', 'You earn (₹)']];
+    const orders = (await store.ordersSince('2000-01-01T00:00:00.000Z'))
+      .filter(o => o.status !== 'awaiting_payment' && o.items.some(i => i.seller === user && i.qty > 0))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const sum = { sale: 0, comm: 0 };
+    for (const o of orders) {
+      for (const i of o.items.filter(x => x.seller === user && x.qty > 0)) {
+        const c = lineCommission(i);
+        const counted = o.status === 'delivered';
+        if (counted) { sum.sale += i.total; sum.comm += c; }
+        rows.push([istDate(o.createdAt), o.id, O.LABELS[o.status] || o.status, i.name, i.qtyText || i.qty, i.total, c, counted ? P.round2(i.total - c) : 0]);
+      }
+    }
+    rows.push([], ['', '', '', 'Delivered sales', '', P.round2(sum.sale), P.round2(sum.comm), P.round2(sum.sale - sum.comm)]);
+    rows.push([], ['Payout date', 'Reference', 'Method', 'Note', '', 'Amount (₹)']);
+    let paid = 0;
+    for (const pay of [...(r.payouts || [])].reverse()) {
+      paid += pay.amount;
+      rows.push([istDate(pay.at), pay.ref || '', pay.method || '', pay.note || '', '', pay.amount]);
+    }
+    rows.push([], ['', '', '', 'Balance due', '', P.round2(sum.sale - sum.comm - paid)]);
+    return rows;
+  }
+  route('GET', '/api/seller/statement.csv', async ({ staff }) => csvReply(await sellerStatement(staff.user), 'statement.csv'), { staff: 'seller' });
+  route('GET', '/api/staff/sellers/:user/statement.csv', async ({ params }) =>
+    csvReply(await sellerStatement(params.user), `statement-${params.user}.csv`), { staff: 'owner' });
 
   route('GET', '/api/seller/earnings', async ({ staff }) => {
     const r = await sellerRecord(staff.user);
@@ -1527,12 +1601,24 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }, { staff: 'owner' });
 
   // ---------- admin: commission on sellers' sales ----------
-  route('PUT', '/api/staff/commission', async ({ body }) => {
+  function validCommission(body) {
     const pct = v => Number(v);
     const c = { lowPct: pct(body.lowPct), limit: pct(body.limit), highPct: pct(body.highPct) };
     for (const k of ['lowPct', 'highPct']) if (!(c[k] >= 0 && c[k] <= 50)) throw new HttpError(400, 'Commission must be between 0% and 50%');
     if (!(c.limit > 0 && c.limit <= 100000)) throw new HttpError(400, 'Enter a price limit in rupees');
     for (const k of Object.keys(c)) c[k] = P.round2(c[k]);
+    return c;
+  }
+  // One store's own commission (new orders only); { shared: true } puts it back on the shared rate.
+  route('PUT', '/api/staff/sellers/:user/commission', async ({ params, body }) => {
+    const r = await sellerRecord(params.user);
+    if (body.shared) delete r.commission; else r.commission = validCommission(body);
+    await store.putStaff(params.user, r);
+    await freshProducts(true);
+    return { users: await accounts() };
+  }, { staff: 'owner' });
+  route('PUT', '/api/staff/commission', async ({ body }) => {
+    const c = validCommission(body);
     await saveSettings({ ...await settings(), commission: c });
     return { commission: commissionText(c) };
   }, { staff: 'owner' });
@@ -1730,6 +1816,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       (o.reroutes ||= []).push({ at: new Date().toISOString(), item: item.name, from: user, fromName: item.sellerName || user,
         to: offer.p.seller, toName: offer.p.sellerName || offer.p.seller, why });
       Object.assign(item, { id: offer.p.id, seller: offer.p.seller, sellerName: offer.p.sellerName });
+      if (item.seller !== SHOP_SELLER) item.commissionPct = pctFor(item.price, storeCommission(item.seller, commissionOf(await settings())));
+      else delete item.commissionPct;
       await moveStock([item], -1, { reason: 'Sold (moved from another store)', order: o.id });
       moved += 1;
     }
@@ -2509,6 +2597,30 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (!r || r.role !== ROLES.rider) throw new HttpError(404, 'No such rider');
     return r;
   }
+  /** A rider's deliveries of the last 30 days, with pay and cash collected. */
+  async function riderStatement(user) {
+    const since = new Date(Date.now() - 30 * 864e5).toISOString();
+    const done = (await store.recentOrders(2000)).filter(o => o.riderUser === user && o.status === 'delivered')
+      .map(o => ({ o, at: [...o.timeline].reverse().find(x => x.status === 'delivered')?.at || o.createdAt }))
+      .filter(x => x.at >= since).sort((a, b) => a.at.localeCompare(b.at));
+    const rows = [['Delivered', 'Order', 'Area', 'Distance (km)', 'Pay (₹)', 'Cash collected (₹)']];
+    let pay = 0;
+    let cash = 0;
+    for (const { o, at } of done) {
+      const c = o.payment.method === 'cod' ? o.total : 0;
+      pay += o.riderPay || 0;
+      cash += c;
+      rows.push([istDate(at), o.id, o.address?.areaName || '', o.delivery?.km ?? '', o.riderPay || 0, c]);
+    }
+    rows.push([], ['', `${done.length} deliveries`, '', 'Total', P.round2(pay), P.round2(cash)]);
+    return rows;
+  }
+  route('GET', '/api/staff/riders/:user/pay.csv', async ({ params }) => {
+    await riderOrThrow(params.user);
+    return csvReply(await riderStatement(params.user), `rider-${params.user}.csv`);
+  }, { staff: 'owner', ownerOnly: true });
+  route('GET', '/api/rider/pay.csv', async ({ staff }) => csvReply(await riderStatement(staff.user), 'my-deliveries.csv'), { staff: 'rider', sites: ['rider'] });
+
   route('GET', '/api/staff/riders', async () => ({ riders: await riderList() }), { staff: 'owner', ownerOnly: true });
   route('POST', '/api/staff/riders', async ({ body, staff }) => {
     const user = String(body.username || '').trim().toLowerCase();

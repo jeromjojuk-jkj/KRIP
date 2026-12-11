@@ -1632,6 +1632,27 @@ async function rateOrder() {
 }
 
 /** "Tell me when you deliver here": the phone number is optional. */
+/** On an out-of-stock product: ask for it back (optional phone for a call). */
+function wantBox(p) {
+  if (store.get(`krip.want.${p.id}`)) return `<p class="pdp-want done">${icon('check', 'ic-xs')} We've noted it. We'll tell the store you want it back.</p>`;
+  return `<div class="pdp-want"><p><b>Want this back?</b> Tell us and we'll ask the store to restock it.</p>
+    <div class="pdp-want-row"><input id="wantPhone" class="input" inputmode="tel" maxlength="14" placeholder="Mobile number (optional)" aria-label="Mobile number, optional" />
+    <button type="button" class="btn btn-secondary" data-act="want" data-id="${esc(p.id)}">Tell me when it's back</button></div></div>`;
+}
+
+async function wantBack(id) {
+  const phone = ($('#wantPhone')?.value || '').trim();
+  try {
+    await api('/api/wants', { method: 'POST', body: { id, phone } });
+    store.set(`krip.want.${id}`, 1);
+    const box = document.querySelector('.pdp-want');
+    if (box) box.outerHTML = `<p class="pdp-want done">${icon('check', 'ic-xs')} We've noted it. We'll tell the store you want it back.</p>`;
+    toast(phone ? "Thanks, we'll call you when it's back" : "Thanks, we've noted it");
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
 async function notifyArea() {
   if (!area) return;
   const phone = ($('#notifyPhone')?.value || '').trim();
@@ -2444,6 +2465,7 @@ function act(name, el) {
     case 'cancel-order': cancelOrder(); break;
     case 'rate-order': rateOrder(); break;
     case 'notify-area': notifyArea(); break;
+    case 'want': wantBack(el.dataset.id); break;
     case 'more': showMore(); break;
     case 'home': if (searching && !query.trim()) { searching = false; $('#search').blur(); renderView(); } else goBack(); break;
     case 'free-rules': showFreeRules(); break;
@@ -2497,6 +2519,7 @@ function renderProductPage(p, info) {
           <div class="ctl" data-ctl="${esc(p.id)}">${control(p)}</div>
           ${out ? '<span class="pdp-stock out">Out of stock right now</span>' : low ? `<span class="pdp-stock low">Only ${esc(qtyText(p, p.max))} left</span>` : '<span class="pdp-stock ok">In stock</span>'}
         </div>
+        ${out ? wantBox(p) : ''}
         ${p.kg ? `<p class="pdp-note">${icon('info', 'ic-xs')} Add 250 g at a time; the price is for 1 kg.</p>` : ''}
         <ul class="pdp-promises">
           <li>${icon('scooter', 'ic-xs')} ${area ? `Delivery in about ${esc(fmtEta(etaMins()))}` : 'Fast delivery across Chennai'}</li>

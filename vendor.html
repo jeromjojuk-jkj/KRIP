@@ -110,6 +110,7 @@
       <div class="sh-grid">
         <section class="panel sh-panel"><div class="panel-head"><h2>Getting started</h2></div><ul class="sh-check" id="shCheck"></ul></section>
         <section class="panel sh-panel"><div class="panel-head"><h2>Your sales</h2><button type="button" class="link-btn" data-goto="earnings">Earnings</button></div><div id="shInsights"></div></section>
+        <section class="panel sh-panel"><div class="panel-head"><h2>Customers asked for</h2><button type="button" class="link-btn" data-goto="products">Products</button></div><div id="shWanted"></div></section>
         <section class="panel sh-panel"><div class="panel-head"><h2>Recent orders</h2><button type="button" class="link-btn" data-goto="sorders">All orders</button></div><div id="shRecent"></div></section>
         <section class="panel sh-panel"><div class="panel-head"><h2>Low stock</h2><button type="button" class="link-btn" data-goto="products">Products</button></div><div id="shLow"></div></section>
         <section class="panel sh-panel sh-help"><div class="panel-head"><h2>Need help?</h2></div>
@@ -141,7 +142,8 @@
 
     <!-- Seller: earnings -->
     <section id="earnView" hidden>
-      <div class="toolbar"><h1 class="view-title">Earnings</h1><span class="zero-pill" data-comm-alt="{range} commission">0% commission</span></div>
+      <div class="toolbar"><h1 class="view-title">Earnings</h1><span class="zero-pill" data-comm-alt="{range} commission">0% commission</span>
+        <button type="button" class="btn btn-sm btn-secondary" id="earnCsv">Download statement</button></div>
       <div class="sh-stats" id="earnStats"></div>
       <div class="sh-grid">
         <section class="panel sh-panel"><div class="panel-head"><h2>Payouts to you</h2></div><div id="earnPayouts"></div></section>

@@ -298,6 +298,8 @@ function detail(o) {
   if (PORTAL === 'admin') {
     if (o.payment.status === 'refund_due' || (o.payment.refundDue && !o.payment.refundedAt)) more.push(btn(o, 'refunded', 'Refund paid'));
     more.push(btn(o, 'print', 'Print invoice', 'btn-secondary'));
+    const stores = [...new Set(o.items.filter(i => i.qty > 0).map(i => i.sellerName || 'Kripfresh'))];
+    if (stores.length > 1) stores.forEach(s => more.push(btn(o, 'packlist', `Packing list: ${s}`, 'btn-secondary').replace('data-act', `data-store="${esc(s)}" data-act`)));
   }
   return `
     <div class="odetail">
@@ -374,6 +376,7 @@ async function orderAction(act, id, data = {}) {
   }
   if (act === 'unsend') { sending.delete(id); return renderOrders(); }
   if (act === 'print') return printInvoice(orders.find(o => o.id === id));
+  if (act === 'packlist') { const o = orders.find(x => x.id === id); return o && printPacking(o, o.items.filter(i => (i.sellerName || 'Kripfresh') === data.store), data.store); }
   let ref = '';
   if (act === 'refunded') {
     ref = window.prompt(`Refund for ${id} paid? Add the UPI or bank reference (optional):`, '');
@@ -426,6 +429,28 @@ async function orderAction(act, id, data = {}) {
 }
 
 /** A printable invoice / packing slip for one order (opens the browser's print window). */
+/** A packing list for one store's part of an order: what to pick, no prices. */
+function printPacking(o, items, storeName) {
+  const w = window.open('', '_blank');
+  if (!w) { toast('Allow pop-ups for this site to print'); return; }
+  const rows = items.filter(i => i.qty > 0).map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.name)}</td><td>${esc(i.qtyText)}</td><td class="box"></td></tr>`).join('');
+  const area = o.address?.areaName || o.area || '';
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Packing ${esc(o.id)}</title><style>
+    body{font:15px/1.45 system-ui,sans-serif;color:#111;margin:28px;max-width:680px}h1{font-size:20px;margin:0}.muted{color:#555}
+    table{width:100%;border-collapse:collapse;margin-top:16px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #ccc}
+    td.box{width:28px}td.box::after{content:"";display:inline-block;width:16px;height:16px;border:1.5px solid #111}
+    @media print{body{margin:10mm}button{display:none}}</style></head><body>
+    <h1>Packing list · ${esc(o.id)}</h1>
+    <p><b>${esc(storeName)}</b> · ${items.length} item${items.length === 1 ? '' : 's'}${area ? ' · for ' + esc(area) : ''}<br>
+    <span class="muted">${new Date(o.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}${o.slot?.label ? ' · Deliver ' + esc(o.slot.label) : ''}</span></p>
+    ${o.prefs?.ifMissing ? `<p>If an item is not available: <b>${esc(o.prefs.ifMissing)}</b></p>` : ''}
+    <table><thead><tr><th>#</th><th>Item</th><th>Qty</th><th>Packed</th></tr></thead><tbody>${rows}</tbody></table>
+    <button onclick="print()">Print</button></body></html>`);
+  w.document.close();
+  w.focus();
+  w.print();
+}
+
 function printInvoice(o) {
   if (!o) return;
   const w = window.open('', '_blank');
@@ -523,7 +548,25 @@ function renderStock() {
   $('#stockResults').innerHTML = hits.length ? hits.map(p => stockRow(p, outIds.get(p.id))).join('') : '<p class="empty-state">No products match.</p>';
 }
 
+async function loadWants() {
+  const box = $('#wantList');
+  if (!box) return;
+  if (me.role !== 'owner') { box.closest('.panel').hidden = true; return; }
+  try {
+    const { wants } = await api('/api/staff/wants');
+    $('#wantCount').textContent = wants.length;
+    box.innerHTML = wants.length ? `<div class="want-list">${wants.slice(0, 50).map(w => `<div class="want-row">
+        <div><b>${esc(w.name)}</b><span class="cell-sub">${w.asks} ask${w.asks === 1 ? '' : 's'} · last ${fmtTime(w.last)}${Object.keys(w.areas || {}).length ? ' · ' + esc(Object.entries(w.areas).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([a]) => a).join(', ')) : ''}</span>
+          ${w.phones.length ? `<span class="cell-sub">${w.phones.map(p => `<a href="tel:+91${esc(p)}">${esc(p)}</a>`).join(' · ')}</span>` : ''}</div>
+        <span class="${w.inStockNow ? 'pay-ok' : 'due-text'}">${w.inStockNow ? 'Back in stock' : 'Still out'}</span></div>`).join('')}</div>`
+      : '<p class="muted small">No requests yet.</p>';
+  } catch (e) {
+    box.innerHTML = `<p class="muted small">${esc(e.message)}</p>`;
+  }
+}
+
 async function loadStock() {
+  loadWants();
   try {
     outOfStock = (await api('/api/staff/stock')).out;
     renderStock();
@@ -1300,6 +1343,9 @@ async function loadSellerHome() {
         <span class="sh-tick">${done ? icon('check', 'ic-xs') : ''}</span><span>${esc(text)}</span>
         ${done ? '' : fee ? '<button type="button" class="link-btn" data-pay-fee>Pay now</button>' : `<button type="button" class="link-btn" data-goto="${view}">Do it</button>`}</li>`).join('');
     $('#shInsights').innerHTML = insightsHtml(d.insights);
+    $('#shWanted').innerHTML = d.wanted?.length ? d.wanted.map(w => `<div class="sh-order"><b>${esc(w.name)}</b>
+        <span class="mp-left ${w.inStockNow ? '' : 'out'}">${w.asks} ask${w.asks === 1 ? '' : 's'}${w.inStockNow ? ' · back in stock' : ''}</span></div>`).join('')
+      : '<p class="muted small">When customers ask for one of your out-of-stock products, it shows here. Restock it to win the order.</p>';
     $('#shRecent').innerHTML = d.recent.length ? d.recent.map(orderLine).join('') : '<p class="muted small">No orders yet. They show here as soon as a customer buys your products.</p>';
     $('#shLow').innerHTML = d.lowStock.length ? d.lowStock.map(p => `<div class="sh-order"><b>${esc(p.name)}</b>
         <span class="mp-left ${p.stock <= 0 ? 'out' : 'low'}">${p.stock <= 0 ? 'Out of stock' : `${p.stock}${p.kg ? ' kg' : ''} left`}</span></div>`).join('')
@@ -1308,6 +1354,8 @@ async function loadSellerHome() {
     toast(err.message);
   }
 }
+
+$('#earnCsv')?.addEventListener('click', () => { location.href = BASE + '/api/seller/statement.csv'; });
 
 async function loadEarnings() {
   try {
@@ -1570,6 +1618,7 @@ function renderSellerOrders() {
       <ul>${o.items.map(i => `<li><span>${esc(i.name)} × ${esc(i.qtyText)}</span><span>${inr(i.total)}</span></li>`).join('')}</ul>
       ${delivery}
       <footer><span>Your items: <b>${inr(o.total)}</b></span>
+        <button type="button" class="btn btn-sm btn-secondary" data-spack="${esc(o.id)}">Packing list</button>
         ${out && o.soleSeller && o.delivery ? `<button type="button" class="btn btn-sm btn-primary" data-sdelivered="${esc(o.id)}">Mark delivered</button>`
           : o.ready ? `<span class="pay-ok">${icon('check', 'ic-xs')} Ready · ${fmtTime(o.ready)}</span>`
             : open ? `<button type="button" class="btn btn-sm btn-secondary" data-ready="${esc(o.id)}">Mark my items ready</button>` : ''}</footer>
@@ -1632,6 +1681,8 @@ if ($('#sordersView')) {
       try { await api(`/api/seller/orders/${encodeURIComponent(done.dataset.sdelivered)}/delivered`, { method: 'POST', body: {} }); toast('Marked delivered'); } catch (err) { toast(err.message); }
       return loadSellerOrders();
     }
+    const pk = e.target.closest('[data-spack]');
+    if (pk) { const o = sellerOrders.find(x => x.id === pk.dataset.spack); if (o) printPacking(o, o.items, me.shopName || me.user); return; }
     const acc = e.target.closest('[data-saccept]');
     if (acc) {
       acc.disabled = true;
@@ -1822,6 +1873,7 @@ function renderSellers() {
             : '<span class="due-text">No shop location yet: delivers to every area until it is set.</span>'}</p>
           <p>${u.hours ? `Open ${esc(u.hours.open)} to ${esc(u.hours.close)}${u.openNow ? '' : ' · <b>closed now</b>'}` : 'No opening hours set (open all day)'}</p>
           <p>${perfText(u.perf)}</p>
+          <p>Commission: ${u.commission ? `<b>${esc(u.commission.rule)}</b> (this store only)` : 'the shared rate'}</p>
           ${u.feed ? '<p class="sl-reason">Madhuram Pazhamudhir Solai products update on this account from their billing system.</p>' : ''}
           ${u.statusNote ? `<p class="sl-reason">Reason given: “${esc(u.statusNote)}”</p>` : ''}
         </div>
@@ -1831,6 +1883,8 @@ function renderSellers() {
           ${u.status === 'approved' ? act('suspend', 'Suspend') : ''}
           ${u.status === 'approved' ? act('pause', u.paused ? 'Start orders' : 'Pause orders', u.paused ? 'btn-tint' : 'btn-secondary') : ''}
           ${act('location', u.geo ? 'Change location' : 'Set location')}
+          ${act('commission', 'Commission')}
+          <a class="btn btn-sm btn-secondary" href="${BASE}/api/staff/sellers/${encodeURIComponent(u.user)}/statement.csv">Statement</a>
           ${act('reset', u.autoMade ? 'Set password' : 'Reset password')}
           ${mpsOn && !u.feed && u.status === 'approved' ? act('mpslink', 'Give it the Madhuram Pazhamudhir Solai products') : ''}
           ${act('payout', 'Record payout', u.status === 'approved' ? 'btn-tint' : 'btn-secondary').replace('data-uact', `data-balance="${u.money.balance}" data-uact`)}
@@ -1925,6 +1979,23 @@ if (PORTAL === 'admin') {
         const { users } = await api(`/api/staff/sellers/${encodeURIComponent(user)}/pause`, { method: 'PUT', body: { paused } });
         renderUsers(users);
         return toast(paused ? `"${user}" paused` : `"${user}" is taking orders again`);
+      }
+      if (b.dataset.uact === 'commission') {
+        const s = sellersAll.find(x => x.user === user);
+        const cur = s?.commission;
+        const v = window.prompt(`Commission for "${user}" on new orders. Type one % (like 8), or three numbers "low %, price limit ₹, high %" (like 10, 500, 6). Type "shared" to use the shared rate.`,
+          cur ? (cur.lowPct === cur.highPct ? String(cur.lowPct) : `${cur.lowPct}, ${cur.limit}, ${cur.highPct}`) : '');
+        if (v === null || !v.trim()) return;
+        let body;
+        if (/^shared$/i.test(v.trim())) body = { shared: true };
+        else {
+          const n = v.split(/[,\s]+/).filter(Boolean).map(Number);
+          if (n.some(x => !Number.isFinite(x)) || ![1, 3].includes(n.length)) return toast('Type one number, or three numbers separated by commas');
+          body = n.length === 1 ? { lowPct: n[0], limit: 1000, highPct: n[0] } : { lowPct: n[0], limit: n[1], highPct: n[2] };
+        }
+        const { users } = await api(`/api/staff/sellers/${encodeURIComponent(user)}/commission`, { method: 'PUT', body });
+        renderUsers(users);
+        return toast(body.shared ? `"${user}" is on the shared commission` : `Commission for "${user}" saved. It applies to new orders.`);
       }
       if (b.dataset.uact === 'location') {
         const location = window.prompt(`Shop location of "${user}": open the shop in Google Maps, press and hold on it, and paste the numbers shown (like 13.0123, 80.1765). Leave empty to remove.`, '');

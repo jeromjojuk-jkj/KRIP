@@ -671,3 +671,9 @@ button.promise-card:hover { border-color: var(--brand); }
 .rate textarea { width: 100%; resize: vertical; }
 
 .slot-day { margin: 10px 0 6px; }
+
+.pdp-want{margin:12px 0 0;padding:12px;border:1px dashed var(--line, #d8dde3);border-radius:12px}
+.pdp-want p{margin:0 0 8px}
+.pdp-want-row{display:flex;gap:8px;flex-wrap:wrap}
+.pdp-want-row .input{flex:1 1 160px;min-width:0}
+.pdp-want.done{border:0;padding:0;color:var(--green, #1e9b26);font-weight:600;display:flex;align-items:center;gap:6px}

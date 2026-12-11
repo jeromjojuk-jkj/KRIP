@@ -954,7 +954,8 @@
         <td><span class="tag ${STATUS[r.status][1]}">${STATUS[r.status][0]}</span>${r.active ? '' : ' <span class="tag warn">Switched off</span>'}</td>
         <td class="small">${r.today.delivered} today${r.today.cash ? ` · ${inr(r.today.cash)} cash` : ''}${r.today.earned ? ` · earned ${inr(r.today.earned)}` : ''}${r.onRoad.length ? `<span class="cell-sub">On the road: ${r.onRoad.map(esc).join(', ')}</span>` : ''}</td>
         <td class="row-actions">${r.status === 'pending' ? `<button type="button" class="btn btn-sm btn-primary" data-approve="${esc(r.user)}">Approve</button>` : ''}
-          <button type="button" class="btn btn-sm btn-secondary" data-rider="${esc(r.user)}">${r.status === 'pending' ? 'Check' : 'Edit'}</button></td></tr>`).join('')}</tbody>`
+          <button type="button" class="btn btn-sm btn-secondary" data-rider="${esc(r.user)}">${r.status === 'pending' ? 'Check' : 'Edit'}</button>
+          ${r.status === 'pending' ? '' : `<a class="btn btn-sm btn-secondary" href="/api/staff/riders/${encodeURIComponent(r.user)}/pay.csv">Pay CSV</a>`}</td></tr>`).join('')}</tbody>`
         : '<tbody><tr><td class="muted">No riders yet. Riders register themselves at the rider link below, or you can add one here.</td></tr></tbody>';
     } catch (e) { toast(e.message); }
   }
