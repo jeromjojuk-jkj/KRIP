@@ -1,325 +1,405 @@
 {
- "note": "Madhuram Pazhamudhir Solai products hidden for a poor photo. Each comes back by itself when their photo changes (a new photo address). To show one again sooner, take its line out of this file.",
+ "note": "Madhuram Pazhamudhir Solai products kept off Kripfresh. An entry with \"removed\": true stays off for good, even if their photo changes. Without it, the product comes back by itself when their photo changes (a new photo address). To list one again, take its entry out of this file.",
  "ids": {
   "55": {
    "name": "Hatsun Curd",
-   "photo": "a3c936e415"
+   "photo": "a3c936e415",
+   "removed": true
   },
   "56": {
    "name": "Hat Curd",
-   "photo": "b0811dcdf1"
+   "photo": "b0811dcdf1",
+   "removed": true
   },
   "82": {
    "name": "Amulya DW 500G",
-   "photo": "74437ec6b9"
+   "photo": "74437ec6b9",
+   "removed": true
   },
   "99": {
    "name": "Saffola Gold Oil 1lit",
-   "photo": "0f5f652c15"
+   "photo": "0f5f652c15",
+   "removed": true
   },
   "939": {
    "name": "3Roses(NC)250gm",
-   "photo": "6ab05e3a1a"
+   "photo": "6ab05e3a1a",
+   "removed": true
   },
   "1540": {
    "name": "GH Floral",
-   "photo": "31f695b380"
+   "photo": "31f695b380",
+   "removed": true
   },
   "1649": {
    "name": "SurfExcel(400gm)",
-   "photo": "fed5ae5b2f"
+   "photo": "fed5ae5b2f",
+   "removed": true
   },
   "1707": {
    "name": "Aashirvaad Atta 5kg",
-   "photo": "01a5fad529"
+   "photo": "01a5fad529",
+   "removed": true
   },
   "1712": {
    "name": "Amulya 10Rs",
-   "photo": "129605aca7"
+   "photo": "129605aca7",
+   "removed": true
   },
   "1724": {
    "name": "Udh Ghee(J)500m",
-   "photo": "5e5affb11f"
+   "photo": "5e5affb11f",
+   "removed": true
   },
   "1780": {
    "name": "Nes Mag Cocounut Milk Powder 25g",
-   "photo": "1eebc5f5cf"
+   "photo": "1eebc5f5cf",
+   "removed": true
   },
   "1793": {
    "name": "Mag Cheese 70g",
-   "photo": "87c737dd73"
+   "photo": "87c737dd73",
+   "removed": true
   },
   "1965": {
    "name": "KK Oil 200m",
-   "photo": "62386307ba"
+   "photo": "62386307ba",
+   "removed": true
   },
   "2012": {
    "name": "Deepam Jar 1Ltr",
-   "photo": "01fbcaf79f"
+   "photo": "01fbcaf79f",
+   "removed": true
   },
   "2086": {
    "name": "Dabur AHO 180m",
-   "photo": "348690d778"
+   "photo": "348690d778",
+   "removed": true
   },
   "2118": {
    "name": "Aavin 1ltr",
-   "photo": "345bed3453"
+   "photo": "345bed3453",
+   "removed": true
   },
   "2238": {
    "name": "SF Mom's Magic Butter 10Rs",
-   "photo": "2d8fdfda9e"
+   "photo": "2d8fdfda9e",
+   "removed": true
   },
   "2404": {
    "name": "MM Cheese 200gm",
-   "photo": "d96c100c3c"
+   "photo": "d96c100c3c",
+   "removed": true
   },
   "2410": {
    "name": "MM Butter milk 180ml",
-   "photo": "fd32132a1f"
+   "photo": "fd32132a1f",
+   "removed": true
   },
   "2411": {
    "name": "MM Curd 400g",
-   "photo": "bbced985d5"
+   "photo": "bbced985d5",
+   "removed": true
   },
   "2418": {
    "name": "MM Butter 500g",
-   "photo": "ad7fb078fd"
+   "photo": "ad7fb078fd",
+   "removed": true
   },
   "2484": {
    "name": "Cardia Groundnut oil 1Ltr",
-   "photo": "32a876d22f"
+   "photo": "32a876d22f",
+   "removed": true
   },
   "2597": {
    "name": "K.P.N.Salt 100g",
-   "photo": "ada55af413"
+   "photo": "ada55af413",
+   "removed": true
   },
   "2772": {
    "name": "Vibr paneer 500ml",
-   "photo": "39af694793"
+   "photo": "39af694793",
+   "removed": true
   },
   "2887": {
    "name": "Id Wheat Bread 400gm",
-   "photo": "065e4d5206"
+   "photo": "065e4d5206",
+   "removed": true
   },
   "2890": {
    "name": "Id Salt Bread 400gm",
-   "photo": "27506a89e1"
+   "photo": "27506a89e1",
+   "removed": true
   },
   "3115": {
    "name": "SF Super Egg&Milk 30Rs",
-   "photo": "10c8938e0e"
+   "photo": "10c8938e0e",
+   "removed": true
   },
   "3213": {
    "name": "Milky Ghee 100Jar",
-   "photo": "3526457bcf"
+   "photo": "3526457bcf",
+   "removed": true
   },
   "3303": {
    "name": "Para(AHO)190ml",
-   "photo": "2d1037c242"
+   "photo": "2d1037c242",
+   "removed": true
   },
   "3360": {
    "name": "Amul Cheese 100gm",
-   "photo": "f42aa8eca0"
+   "photo": "f42aa8eca0",
+   "removed": true
   },
   "3362": {
    "name": "Aavin Magic",
-   "photo": "dd50191c6b"
+   "photo": "dd50191c6b",
+   "removed": true
   },
   "3424": {
    "name": "Amul Scool Pack 100gm",
-   "photo": "b672033536"
+   "photo": "b672033536",
+   "removed": true
   },
   "3443": {
    "name": "Sundrop Regular Creamy 200gm",
-   "photo": "622c6834d3"
+   "photo": "622c6834d3",
+   "removed": true
   },
   "3479": {
    "name": "Nalaas WWAtta 500g.",
-   "photo": "ef556f3c7a"
+   "photo": "ef556f3c7a",
+   "removed": true
   },
   "3480": {
    "name": "Nalaas Rice Flour 500g",
-   "photo": "cf81ae1b3b"
+   "photo": "cf81ae1b3b",
+   "removed": true
   },
   "3516": {
    "name": "Amul Tazza",
-   "photo": "c54d9dcb75"
+   "photo": "c54d9dcb75",
+   "removed": true
   },
   "3522": {
    "name": "Amul",
-   "photo": "efe7db9cad"
+   "photo": "efe7db9cad",
+   "removed": true
   },
   "3541": {
    "name": "Dia Sugar 500g",
-   "photo": "a3bcef1e44"
+   "photo": "a3bcef1e44",
+   "removed": true
   },
   "3720": {
    "name": "Parry Ragi Flour 450gm",
-   "photo": "9b648c1b0d"
+   "photo": "9b648c1b0d",
+   "removed": true
   },
   "3743": {
    "name": "MM Curd 200g",
-   "photo": "941552c619"
+   "photo": "941552c619",
+   "removed": true
   },
   "3796": {
    "name": "Amul Ghee 200ml",
-   "photo": "33c0769e4e"
+   "photo": "33c0769e4e",
+   "removed": true
   },
   "3841": {
    "name": "Nimyle",
-   "photo": "a158516794"
+   "photo": "a158516794",
+   "removed": true
   },
   "3843": {
    "name": "MM Cheese Cube 120gm",
-   "photo": "de5682a9ed"
+   "photo": "de5682a9ed",
+   "removed": true
   },
   "4043": {
    "name": "Parrys Amrit Brown Sugar",
-   "photo": "fd901f63ae"
+   "photo": "fd901f63ae",
+   "removed": true
   },
   "4216": {
    "name": "Sundrop PB 508gm",
-   "photo": "773beac684"
+   "photo": "773beac684",
+   "removed": true
   },
   "4237": {
    "name": "Amul Lassi 200ml",
-   "photo": "ef3625dee2"
+   "photo": "ef3625dee2",
+   "removed": true
   },
   "4289": {
    "name": "MM Cheese (B)",
-   "photo": "b39621fdcf"
+   "photo": "b39621fdcf",
+   "removed": true
   },
   "4290": {
    "name": "MM curd 1kg",
-   "photo": "c85acf2f1a"
+   "photo": "c85acf2f1a",
+   "removed": true
   },
   "4311": {
    "name": "Del Monte olive Oil",
-   "photo": "67f0c57713"
+   "photo": "67f0c57713",
+   "removed": true
   },
   "4785": {
    "name": "SF MilkShake",
-   "photo": "c01d55f3e2"
+   "photo": "c01d55f3e2",
+   "removed": true
   },
   "4819": {
    "name": "Good Life Slim Milk 1Lit",
-   "photo": "222825ef8e"
+   "photo": "222825ef8e",
+   "removed": true
   },
   "4821": {
    "name": "GOOD Life milk 10rs",
-   "photo": "b90552faf1"
+   "photo": "b90552faf1",
+   "removed": true
   },
   "4949": {
    "name": "Cavins milkshake",
-   "photo": "f1fdc088fe"
+   "photo": "f1fdc088fe",
+   "removed": true
   },
   "4990": {
    "name": "Vim Shudh 100ml",
-   "photo": "3c04d9e459"
+   "photo": "3c04d9e459",
+   "removed": true
   },
   "5348": {
    "name": "Amul tru 10Rs",
-   "photo": "2cd53df9c6"
+   "photo": "2cd53df9c6",
+   "removed": true
   },
   "5467": {
    "name": "Heritage Curd 42Rs",
-   "photo": "30d0741b5f"
+   "photo": "30d0741b5f",
+   "removed": true
   },
   "5468": {
    "name": "Heritage Curd 10Rs",
-   "photo": "e12fdaff0c"
+   "photo": "e12fdaff0c",
+   "removed": true
   },
   "5625": {
    "name": "Id Wheat Parota",
-   "photo": "4514bdc4d7"
+   "photo": "4514bdc4d7",
+   "removed": true
   },
   "5634": {
    "name": "himyle",
-   "photo": "dc61942841"
+   "photo": "dc61942841",
+   "removed": true
   },
   "5648": {
    "name": "AL Zeera Samba Rice 1kg",
-   "photo": "4e1d3eeb97"
+   "photo": "4e1d3eeb97",
+   "removed": true
   },
   "5674": {
    "name": "MM Cheese Cubes 200gm",
-   "photo": "f725ce3fcf"
+   "photo": "f725ce3fcf",
+   "removed": true
   },
   "5776": {
    "name": "MM Yoghurt 100gm",
-   "photo": "6f5903c165"
+   "photo": "6f5903c165",
+   "removed": true
   },
   "5802": {
    "name": "MM Yogurt 250gm",
-   "photo": "36516b1411"
+   "photo": "36516b1411",
+   "removed": true
   },
   "5824": {
    "name": "Pantene Oil 80ml",
-   "photo": "123bed78d9"
+   "photo": "123bed78d9",
+   "removed": true
   },
   "6073": {
    "name": "Heritage Paneer 200g",
-   "photo": "4b3dccc1a3"
+   "photo": "4b3dccc1a3",
+   "removed": true
   },
   "6084": {
    "name": "Heritage Butter 100g",
-   "photo": "dc78b3cfcd"
+   "photo": "dc78b3cfcd",
+   "removed": true
   },
   "6165": {
    "name": "Vim 250ml",
-   "photo": "80d74a1896"
+   "photo": "80d74a1896",
+   "removed": true
   },
   "6299": {
    "name": "SurfExcel(FL) P 1ltr",
-   "photo": "5e1101ce24"
+   "photo": "5e1101ce24",
+   "removed": true
   },
   "6304": {
    "name": "Comfort(D) 860ml",
-   "photo": "4cb38d38a7"
+   "photo": "4cb38d38a7",
+   "removed": true
   },
   "6306": {
    "name": "Comfort(R) 210ml",
-   "photo": "0f656ef04b"
+   "photo": "0f656ef04b",
+   "removed": true
   },
   "6307": {
    "name": "Comfort(D) 210ml",
-   "photo": "cb48752c73"
+   "photo": "cb48752c73",
+   "removed": true
   },
   "6308": {
    "name": "Comfort(B) 210ml",
-   "photo": "d9b8704bef"
+   "photo": "d9b8704bef",
+   "removed": true
   },
   "6322": {
    "name": "Mr.Muscle(GC) 500ml",
-   "photo": "c3f2868d5d"
+   "photo": "c3f2868d5d",
+   "removed": true
   },
   "6324": {
    "name": "Mr.Muscle(FC) 1ltr",
-   "photo": "2cf23239d7"
+   "photo": "2cf23239d7",
+   "removed": true
   },
   "6329": {
    "name": "Nimyle(Neem) 890ml",
-   "photo": "9696b578a2"
+   "photo": "9696b578a2",
+   "removed": true
   },
   "6341": {
    "name": "Rin Liquid 10rs",
-   "photo": "e07b52d1ca"
+   "photo": "e07b52d1ca",
+   "removed": true
   },
   "6342": {
    "name": "Ariel 10rs",
-   "photo": "66552d6f9a"
+   "photo": "66552d6f9a",
+   "removed": true
   },
   "6344": {
    "name": "Dabur(AHO) 110ml",
-   "photo": "9504f3e0c8"
+   "photo": "9504f3e0c8",
+   "removed": true
   },
   "6346": {
    "name": "Para(AloeVera) 90ml",
-   "photo": "31e74a3ee3"
+   "photo": "31e74a3ee3",
+   "removed": true
   },
   "6353": {
    "name": "Domex(TC) 475ml",
-   "photo": "f8625c4951"
+   "photo": "f8625c4951",
+   "removed": true
   }
  }
 }

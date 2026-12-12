@@ -24,7 +24,7 @@ const OWN_PHOTOS = new Map(Object.keys(require('../data/mps-photos.json').ids ||
 }).filter(([, v]) => v));
 const normName = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-// Products hidden for a poor photo. One comes back by itself when the feed's photo changes.
+// Products kept off Kripfresh. "removed" ones stay off for good; the others come back when the feed's photo changes.
 const HIDDEN_DATA = require('../data/mps-hidden.json').ids || {};
 const HIDDEN_VER = crypto.createHash('sha1').update(JSON.stringify(HIDDEN_DATA)).digest('hex').slice(0, 10);
 const photoKey = image => crypto.createHash('sha1').update(image).digest('hex').slice(0, 10);
@@ -38,7 +38,7 @@ function mapItem(item, deptIndex) {
   const image = String(item.image || '');
   if (!/^https:\/\/[^\s"'<>]{4,500}$/.test(image)) return { skip: 'photo' };
   const hid = HIDDEN_DATA[String(Number(item.id))];
-  if (hid && hid.photo === photoKey(image)) return { skip: 'hidden' };
+  if (hid && (hid.removed || hid.photo === photoKey(image))) return { skip: 'hidden' };
   const name = String(item.name || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   if (name.length < 2) return { skip: 'bad' };
   let price = Number(item.price);

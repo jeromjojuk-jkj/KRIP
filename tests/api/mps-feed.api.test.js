@@ -201,10 +201,13 @@ test('products hidden for a poor photo stay off until their photo changes', () =
   const deptIndex = new Map([['dairy', 0]]);
   const img = 'https://madhurampazhamudhirsolai.com/img/p/same.webp';
   const key = crypto.createHash('sha1').update(img).digest('hex').slice(0, 10);
-  const orig = h.photo;
+  const orig = h.photo, origRemoved = h.removed;
   try {
     h.photo = key;
+    delete h.removed;
     assert.equal(mapItem(item(Number(id), h.name, 'dairy', 20, 22, { image: img }), deptIndex).skip, 'hidden');
     assert.equal(mapItem(item(Number(id), h.name, 'dairy', 20, 22, { image: img.replace('same', 'new') }), deptIndex).skip, undefined, 'a new photo brings it back');
-  } finally { h.photo = orig; }
+    h.removed = true;
+    assert.equal(mapItem(item(Number(id), h.name, 'dairy', 20, 22, { image: img.replace('same', 'new') }), deptIndex).skip, 'hidden', 'a removed product stays off even with a new photo');
+  } finally { h.photo = orig; if (origRemoved === undefined) delete h.removed; else h.removed = origRemoved; }
 });
