@@ -73,9 +73,12 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   const mps = createMpsFeed({ config, store, catalog, fetchImpl, log, onChange: () => freshProducts(true) });
 
   let cachedSettings = null;
+  // The seller registration fee went from ₹1,000 to ₹5,000. A saved ₹1,000 from before that change counts
+  // as ₹5,000 until the owner saves the settings again (feeV2 marks a fee chosen after the change).
+  const withFee = s => (s && !s.feeV2 && (s.sellerFee === 1000 || !Number.isInteger(s.sellerFee)) ? { ...s, sellerFee: 5000 } : s);
   async function settings() {
     if (cachedSettings && Date.now() - cachedSettings.at < SETTINGS_FRESH_MS) return cachedSettings.value;
-    const value = await store.getSettings();
+    const value = withFee(await store.getSettings());
     cachedSettings = { at: Date.now(), value };
     return value;
   }
@@ -851,7 +854,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }, { sites: ['admin', 'vendor', 'rider'] });
 
   // ---------- sellers: sign-up with a one-time registration fee, own products, own part of each order ----------
-  const feeOfSettings = s => (Number.isInteger(s.sellerFee) ? s.sellerFee : 1000);
+  const feeOfSettings = s => (Number.isInteger(withFee(s).sellerFee) ? withFee(s).sellerFee : 5000);
   const feeSettled = r => ['paid', 'waived'].includes(r?.fee?.status);
   const rupees = n => '₹' + Number(n).toLocaleString('en-IN');
 
@@ -1901,7 +1904,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       sellerFee = Number(body.sellerFee);
       if (!(Number.isInteger(sellerFee) && sellerFee >= 0 && sellerFee <= 100000)) throw new HttpError(400, 'The seller registration fee must be whole rupees, 0 to 1,00,000');
     }
-    const next = { ...s, pricing, pickup, sellerFee };
+    const next = { ...s, pricing, pickup, sellerFee, feeV2: true };
     if (body.radiusKm !== undefined && body.radiusKm !== '') {
       const km = Number(body.radiusKm);
       if (!(km >= 0.5 && km <= 50)) throw new HttpError(400, 'The delivery radius must be 0.5 to 50 km');

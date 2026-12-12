@@ -2374,7 +2374,7 @@ async function loadSettings() {
     $('#setStoreFee').value = s.pricing.storeFee ?? '';
     $('#setRate').value = s.pricing.ratePerKm ?? '';
     $('#setMin').value = s.pricing.courierMinimum ?? '';
-    $('#setSellerFee').value = Number.isInteger(s.sellerFee) ? s.sellerFee : 1000;
+    $('#setSellerFee').value = Number.isInteger(s.sellerFee) ? s.sellerFee : 5000;
     $('#setRadius').value = s.radiusKm || 3;
     $('#setAccept').value = Number.isInteger(s.acceptMins) ? s.acceptMins : 5;
     $('#setSlots').checked = Boolean(s.slots);

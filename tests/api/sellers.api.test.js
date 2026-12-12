@@ -38,7 +38,7 @@ const shopCatalog = async s => {
   return JSON.parse(JSON.stringify(sandbox.window.KRIP_CATALOG.products));
 };
 
-test('a seller registers, pays the ₹1,000 fee, lists a product with a photo and it appears in the shop', async t => {
+test('a seller registers, pays the ₹5,000 fee, lists a product with a photo and it appears in the shop', async t => {
   const s = await startServer();
   t.after(() => s.close());
 
@@ -58,7 +58,7 @@ test('a seller registers, pays the ₹1,000 fee, lists a product with a photo an
   const r = await s.call('POST', '/api/seller/signup', signup(), { as: 'ravi' });
   assert.equal(r.status, 201, JSON.stringify(r.data));
   assert.equal(r.data.shopName, 'Ravi Stores');
-  assert.deepEqual(r.data.fee, { status: 'due', amount: 1000 });
+  assert.deepEqual(r.data.fee, { status: 'due', amount: 5000 });
   const me = (await s.get('/api/staff/me', { as: 'ravi' })).data;
   assert.equal(me.role, 'seller', 'signed in straight away');
   assert.equal(me.fee.status, 'due');
@@ -67,15 +67,15 @@ test('a seller registers, pays the ₹1,000 fee, lists a product with a photo an
   // Nothing can be listed until the fee is paid.
   const early = await s.post('/api/seller/products', oil(), { as: 'ravi' });
   assert.equal(early.status, 402);
-  assert.match(early.data.error, /₹1,000 registration fee/);
+  assert.match(early.data.error, /₹5,000 registration fee/);
   const { payment } = (await s.post('/api/seller/fee/pay', {}, { as: 'ravi' })).data;
-  assert.equal(payment.amountPaise, 100000);
+  assert.equal(payment.amountPaise, 500000);
   const forged = await s.post('/api/seller/fee/verify', { razorpay_order_id: payment.orderId, razorpay_payment_id: 'pay_x', razorpay_signature: 'bad' }, { as: 'ravi' });
   assert.equal(forged.status, 400, 'a made-up payment is refused');
   const signed = (await s.post('/api/mock/pay', { orderId: payment.orderId }, { site: 'vendor' })).data;
   const paid = await s.post('/api/seller/fee/verify', signed, { as: 'ravi' });
   assert.equal(paid.status, 200);
-  assert.deepEqual([paid.data.fee.status, paid.data.fee.amount, paid.data.fee.via], ['paid', 1000, 'checkout']);
+  assert.deepEqual([paid.data.fee.status, paid.data.fee.amount, paid.data.fee.via], ['paid', 5000, 'checkout']);
   assert.equal((await s.post('/api/seller/fee/pay', {}, { as: 'ravi' })).status, 409, 'not twice');
 
   // A photo is required.
@@ -213,7 +213,7 @@ test('the shop carries the seller page and the seller portal, so the footer link
   assert.equal(page.status, 200);
   assert.match(page.text, /Sell your products on Kripfresh/);
   assert.match(page.text, /href="\/seller\/portal\/#signup"/);
-  assert.deepEqual((await s.call('GET', '/api/seller/info', undefined, { site: 'shop' })).data, { fee: 1000, commission: { lowPct: 0, limit: 100, highPct: 0, none: true, range: '0%', rule: 'no commission' }, onlinePayment: true });
+  assert.deepEqual((await s.call('GET', '/api/seller/info', undefined, { site: 'shop' })).data, { fee: 5000, commission: { lowPct: 0, limit: 100, highPct: 0, none: true, range: '0%', rule: 'no commission' }, onlinePayment: true });
 
   const redirect = await fetch(s.base + '/seller/portal', { redirect: 'manual' });
   assert.equal(redirect.status, 301);

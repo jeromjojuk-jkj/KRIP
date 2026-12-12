@@ -111,11 +111,11 @@ test('Cashfree webhook: signed notifications mark orders and seller fees paid; f
     // A seller's registration fee, paid through Cashfree and confirmed by the notification.
     assert.equal((await s.call('POST', '/api/seller/signup', { shopName: 'Ravi Stores', name: 'Ravi Kumar', phone: '98765 43210', username: 'ravi', password: 'ravi-pass-1', agree: true }, { as: 'ravi' })).status, 201);
     const fee = (await s.post('/api/seller/fee/pay', {}, { as: 'ravi' })).data.payment;
-    assert.deepEqual([fee.provider, fee.amountPaise, fee.sessionId], ['cashfree', 100000, `session_${fee.orderId}`]);
+    assert.deepEqual([fee.provider, fee.amountPaise, fee.sessionId], ['cashfree', 500000, `session_${fee.orderId}`]);
     assert.match(fee.orderId, /^fee-ravi_[0-9a-f]{10}$/);
     assert.equal(fake.calls.at(-1).body.customer_details.customer_id, 's-ravi');
     assert.equal((await s.post('/api/seller/fee/verify', { check: true }, { as: 'ravi' })).data.paid, false);
-    await cashfreeHook(s, { order: { order_id: fee.orderId, order_amount: 1000 }, payment: { cf_payment_id: 9, payment_status: 'SUCCESS' } });
+    await cashfreeHook(s, { order: { order_id: fee.orderId, order_amount: 5000 }, payment: { cf_payment_id: 9, payment_status: 'SUCCESS' } });
     const me = (await s.post('/api/seller/fee/verify', {}, { as: 'ravi' })).data;
     assert.deepEqual([me.fee.status, me.fee.paymentId, me.fee.via], ['paid', '9', 'webhook']);
   } finally {

@@ -373,7 +373,7 @@ test('a seller registers from the seller page, pays the fee, adds a product with
   // The seller page, then registration inside the shop's own address (/seller/portal/).
   await page.goto(server.base + '/seller');
   await page.waitForSelector('.sp-hero');
-  assert.match(await page.innerText('.sp-hero'), /Sell your products on Kripfresh[\s\S]*₹1,000[\s\S]*100% of every sale/);
+  assert.match(await page.innerText('.sp-hero'), /Sell your products on Kripfresh[\s\S]*₹5,000[\s\S]*100% of every sale/);
   await page.click('.sp-hero a[href="/seller/portal/#signup"]');
   await page.waitForSelector('#signupView:not([hidden])');
   await page.fill('#suShop', 'Meena Traders');
@@ -387,7 +387,7 @@ test('a seller registers from the seller page, pays the fee, adds a product with
   await page.click('#signupForm [type=submit]');
   // Straight to payment (the test gateway here; Razorpay on the live site).
   await page.waitForSelector('#payDialog[open]');
-  assert.equal(await page.textContent('#payAmount'), '₹1,000');
+  assert.equal(await page.textContent('#payAmount'), '₹5,000');
   await page.click('#payConfirm');
   await page.waitForSelector('#productsView:not([hidden]) .mp-empty');
   assert.equal(await page.locator('#staffNav [data-view]:visible').count(), 5, 'Home, Products, Orders, Earnings, Account');
