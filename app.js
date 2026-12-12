@@ -1494,9 +1494,14 @@ async function payOnline(orderId, payment) {
 
 // ---------- Tracking ----------
 const STEPS = [
-  ['placed', 'Order placed'], ['packed', 'Packed'], ['picked_up', 'On the way to you'], ['delivered', 'Delivered'],
+  ['placed', 'Order placed', 'We sent it to the store'],
+  ['accepted', 'Store accepted', 'Your items are being picked'],
+  ['packed', 'Packed', 'Ready for the delivery partner'],
+  ['rider_assigned', 'Delivery partner assigned', 'On the way to the store'],
+  ['picked_up', 'On the way to you', 'Your order has left the store'],
+  ['delivered', 'Delivered', 'Enjoy your order'],
 ];
-const STEP_OF = { dispatched: 'picked_up', rider_assigned: 'picked_up' }; // older orders, from courier deliveries
+const STEP_OF = { dispatched: 'picked_up', issue: 'picked_up' }; // older courier orders; a delivery problem happens on the way
 let trackTimer;
 
 function showTracking(id) {
@@ -1508,8 +1513,10 @@ const fmtTime = iso => (iso ? new Date(iso).toLocaleString('en-IN', { day: 'nume
 const PAY_NOTE = { paid: 'Paid online', pending: 'Online payment pending', cod_due: 'Cash on delivery', cod_collected: 'Paid in cash', refund_due: 'Refund due' };
 
 function trackingHtml(o) {
-  const reached = new Map(o.timeline.map(t => [t.status, t.at]));
-  const rank = STEPS.findIndex(([s]) => s === (STEP_OF[o.status] || o.status));
+  const reached = new Map(o.timeline.map(t => [STEP_OF[t.status] || t.status, t.at]));
+  if (o.acceptedAt) reached.set('accepted', o.acceptedAt);
+  let rank = STEPS.findIndex(([s]) => s === (STEP_OF[o.status] || o.status));
+  if (o.status === 'placed' && o.acceptedAt) rank = 1;
   const head = {
     awaiting_payment: ['Waiting for payment', 'Pay to confirm your order.', ''],
     cancelled: ['Order cancelled', o.payment.status === 'refund_due' ? 'Your payment will be refunded to the original method.' : 'This order will not be delivered.', 'bad'],
@@ -1521,10 +1528,12 @@ function trackingHtml(o) {
   return `
     <section class="sec">
       <div class="status-head ${head[2]}"><h3>${esc(head[0])}</h3>${head[1] ? `<p>${esc(head[1])}</p>` : ''}</div>
-      ${showSteps ? `<ol class="timeline">${STEPS.map(([s, label], i) => `
+      ${showSteps && o.status !== 'delivered' ? `<div class="trk-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${STEPS.length - 1}" aria-valuenow="${rank}"><span style="width:${Math.max(4, rank / (STEPS.length - 1) * 100)}%"></span></div>` : ''}
+      ${showSteps ? trackMapHtml(o) : ''}
+      ${showSteps ? `<ol class="timeline">${STEPS.map(([s, label, sub], i) => `
         <li class="${i <= rank ? 'done' : i === rank + 1 && o.status !== 'issue' ? 'now' : ''}">
           <span class="t-dot">${i <= rank ? icon('check') : ''}</span>
-          <span class="t-text"><span>${label}</span>${reached.has(s) ? `<time>${fmtTime(reached.get(s))}</time>` : ''}</span>
+          <span class="t-text"><span>${label}${i === rank + 1 && o.status !== 'issue' ? `<small>${esc(sub)}</small>` : ''}</span>${reached.has(s) ? `<time>${fmtTime(reached.get(s))}</time>` : ''}</span>
         </li>`).join('')}</ol>` : ''}
     </section>
     ${o.status !== 'delivered' && o.status !== 'cancelled' ? whoBrings(o) : ''}
@@ -1549,8 +1558,6 @@ function whoBrings(o) {
   const people = o.deliveries?.length ? o.deliveries : o.rider ? [{ name: o.rider.name, phone: o.rider.phone, via: 'Delivery rider', link: '' }] : [];
   if (!people.length && !o.live) return '';
   const l = o.live;
-  const d = 0.008;
-  const map = l ? `https://www.openstreetmap.org/export/embed.html?bbox=${l.lon - d},${l.lat - d},${l.lon + d},${l.lat + d}&layer=mapnik&marker=${l.lat},${l.lon}` : '';
   return `
       <section class="sec partner">
         <h3 class="sec-title">${people.length > 1 ? 'Who is bringing your order' : 'Your delivery partner'}</h3>
@@ -1560,25 +1567,102 @@ function whoBrings(o) {
             ${p.phone ? `<a href="tel:+91${esc(p.phone)}" class="btn btn-secondary btn-sm">${icon('phone', 'ic-sm')}Call</a>` : ''}
             ${p.link ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">${icon('pin', 'ic-sm')}Track live</a>` : ''}
           </div></div>`).join('')}
-        ${l ? `<div class="live-map" id="liveMap" data-src="${esc(map)}"></div>
-          <p class="live-note"><span class="live-dot"></span>Live location · updated ${esc(new Date(l.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }))}
+        ${l ? `<p class="live-note"><span class="live-dot"></span>Live location · updated ${esc(new Date(l.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }))}
             <a href="https://www.google.com/maps?q=${l.lat},${l.lon}" target="_blank" rel="noopener">Open in Google Maps</a></p>` : ''}
         ${people.some(p => p.link) && !l ? '<p class="muted small">Track live opens the delivery app\'s map, where you can watch your order move.</p>' : ''}
       </section>`;
 }
 
-/** The live map: the same frame is kept while the rider has not moved, so it does not flicker on each refresh. */
-function placeLiveMap(old) {
-  const slot = $('#liveMap');
+/** A map slot when there is something to show: the store, the home pin, the rider. */
+function trackMapHtml(o) {
+  if (o.status === 'delivered' || !(o.stores?.length || o.home || o.live)) return '';
+  return `<div class="trk-map" id="trkMap" aria-label="Map of your delivery"></div>
+    <div class="trk-legend"><span><i class="lg-store"></i>Store</span>${o.live ? '<span><i class="lg-rider"></i>Delivery partner</span>' : ''}${o.home ? '<span><i class="lg-home"></i>You</span>' : ''}</div>`;
+}
+
+/** Draws (or moves) the tracking map. The same map is kept between refreshes so it does not flicker. */
+let trkMap = null, trkMapEl = null, trkLayers = null;
+async function placeTrackMap(o) {
+  const slot = $('#trkMap');
   if (!slot) return;
-  if (old && old.dataset.src === slot.dataset.src) { slot.appendChild(old); return; }
-  const f = document.createElement('iframe');
-  f.title = 'Delivery partner on the map';
-  f.loading = 'lazy';
-  f.referrerPolicy = 'no-referrer';
-  f.src = slot.dataset.src;
-  f.dataset.src = slot.dataset.src;
-  slot.appendChild(f);
+  try {
+    await loadAsset('link', { rel: 'stylesheet', href: 'assets/leaflet/leaflet.css' });
+    await loadAsset('script', { src: 'assets/leaflet/leaflet.js' });
+  } catch { slot.remove(); return; }
+  if (!$('#trkMap')) return;
+  const pin = (cls, html) => L.divIcon({ className: `trk-pin ${cls}`, html, iconSize: [34, 34], iconAnchor: [17, 17] });
+  if (trkMap && trkMapEl && trkMapEl.dataset.order === o.id) {
+    slot.replaceWith(trkMapEl);
+    trkLayers.clearLayers();
+  } else {
+    trkMap?.remove();
+    slot.dataset.order = o.id;
+    trkMapEl = slot;
+    trkMap = L.map(slot, { scrollWheelZoom: false, zoomControl: false, attributionControl: true });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(trkMap);
+    trkLayers = L.layerGroup().addTo(trkMap);
+    trkMapEl.dataset.fitted = '';
+  }
+  const pts = [];
+  for (const s of o.stores || []) { L.marker([s.lat, s.lon], { icon: pin('store', icon('bag')), title: 'Store' }).addTo(trkLayers); pts.push([s.lat, s.lon]); }
+  if (o.home) { L.marker([o.home.lat, o.home.lon], { icon: pin('home', icon('pin')), title: 'You' }).addTo(trkLayers); pts.push([o.home.lat, o.home.lon]); }
+  const l = o.live;
+  if (l) {
+    const to = ['picked_up', 'dispatched', 'issue'].includes(o.status) ? o.home : o.stores?.[0];
+    if (to) L.polyline([[l.lat, l.lon], [to.lat, to.lon]], { color: '#0c831f', weight: 3, dashArray: '6 8', opacity: .8 }).addTo(trkLayers);
+    L.marker([l.lat, l.lon], { icon: pin('rider', icon('scooter')), title: 'Delivery partner', zIndexOffset: 1000 }).addTo(trkLayers);
+    pts.push([l.lat, l.lon]);
+  } else if (o.stores?.[0] && o.home) {
+    L.polyline([[o.stores[0].lat, o.stores[0].lon], [o.home.lat, o.home.lon]], { color: '#0c831f', weight: 3, dashArray: '2 8', opacity: .55 }).addTo(trkLayers);
+  }
+  const key = pts.map(p => p.join()).join('|');
+  if (trkMapEl.dataset.fitted !== key) {
+    trkMapEl.dataset.fitted = key;
+    if (pts.length > 1) trkMap.fitBounds(pts, { padding: [36, 36], maxZoom: 16 });
+    else if (pts.length) trkMap.setView(pts[0], 15);
+  }
+  setTimeout(() => trkMap?.invalidateSize(), 60);
+}
+
+/** Tells the customer when their order moves on: a message on screen, and a phone notification if they allowed it. */
+const STATUS_NEWS = {
+  packed: ['Your order is packed', 'A delivery partner will pick it up soon.'],
+  rider_assigned: ['Delivery partner assigned', 'They are on the way to the store.'],
+  picked_up: ['Your order is on the way', 'Track your delivery partner on the map.'],
+  dispatched: ['Your order is on the way', 'Track it from your order page.'],
+  delivered: ['Delivered!', 'Enjoy your order. Thank you for shopping with Kripfresh.'],
+  cancelled: ['Order cancelled', 'Open your order for details.'],
+  issue: ['Delivery problem', 'The shop will call you shortly.'],
+};
+function newsFor(o) {
+  const k = `krip.seen.${o.id}`;
+  let seen = null;
+  try { seen = localStorage.getItem(k); localStorage.setItem(k, o.status); } catch {}
+  if (seen === o.status) return;
+  if (seen) {
+    const n = STATUS_NEWS[o.status];
+    if (n) {
+      toast(`${n[0]}${/[.!]$/.test(n[0]) ? '' : '.'} ${n[1]}`);
+      try { if (window.Notification?.permission === 'granted') navigator.serviceWorker?.ready.then(r => r.showNotification(n[0], { body: n[1], icon: 'assets/brand/app-192.png', tag: `order-${o.id}` })).catch(() => new Notification(n[0], { body: n[1] })); } catch {}
+    }
+  }
+  if (o.status === 'delivered' && seen && seen !== 'delivered') celebrate(o);
+}
+function celebrate(o) {
+  const el = document.createElement('div');
+  el.className = 'celebrate';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', 'Order delivered');
+  el.innerHTML = `<div class="cel-card">
+      <div class="cel-burst">${Array.from({ length: 14 }, (_, i) => `<i style="--a:${i * 360 / 14}deg;--d:${(i % 3) * 40}ms"></i>`).join('')}<span>${icon('check')}</span></div>
+      <h3>Congratulations, it's delivered!</h3>
+      <p>Order ${esc(o.id)} has reached you. Enjoy your fresh groceries.</p>
+      <button type="button" class="btn btn-primary btn-block">Rate your order</button>
+    </div>`;
+  const close = () => el.remove();
+  el.addEventListener('click', e => { if (e.target === el || e.target.closest('button')) { close(); $('#rateBox, .rate-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
+  document.body.append(el);
+  setTimeout(close, 9000);
 }
 
 async function renderTracking() {
@@ -1602,11 +1686,11 @@ async function renderTracking() {
     return;
   }
   if (drawerMode !== 'track' || trackId !== id) return;
-  const oldMap = $('#liveMap iframe');
-  oldMap?.remove();
+  if (trkMapEl?.isConnected) trkMapEl.remove(); // kept aside, put back by placeTrackMap
   trackOrder = o;
-  body.innerHTML = trackingHtml(o) + problemHtml(o) + rateHtml(o);
-  placeLiveMap(oldMap);
+  body.innerHTML = trackingHtml(o) + notifyAskHtml(o) + problemHtml(o) + rateHtml(o);
+  placeTrackMap(o);
+  newsFor(o);
   $('#drawerFoot').innerHTML = `
     ${o.status === 'awaiting_payment' ? `<button type="button" class="btn btn-primary btn-lg btn-block" data-act="pay-now">Pay ${inr(o.total)}</button>` : ''}
     <div class="actions-row split">
@@ -1615,6 +1699,13 @@ async function renderTracking() {
       ${['delivered', 'cancelled'].includes(o.status) ? `<button type="button" class="btn btn-tint" data-reorder="${esc(o.id)}">Order again</button>` : '<button type="button" class="btn btn-secondary" data-act="close">Keep shopping</button>'}
     </div>`;
   if (!['delivered', 'cancelled'].includes(o.status)) trackTimer = setTimeout(renderTracking, 10000);
+}
+
+/** Offers phone notifications for order updates while an order is on its way. */
+function notifyAskHtml(o) {
+  if (['delivered', 'cancelled', 'awaiting_payment'].includes(o.status) || !window.Notification || Notification.permission !== 'default') return '';
+  return `<section class="sec notify-ask">${icon('bell')}<div><b>Get updates on your phone</b><small>We'll tell you when it's packed, on the way and delivered.</small></div>
+    <button type="button" class="btn btn-tint btn-sm" data-act="notify-on">Turn on</button></section>`;
 }
 
 // ---------- Invite friends (referral codes) ----------
@@ -1703,7 +1794,7 @@ function rateHtml(o) {
     </section>`;
 }
 
-const PROBLEM_TYPES = [['missing', 'Item missing'], ['damaged', 'Damaged or leaking'], ['wrong', 'Wrong item'], ['quality', 'Not fresh / poor quality'], ['late', 'Delivered very late'], ['other', 'Something else']];
+const PROBLEM_TYPES = [['damaged', 'Damaged or leaking'], ['missing', 'Item missing'], ['wrong', 'Wrong item'], ['quality', 'Spoilt / not fresh'], ['not_received', "Order didn't reach me"], ['other', 'Something else']];
 let problemOpen = false;
 function problemHtml(o) {
   if (o.status !== 'delivered') return '';
@@ -1714,13 +1805,15 @@ function problemHtml(o) {
       ${p.status === 'resolved' ? `<p class="problem-fix">${icon('check', 'ic-xs')} ${esc(p.resolution)}</p>` : '<p class="muted small">We have your report and will call you soon.</p>'}</section>`;
   }
   const delivered = [...(o.timeline || [])].reverse().find(t => t.status === 'delivered')?.at || o.createdAt;
-  if (Date.now() - Date.parse(delivered) > 2 * 864e5) return '';
+  const pol = CONFIG.refunds || { hours: 48, to: 'original' };
+  if (Date.now() - Date.parse(delivered) > pol.hours * 3600e3) return '';
   if (!problemOpen) return '<section class="sec problem"><button type="button" class="link-btn" data-act="problem-open">Something wrong with this order? Report a problem</button></section>';
   return `<section class="sec problem"><h3 class="sec-title">Report a problem</h3>
     <div class="problem-types" role="radiogroup" aria-label="What went wrong">${PROBLEM_TYPES.map(([k, t], n) =>
       `<label class="chip-radio"><input type="radio" name="ptype" value="${k}" ${n === 0 ? 'checked' : ''} /><span>${esc(t)}</span></label>`).join('')}</div>
     <p class="field-label">Which items?</p>
     <div class="problem-items">${o.items.map(i => `<label class="check-row"><input type="checkbox" name="pitem" value="${esc(i.id)}" /><span>${esc(i.name)} × ${esc(i.qtyText)}</span></label>`).join('')}</div>
+    <p class="muted small">Groceries can't be returned. We refund damaged, missing, wrong or spoilt items, or an order that didn't reach you, ${pol.to === 'wallet' ? 'to your Kripfresh wallet' : 'to the way you paid'}, after checking.</p>
     <label class="field"><span class="field-label">Tell us more (optional)</span><textarea id="problemNote" class="input" rows="2" maxlength="500" placeholder="For example: the milk packet was leaking"></textarea></label>
     <div class="actions-row"><button type="button" class="btn btn-primary" data-act="problem-send">Send report</button>
       <button type="button" class="btn btn-secondary" data-act="problem-cancel">Cancel</button></div></section>`;
@@ -2647,6 +2740,7 @@ function act(name, el) {
     case 'pay': placeOrder(); break;
     case 'pin-map': openPinMap(); break;
     case 'invite': showInvite(); break;
+    case 'notify-on': Notification.requestPermission().then(p => { toast(p === 'granted' ? "Done. We'll tell you as your order moves." : 'Notifications are off. You can still follow your order here.'); renderTracking(); }); break;
     case 'invite-copy': navigator.clipboard?.writeText(el.dataset.link).then(() => toast('Invite link copied'), () => toast(el.dataset.link)); break;
     case 'wallet-toggle': useWallet = el.checked; renderCart(); break;
     case 'wallet-info': showWallet(); break;

@@ -153,6 +153,7 @@ function show(view, how = 'push') {
   if (view === 'orders') loadOrders();
   if (view === 'products') loadMyProducts();
   if (view === 'sorders') loadSellerOrders();
+  if (view === 'sriders') loadSellerRiders();
   if (view === 'shome') loadSellerHome();
   if (view === 'earn') loadEarnings();
   if (view === 'account') loadAccount();
@@ -1496,6 +1497,23 @@ async function loadEarnings() {
       stat('Paid to you', inr(m.paidOut)),
       stat('Balance due', inr(m.balance), 'to be paid to you', m.balance > 0 ? 'hot' : ''),
     ].join('');
+    const tag = { pending: 'Waiting for the shop', paid: 'Paid', rejected: 'Not paid', withdrawn: 'Cancelled' };
+    $('#earnWithdraw').innerHTML = `<div class="wd-box"><span class="muted small">Ready to withdraw</span><b class="wd-amt">${inr(m.available)}</b>
+        ${m.onHold ? `<span class="muted small">${inr(m.onHold)} more becomes ready 24 working hours after delivery</span>` : ''}
+        ${m.requested ? `<span class="muted small">${inr(m.requested)} already requested</span>` : ''}</div>
+      ${m.available >= 1 ? `<form id="wdForm" class="wd-form"><input class="input" id="wdAmt" inputmode="decimal" value="${m.available}" aria-label="Amount to withdraw">
+        <button class="btn btn-primary btn-sm">Withdraw</button></form>` : ''}
+      ${(d.requests || []).length ? `<div class="wd-list">${d.requests.slice(0, 6).map(q => `<div class="sh-order"><div><b>${inr(q.amount)}</b>
+        <span class="cell-sub">${fmtTime(q.at)} · ${tag[q.status] || q.status}${q.ref ? ' · Ref ' + esc(q.ref) : ''}${q.note ? ' · ' + esc(q.note) : ''}</span></div>
+        ${q.status === 'pending' ? `<button type="button" class="link-btn" data-wdcancel="${esc(q.id)}">Cancel</button>` : ''}</div>`).join('')}</div>` : ''}`;
+    $('#wdForm')?.addEventListener('submit', async e => {
+      e.preventDefault();
+      try { await api('/api/seller/payout-requests', { method: 'POST', body: { amount: $('#wdAmt').value } }); toast('Request sent. The shop pays it to your account and you\'ll see the reference here.'); loadEarnings(); }
+      catch (err) { toast(err.message); }
+    });
+    $('#earnWithdraw').querySelectorAll('[data-wdcancel]').forEach(b => b.addEventListener('click', async () => {
+      try { await api(`/api/seller/payout-requests/${encodeURIComponent(b.dataset.wdcancel)}`, { method: 'DELETE' }); loadEarnings(); } catch (err) { toast(err.message); }
+    }));
     $('#earnPayouts').innerHTML = d.payouts.length ? d.payouts.map(p => `<div class="sh-order"><div><b>${inr(p.amount)}</b>
         <span class="cell-sub">${fmtTime(p.at)}${p.ref ? ' · Ref ' + esc(p.ref) : ''}</span></div></div>`).join('')
       : '<p class="muted small">No payouts yet. Your earnings for delivered orders are paid to the account below.</p>';
@@ -1708,6 +1726,62 @@ async function loadSellerOrders() {
   if (me && !$('#sordersView').hidden) refreshTimer = setTimeout(loadSellerOrders, 20000);
 }
 
+// ---------- Seller: the store's own riders ----------
+async function loadSellerRiders() {
+  if ($('#riderLink')) $('#riderLink').textContent = `${location.origin}/rider/`;
+  try { renderSellerRiders((await api('/api/seller/riders')).riders); } catch (e) { $('#sridersList').innerHTML = `<p class="empty-state">${esc(e.message)}</p>`; }
+}
+function renderSellerRiders(list) {
+  $('#sridersList').innerHTML = list.length ? `<div class="sr-list">${list.map(r => `
+    <div class="sr-row ${r.active ? '' : 'off'}">
+      <span class="sr-who"><b>${esc(r.name)}</b><span class="muted small">${esc(r.user)} · <a href="tel:+91${esc(r.phone)}">${esc(r.phone)}</a></span></span>
+      <span class="sr-state">${!r.active ? '<span class="pill">Switched off</span>' : r.onRoad.length ? `<span class="pill pill-go">On a delivery: ${esc(r.onRoad.join(', '))}</span>` : r.onDuty ? '<span class="pill pill-ok">On duty</span>' : '<span class="pill">Off duty</span>'}
+        <span class="muted small">${r.today} delivered today</span></span>
+      <span class="sr-acts">
+        <button type="button" class="btn btn-sm btn-secondary" data-sract="pass" data-user="${esc(r.user)}">New password</button>
+        <button type="button" class="btn btn-sm btn-secondary" data-sract="${r.active ? 'off' : 'on'}" data-user="${esc(r.user)}">${r.active ? 'Switch off' : 'Switch on'}</button>
+        <button type="button" class="btn btn-sm btn-secondary" data-sract="del" data-user="${esc(r.user)}">Remove</button>
+      </span>
+    </div>`).join('')}</div>` : '<p class="empty-state">No riders yet. Add the people who deliver for your store below.</p>';
+}
+if ($('#sridersView')) {
+  $('#sriderForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target;
+    const btn = f.querySelector('[type=submit]');
+    $('#sriderErr').textContent = '';
+    btn.disabled = true;
+    try {
+      const r = await api('/api/seller/riders', { method: 'POST', body: { name: f.name.value.trim(), phone: f.phone.value.trim(), username: f.username.value.trim(), password: f.password.value } });
+      renderSellerRiders(r.riders);
+      toast(`Added ${f.name.value.trim()}. Send them the rider link with their username and password.`);
+      f.reset();
+    } catch (err) { $('#sriderErr').textContent = err.message; }
+    btn.disabled = false;
+  });
+  $('#sridersList').addEventListener('click', async e => {
+    const b = e.target.closest('[data-sract]');
+    if (!b) return;
+    const user = b.dataset.user;
+    const act = b.dataset.sract;
+    try {
+      let r;
+      if (act === 'del') {
+        if (!confirm(`Remove ${user}? They can no longer sign in to the rider app.`)) return;
+        r = await api(`/api/seller/riders/${encodeURIComponent(user)}`, { method: 'DELETE' });
+      } else if (act === 'pass') {
+        const pass = prompt(`New password for ${user} (8 or more characters):`);
+        if (!pass) return;
+        r = await api(`/api/seller/riders/${encodeURIComponent(user)}`, { method: 'PUT', body: { password: pass } });
+        toast('Password changed. They are signed out and must sign in again.');
+      } else {
+        r = await api(`/api/seller/riders/${encodeURIComponent(user)}`, { method: 'PUT', body: { active: act === 'on' } });
+      }
+      renderSellerRiders(r.riders);
+    } catch (err) { toast(err.message); }
+  });
+}
+
 // How a delivery goes out: shared by the seller portal and the shop's order screens.
 const VIA_OPTIONS = [['rapido', 'Rapido'], ['porter', 'Porter'], ['own', 'Own delivery person'], ['uber', 'Uber'], ['other', 'Other']];
 const handoffEditing = new Map(); // order id -> form values while a delivery person is being added or changed
@@ -1743,10 +1817,44 @@ function handoffSummary(h, editAttr) {
     </div>`;
 }
 
+// The order's steps, as the store sees them.
+function sellerSteps(o) {
+  const done = s => o.timeline?.some(t => t.status === s);
+  const steps = [['Accepted', o.accepted || ['packed', 'rider_assigned', 'picked_up', 'delivered'].some(done)], ['Packed', o.ready || done('packed')],
+    ['Rider assigned', o.delivery || done('rider_assigned') || done('picked_up')], ['Picked up', done('picked_up') || o.status === 'delivered'], ['Delivered', o.status === 'delivered']];
+  if (o.status === 'cancelled') return '';
+  return `<ol class="so-steps">${steps.map(([l, ok]) => `<li class="${ok ? 'ok' : ''}">${l}</li>`).join('')}</ol>`;
+}
+
+// How this order goes out: the store's own rider, or another delivery partner.
+function deliveryChoice(o) {
+  return `<div class="dmode"><p class="muted small">How will this order go?</p>
+    <div class="dmode-row">
+      <button type="button" class="dmode-btn" data-smode="own" data-id="${esc(o.id)}" ${o.soleSeller ? '' : 'disabled'}>${icon('scooter')}<b>Our own rider</b><span>One of your riders gets it in the rider app</span></button>
+      <button type="button" class="dmode-btn" data-smode="partner" data-id="${esc(o.id)}">${icon('store')}<b>Other delivery partner</b><span>Rapido, Porter, Uber…: add who is coming</span></button>
+    </div>${o.soleSeller ? '' : '<p class="muted small">Your own rider is only for orders that have just your items.</p>'}</div>`;
+}
+function ownRiderBox(o) {
+  const d = o.delivery;
+  if (!d) {
+    return `<p class="dm-wait">${icon('clock', 'ic-sm')}<span>Waiting for one of your riders to take it. They see it in the Kripfresh rider app.</span></p>
+      <button type="button" class="link-btn" data-smode="partner" data-id="${esc(o.id)}">Use another delivery partner instead</button>`;
+  }
+  const where = o.live ? ` · <a href="https://www.google.com/maps?q=${o.live.lat},${o.live.lon}" target="_blank" rel="noopener">Where is the rider now</a>` : '';
+  return `<div class="handoff-line">${icon('scooter', 'ic-sm')}<span><b>Your rider</b> · ${esc(d.name || '')}${d.phone ? ` · <a href="tel:+91${esc(d.phone)}">${esc(d.phone)}</a>` : ''}</span></div>
+    <p class="muted small">${o.status === 'rider_assigned' ? 'On the way to your store to collect the order.' : o.status === 'delivered' ? 'Delivered.' : 'Picked up: on the way to the customer.'}${where}</p>`;
+}
+function partnerBox(o) {
+  const d = o.delivery;
+  return `${handoffSummary(d, `data-hedit="${esc(o.id)}"`)}
+    ${d.pickedAt ? `<p class="pay-ok">${icon('check', 'ic-xs')} Picked up · ${fmtTime(d.pickedAt)}</p>`
+      : `<button type="button" class="btn btn-sm btn-primary" data-spicked="${esc(o.id)}">The delivery partner picked it up</button>`}`;
+}
+
 function renderSellerOrders() {
   $('#sellerOrders').innerHTML = sellerOrders.length ? sellerOrders.map(o => {
     const open = ['placed', 'packed'].includes(o.status);
-    const live = open || ['picked_up', 'issue'].includes(o.status);
+    const live = open || ['rider_assigned', 'picked_up', 'issue'].includes(o.status);
     const a = o.address;
     const mapUrl = a && (a.exact ? `https://www.google.com/maps/dir/?api=1&destination=${a.lat},${a.lon}`
       : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${a.line}, ${a.area}, Chennai ${a.pin}`)}`);
@@ -1754,9 +1862,10 @@ function renderSellerOrders() {
     if (live && o.customer) {
       const editing = handoffEditing.has(o.id);
       const body = o.payment.unpaid ? '<p class="muted small">Waiting for the customer\'s online payment before it can go out.</p>'
-        : o.delivery && !editing ? handoffSummary(o.delivery, `data-hedit="${esc(o.id)}"`)
-          : o.shopDelivery && !editing ? `<p class="muted small">The shop is delivering this order (${esc(o.shopDelivery.viaLabel)}${o.shopDelivery.name ? ` · ${esc(o.shopDelivery.name)}` : ''}).</p>`
-            : handoffForm(o, o.delivery, 'seller');
+        : o.shopDelivery && !o.delivery && !editing ? `<p class="muted small">The shop is delivering this order (${esc(o.shopDelivery.viaLabel)}${o.shopDelivery.name ? ` · ${esc(o.shopDelivery.name)}` : ''}).</p>`
+          : o.mode === 'own' ? ownRiderBox(o)
+            : o.mode === 'partner' ? (o.delivery && !editing ? partnerBox(o) : `${handoffForm(o, o.delivery, 'seller')}${o.delivery || !o.soleSeller ? '' : `<button type="button" class="link-btn" data-smode="own" data-id="${esc(o.id)}">Use our own rider instead</button>`}`)
+              : open ? deliveryChoice(o) : '';
       delivery = `<div class="so-deliver">
         <div class="so-cust">
           <div><span class="muted small">Deliver to</span><b>${esc(o.customer.name)}</b><span>${esc(a.line)}, ${esc(a.area)} ${esc(a.pin)}</span>
@@ -1766,8 +1875,8 @@ function renderSellerOrders() {
             <a href="${esc(mapUrl)}" target="_blank" rel="noopener">${icon('pin', 'ic-sm')}Open map</a></div>
           ${o.toCollect ? `<p class="so-cash">Cash on delivery: the customer pays <b>${inr(o.toCollect)}</b>${o.soleSeller ? '' : ' for the whole order'}</p>` : ''}
         </div>
-        <h4>Delivery person</h4>
-        ${o.soleSeller || o.delivery ? body : `<p class="muted small">This order also has items from the shop. Send your part with your own delivery person, or mark it ready and the shop delivers.</p>${o.shopDelivery ? '' : body}`}
+        <h4>Delivery</h4>
+        ${o.soleSeller || o.delivery ? body : `<p class="muted small">This order also has items from other stores. Send your part with a delivery partner, or mark it ready and Kripfresh delivers.</p>${o.shopDelivery ? '' : body}`}
       </div>`;
     }
     const out = ['picked_up', 'issue'].includes(o.status);
@@ -1780,6 +1889,7 @@ function renderSellerOrders() {
     <article class="so-card ${waiting ? 'so-new' : ''}">
       <header><b>${esc(o.id)}</b><span class="muted small">${fmtTime(o.createdAt)} · ${esc(o.area)}</span>
         <span class="so-status">${esc(o.statusLabel)}</span></header>
+      ${sellerSteps(o)}
       ${o.slot ? `<p class="so-slot">${icon('clock', 'ic-sm')}Deliver ${esc(o.slot.label)}</p>` : ''}
       ${o.problem ? `<p class="so-problem">${icon('info', 'ic-sm')}<span><b>Customer reported: ${esc(o.problem.label)}</b> · ${esc(o.problem.items.join(', '))}${o.problem.note ? ` · “${esc(o.problem.note)}”` : ''}${o.problem.status === 'resolved' ? ` · sorted: ${esc(o.problem.resolution)}` : ''}</span></p>` : ''}
       ${accept}
@@ -1821,6 +1931,22 @@ document.addEventListener('change', e => {
 
 if ($('#sordersView')) {
   $('#sordersView').addEventListener('click', async e => {
+    const mode = e.target.closest('[data-smode]');
+    if (mode) {
+      mode.disabled = true;
+      try {
+        await api(`/api/seller/orders/${encodeURIComponent(mode.dataset.id)}/mode`, { method: 'POST', body: { mode: mode.dataset.smode } });
+        handoffEditing.delete(mode.dataset.id);
+        toast(mode.dataset.smode === 'own' ? 'Sent to your riders. The first one to take it collects it from you.' : 'Book the partner (Rapido, Porter…), then add who is coming.');
+      } catch (err) { toast(err.message); }
+      return loadSellerOrders();
+    }
+    const picked = e.target.closest('[data-spicked]');
+    if (picked) {
+      picked.disabled = true;
+      try { await api(`/api/seller/orders/${encodeURIComponent(picked.dataset.spicked)}/picked-up`, { method: 'POST', body: {} }); toast('Picked up: the customer sees it is on the way'); } catch (err) { toast(err.message); }
+      return loadSellerOrders();
+    }
     const edit = e.target.closest('[data-hedit]');
     if (edit) { const o = sellerOrders.find(x => x.id === edit.dataset.hedit); handoffEditing.set(o.id, { ...o.delivery }); return renderSellerOrders(); }
     const cancel = e.target.closest('[data-hcancel]');
@@ -1833,7 +1959,7 @@ if ($('#sordersView')) {
       try {
         await api(`/api/seller/orders/${encodeURIComponent(id)}/delivery`, { method: 'PUT', body: v });
         handoffEditing.delete(id);
-        toast('Saved. The customer can now call and track the delivery.');
+        toast('Delivery partner assigned. The customer can call them and track the delivery.');
         await loadSellerOrders();
       } catch (err) {
         const box = document.querySelector(`[data-hform="${CSS.escape(id)}"] .field-err`);
@@ -2329,6 +2455,7 @@ if (PORTAL === 'admin') {
           sellerFee: val('setSellerFee'),
           radiusKm: val('setRadius'),
           acceptMins: val('setAccept'), slots: $('#setSlots').checked, minOrder: val('setMinOrder'),
+          refunds: { hours: Number($('#setRefundHours').value || 48), to: $('#setRefundTo').value },
           referral: { friend: val('setRefFriend') || 0, referrer: val('setRefReferrer') || 0 },
           riderPay: { base: val('setRiderBase') || 0, perKm: val('setRiderKm') || 0 },
           cod: $('#setCod').checked,
@@ -2379,6 +2506,8 @@ async function loadSettings() {
     $('#setAccept').value = Number.isInteger(s.acceptMins) ? s.acceptMins : 5;
     $('#setSlots').checked = Boolean(s.slots);
     $('#setMinOrder').value = s.minOrder || 0;
+    $('#setRefundHours').value = s.refunds?.hours || 48;
+    $('#setRefundTo').value = s.refunds?.to === 'wallet' ? 'wallet' : 'original';
     $('#setRefFriend').value = s.referral?.friend ?? 0;
     $('#setRefReferrer').value = s.referral?.referrer ?? 0;
     $('#setRiderBase').value = s.riderPay?.base ?? 0;

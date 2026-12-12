@@ -218,6 +218,19 @@ Two separate websites with separate sign-ins. Each portal accepts only its own a
 
 Online orders can only be sent out once the payment is confirmed.
 
+## How an order flows
+
+1. **The customer orders** from the nearest store that has the items. They pay the item prices plus one delivery charge (a fixed charge per order plus an amount per road km from the store, set in Delivery & charges). No commission is added for the customer. Online payments go to the Cashfree account.
+2. **The store gets the order** in the seller portal (with an alert), taps **Accept** and packs it. When every store on the order has packed, the customer sees **Packed**.
+3. **The store chooses how it goes**, per order:
+   - **Our own rider**: the store's own riders (seller portal → **Riders** → add a rider) see it in the rider app at `/rider/`, take it ("Delivery partner assigned"), tap **I have picked up the order** at the store ("On the way to you") and **Delivered** at the door. Their live location shows on the customer's map.
+   - **Other delivery partner** (Rapido, Porter, Uber…): the store enters who is coming (name, mobile, tracking link), which shows "Delivery partner assigned", then taps **The delivery partner picked it up** ("On the way to you") and **Mark delivered**.
+4. **The customer tracks every step** on the order page: a progress bar, a map with the store, their home and the rider, the delivery partner's name with **Call** and **Track live**, and a message (and phone notification, if they turn it on) at each step. On delivery they see a "Congratulations, it's delivered!" screen.
+5. **The store withdraws its money** from Earnings → **Withdraw**, 24 working hours after delivery (Sundays don't count). The admin sees the request in Seller payouts (and the bell), pays it from Cashfree or the bank, and taps **Mark paid** with the reference.
+6. **Refunds, no returns.** Groceries are not taken back. Customers report damaged, missing, wrong or spoilt items, or an order that didn't reach them, from the order page within the refund window. The owner sets the window and whether refunds go to the payment method or the Kripfresh wallet (Delivery & charges → Refund window / Refunds go to).
+
+The admin sees all of it on Orders, Seller payouts and the bell.
+
 ## Delivery person and live tracking (Rapido, Porter, own riders)
 
 Customers see who is bringing their order on the order page: the name, a **Call** button, and a **Track live** button when there is a tracking link.

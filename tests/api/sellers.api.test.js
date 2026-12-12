@@ -281,7 +281,7 @@ test('seller account: dashboard, profile and payout details, earnings with no co
   delivered.status = 'delivered';
   await s.app.store.putOrder(delivered);
   let e = (await s.get('/api/seller/earnings', { as: 'ravi' })).data;
-  assert.deepEqual(e.money, { earned: 360, pending: 180, orders: 2, paidOut: 0, balance: 360, sales: 360, commission: 0, units: 2 });
+  assert.deepEqual(e.money, { earned: 360, pending: 180, orders: 2, paidOut: 0, balance: 360, sales: 360, commission: 0, units: 2, requested: 0, available: 0, onHold: 360 });
   assert.equal((await s.post('/api/staff/sellers/ravi/payouts', { amount: 0 }, { as: 'owner' })).status, 400);
   assert.equal((await s.post('/api/staff/sellers/ravi/payouts', { amount: 300, ref: 'UPI 4411' }, { as: 'owner' })).status, 200);
   assert.equal((await s.post('/api/staff/sellers/ravi/payouts', { amount: 300 }, { as: 'ravi' })).status, 404, 'admin only');

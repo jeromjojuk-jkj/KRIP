@@ -439,8 +439,25 @@
     try { await api('/api/staff/payouts/round', { method: 'POST', body: {} }); toast('This week\'s payouts marked done'); loadPayWeek(); } catch (e) { toast(e.message); }
   });
 
+  let payReqs = [];
+  async function loadPayReqs() {
+    try {
+      payReqs = (await api('/api/staff/payout-requests')).requests;
+      const to = p => [p.upi && `UPI ${esc(p.upi)}`, p.account && `${esc(p.bank || 'Bank')} ${esc(p.account)} · ${esc(p.ifsc)} · ${esc(p.holder)}`].filter(Boolean).join('<br>') || '<span class="muted">No payout details</span>';
+      const tag = { pending: '<span class="pill">Waiting</span>', paid: '<span class="pill pill-ok">Paid</span>', rejected: '<span class="pill">Not paid</span>', withdrawn: '<span class="pill">Cancelled by store</span>' };
+      $('#payReqs').innerHTML = payReqs.length ? `<div class="want-list">${payReqs.map(q => `<div class="want-row"><div><b>${esc(q.shopName)}</b> ${tag[q.status] || ''}
+          <span class="cell-sub">Asked ${fmtTime(q.at)} · <a href="tel:${esc(q.phone)}">${esc(q.phone)}</a>${q.ref ? ` · Ref ${esc(q.ref)}` : ''}${q.note ? ` · ${esc(q.note)}` : ''}</span>
+          <span class="cell-sub small">${to(q.payout)}</span></div>
+          <span class="want-side"><b class="${q.status === 'pending' ? 'due-amt' : ''}">${inr(q.amount)}</b>${q.status === 'pending' ? `
+            <button type="button" class="btn btn-sm btn-primary" data-preq="paid" data-u="${esc(q.user)}" data-id="${esc(q.id)}">Mark paid</button>
+            <button type="button" class="btn btn-sm btn-secondary" data-preq="reject" data-u="${esc(q.user)}" data-id="${esc(q.id)}">Can't pay</button>` : ''}</span></div>`).join('')}</div>`
+        : '<p class="muted small">No requests yet.</p>';
+    } catch (e) { toast(e.message); }
+  }
+
   async function loadPayouts() {
     loadPayWeek();
+    loadPayReqs();
     try {
       const { users } = await api('/api/staff/users');
       payUsers = users.filter(u => u.seller);
@@ -469,6 +486,22 @@
   }
   VIEW_HOOKS.payouts = loadPayouts;
   $('#payoutsView').addEventListener('click', e => {
+    const rq = e.target.closest('[data-preq]');
+    if (rq) {
+      const q = payReqs.find(x => x.id === rq.dataset.id && x.user === rq.dataset.u);
+      if (!q) return;
+      const paid = rq.dataset.preq === 'paid';
+      formDialog({
+        title: paid ? `Paid ${inr(q.amount)} to ${q.shopName}?` : `Can't pay ${q.shopName}`, save: paid ? 'Mark paid' : 'Send',
+        fields: paid ? [{ id: 'ref', label: 'UPI or bank reference', hint: 'The store sees it in Earnings.' }] : [{ id: 'note', label: 'Why', hint: 'For example: bank details are wrong. The store sees this.' }],
+        onSave: async v => {
+          await api(`/api/staff/payout-requests/${encodeURIComponent(q.user)}/${encodeURIComponent(q.id)}`, { method: 'POST', body: { action: rq.dataset.preq, ...v } });
+          toast(paid ? 'Marked paid' : 'The store will see your note');
+          loadPayouts();
+        },
+      });
+      return;
+    }
     const b = e.target.closest('[data-pay]');
     if (!b) return;
     const u = payUsers.find(x => x.user === b.dataset.pay);
@@ -1080,7 +1113,7 @@
       const STATUS = { pending: ['Waiting for you', 'warn'], approved: ['Approved', 'ok'], rejected: ['Rejected', 'bad'] };
       const vehicleOf = r => [r.vehicle, r.vehicleNo].filter(Boolean).join(' · ');
       $('#riderTable').innerHTML = riders.length ? `<thead><tr><th>Rider</th><th>Phone</th><th>Vehicle and area</th><th>Status</th><th>Deliveries</th><th></th></tr></thead><tbody>${riders.map(r => `
-        <tr><td><b>${esc(r.name)}</b>${r.rating ? ` <span class="rider-rate">★ ${r.rating} (${r.ratings})</span>` : ''}<span class="cell-sub">${esc(r.user)}${r.self ? ` · registered ${fmtTime(r.createdAt)}` : ''}</span></td>
+        <tr><td><b>${esc(r.name)}</b>${r.rating ? ` <span class="rider-rate">★ ${r.rating} (${r.ratings})</span>` : ''}<span class="cell-sub">${esc(r.user)}${r.team ? ` · ${esc(r.team.name)}'s rider` : ''}${r.self ? ` · registered ${fmtTime(r.createdAt)}` : ''}</span></td>
         <td><a href="tel:+91${esc(r.phone)}">${esc(r.phone)}</a></td>
         <td class="small">${esc(vehicleOf(r)) || '<span class="muted">Not given</span>'}${r.area ? `<span class="cell-sub">${esc(r.area)}</span>` : ''}</td>
         <td><span class="tag ${STATUS[r.status][1]}">${STATUS[r.status][0]}</span>${r.active ? '' : ' <span class="tag warn">Switched off</span>'}</td>

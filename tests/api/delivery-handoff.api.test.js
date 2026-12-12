@@ -46,9 +46,14 @@ test('a seller sends their own order with Rapido: the customer can call and trac
   assert.equal(r.status, 400, 'only web links');
   r = await s.put(`/api/seller/orders/${o.id}/delivery`, RAPIDO, { as: 'ravi' });
   assert.equal(r.status, 200, JSON.stringify(r.data));
-  assert.equal(r.data.order.status, 'picked_up');
+  assert.equal(r.data.order.status, 'rider_assigned', 'booked: the partner is on the way to the store');
+  assert.equal(r.data.order.mode, 'partner');
   assert.equal(r.data.order.delivery.phone, '9840011111');
+  assert.equal((await track(o)).status, 'rider_assigned');
 
+  r = await s.post(`/api/seller/orders/${o.id}/picked-up`, {}, { as: 'ravi' });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.order.status, 'picked_up');
   let t = await track(o);
   assert.equal(t.status, 'picked_up');
   assert.deepEqual(t.deliveries, [{ from: '', name: 'Suresh', phone: '9840011111', via: 'Rapido', link: 'https://rapido.bike/track/abc123' }]);
@@ -84,6 +89,8 @@ test('an order with the shop\'s items too: the seller sends their part, the shop
   // the shop sends the whole order with Porter
   r = await s.put(`/api/staff/orders/${o.id}/delivery`, { from: 'shop', via: 'porter', phone: '9840022222', link: 'https://porter.in/t/1' }, { as: 'shop' });
   assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.order.status, 'rider_assigned', 'the seller\'s partner has not collected yet');
+  r = await s.post(`/api/seller/orders/${o.id}/picked-up`, {}, { as: 'ravi' });
   assert.equal(r.data.order.status, 'picked_up');
   const t = await track(o);
   assert.equal(t.deliveries.length, 2);

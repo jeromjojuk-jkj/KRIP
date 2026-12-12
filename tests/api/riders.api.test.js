@@ -65,7 +65,9 @@ test('a rider takes a ready order, the customer sees them, and cash must be coll
 
   let r = await s.post(`/api/rider/jobs/${o.id}/take`, {}, as('kumar'));
   assert.equal(r.status, 200, JSON.stringify(r.data));
-  assert.equal(r.data.job.status, 'picked_up');
+  assert.equal(r.data.job.status, 'rider_assigned', 'on the way to the store');
+  r = await s.post(`/api/rider/jobs/${o.id}/picked-up`, {}, as('kumar'));
+  assert.equal(r.data.job.status, 'picked_up', 'collected: on the way to the customer');
   r = await s.post(`/api/rider/jobs/${o.id}/take`, {}, as('mani'));
   assert.equal(r.status, 409, 'another rider cannot take it');
   assert.equal((await s.post(`/api/rider/jobs/${o.id}/delivered`, { cash: true }, as('mani'))).status, 409, 'nor deliver it');

@@ -390,7 +390,7 @@ test('a seller registers from the seller page, pays the fee, adds a product with
   assert.equal(await page.textContent('#payAmount'), '₹5,000');
   await page.click('#payConfirm');
   await page.waitForSelector('#productsView:not([hidden]) .mp-empty');
-  assert.equal(await page.locator('#staffNav [data-view]:visible').count(), 5, 'Home, Products, Orders, Earnings, Account');
+  assert.equal(await page.locator('#staffNav [data-view]:visible').count(), 6, 'Home, Products, Orders, Riders, Earnings, Account');
   assert.equal(await page.locator('.fee-card:visible').count(), 0, 'paid: no payment banner');
 
   await page.click('#addProduct');

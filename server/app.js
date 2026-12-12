@@ -346,11 +346,18 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       addressLookup: Boolean(geocoder),
       slots: s.slots ? slotChoices() : null,
       minOrder: Number(s.minOrder) > 0 ? Number(s.minOrder) : 0,
+      refunds: refundPolicy(s),
       referral: (r => (r.friend || r.referrer ? r : null))(referralOf(s)),
       outOfStock: await outKeysFor(await areaFor(req)),
       ...OF.publicOffers(s),
     };
   });
+
+  /** The refund policy the owner sets: how long after delivery a problem can be reported, and where refunds go. No returns. */
+  function refundPolicy(s) {
+    const r = s.refunds || {};
+    return { hours: Number.isInteger(r.hours) && r.hours >= 1 && r.hours <= 168 ? r.hours : 48, to: r.to === 'wallet' ? 'wallet' : 'original' };
+  }
 
   // ---------- delivery slots (the owner turns them on): two-hour windows today and tomorrow ----------
   const SLOT_HOURS = [8, 10, 12, 14, 16, 18];
@@ -610,8 +617,22 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
 
   route('GET', '/api/orders/:id', async ({ params, query }) => {
     const o = await customerOrder(params.id, query.get('token'));
-    return { order: O.customerView(o) };
+    return { order: { ...O.customerView(o), ...(await trackMap(o)) } };
   });
+
+  /** Map points for the customer's tracking page: the store(s) packing the order and the home pin. No store names. */
+  async function trackMap(o) {
+    const pts = [];
+    for (const seller of new Set(o.items.filter(i => i.qty > 0).map(i => i.seller || SHOP_SELLER))) {
+      let g = null;
+      if (seller === SHOP_SELLER) { const p = (await settings()).pickup; if (p?.lat !== undefined) g = { lat: p.lat, lon: p.lon }; }
+      else { const u = await store.getStaff(seller); if (u?.geo?.lat !== undefined) g = { lat: u.geo.lat, lon: u.geo.lon }; }
+      if (g) pts.push(g);
+    }
+    const a = o.address;
+    const accepted = Object.values(o.accepted || {}).map(x => (typeof x === 'string' ? x : x?.at)).filter(x => typeof x === 'string').sort()[0] || null;
+    return { stores: pts, home: a.lat !== undefined ? { lat: a.lat, lon: a.lon } : null, acceptedAt: accepted };
+  }
 
   route('POST', '/api/orders/lookup', async ({ body }) => {
     const list = Array.isArray(body.orders) ? body.orders.slice(0, 50) : [];
@@ -680,7 +701,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const o = await customerOrder(params.id, body.token);
     if (o.status !== 'delivered') throw new HttpError(409, 'You can report a problem once the order has been delivered');
     const deliveredAt = [...o.timeline].reverse().find(t => t.status === 'delivered')?.at || o.createdAt;
-    if (Date.now() - Date.parse(deliveredAt) > 2 * 864e5) throw new HttpError(409, 'Problems can be reported up to 2 days after delivery. Please call us.');
+    const pol = refundPolicy(await settings());
+    if (Date.now() - Date.parse(deliveredAt) > pol.hours * 3600e3) throw new HttpError(409, `Problems can be reported up to ${pol.hours} hours after delivery. Please call us.`);
     if (o.problem?.status === 'resolved') throw new HttpError(409, 'We have already sorted out a problem on this order. Please call us.');
     if (!O.PROBLEMS[body.type]) throw new HttpError(400, 'Choose what went wrong');
     const ids = new Set(o.items.filter(i => i.qty > 0).map(i => i.id));
@@ -833,7 +855,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
 
   /** For rider accounts: the name and phone shown to customers. */
   const riderStatus = r => r?.status || 'approved'; // riders the owner added before sign-up existed are approved
-  const riderSelf = r => (r?.role === ROLES.rider ? { name: r.name || '', phone: r.phone || '', status: riderStatus(r), statusNote: r.statusNote || '' } : {});
+  const riderSelf = r => (r?.role === ROLES.rider ? { name: r.name || '', phone: r.phone || '', status: riderStatus(r), statusNote: r.statusNote || '',
+    team: r.owner ? r.ownerName || r.owner : null } : {});
 
   /** For admin accounts: the name, the areas they may open and whether two-step sign-in is on. */
   function adminSelf(r) {
@@ -992,10 +1015,11 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         s.units += i.kg ? 1 : i.qty;
       }
       for (const [user, s] of Object.entries(sums)) {
-        const m = (by[user] ||= { earned: 0, pending: 0, orders: 0, sales: 0, commission: 0, units: 0 });
+        const m = (by[user] ||= { earned: 0, pending: 0, orders: 0, sales: 0, commission: 0, units: 0, ready: 0 });
         m.orders += 1;
         if (o.status === 'delivered') {
           m.earned += s.total - s.commission;
+          if (redeemableAt(o) <= Date.now()) m.ready += s.total - s.commission;
           m.sales += s.total;
           m.commission += s.commission;
           m.units += s.units;
@@ -1005,11 +1029,83 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return by;
   }
   function moneyOf(r, sales) {
-    const m = { earned: 0, pending: 0, orders: 0, sales: 0, commission: 0, units: 0, ...sales };
+    const m = { earned: 0, pending: 0, orders: 0, sales: 0, commission: 0, units: 0, ready: 0, ...sales };
     const paidOut = P.round2((r.payouts || []).reduce((s, p) => s + p.amount, 0));
+    const requested = P.round2((r.payoutRequests || []).filter(q => q.status === 'pending').reduce((s, q) => s + q.amount, 0));
     return { earned: P.round2(m.earned), pending: P.round2(m.pending), orders: m.orders, paidOut, balance: P.round2(m.earned - paidOut),
-      sales: P.round2(m.sales), commission: P.round2(m.commission), units: m.units };
+      sales: P.round2(m.sales), commission: P.round2(m.commission), units: m.units,
+      requested, available: Math.max(0, P.round2(m.ready - paidOut - requested)), onHold: Math.max(0, P.round2(m.earned - Math.max(m.ready, paidOut + requested))) };
   }
+
+  /** A delivered order's money can be withdrawn 24 working hours after delivery (Sundays don't count). */
+  function redeemableAt(o) {
+    const at = Date.parse([...(o.timeline || [])].reverse().find(s => s.status === 'delivered')?.at || o.createdAt);
+    let t = at, left = 24 * 3600e3;
+    while (left > 0) {
+      const ist = new Date(t + 330 * 60e3);
+      const dayEnd = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + 1) - 330 * 60e3;
+      if (ist.getUTCDay() === 0) { t = dayEnd; continue; }
+      const step = Math.min(left, dayEnd - t);
+      t += step; left -= step;
+    }
+    return t;
+  }
+
+  // ---------- payout requests: the seller asks, the owner pays and records the reference ----------
+  const reqView = q => ({ id: q.id, amount: q.amount, at: q.at, status: q.status, ref: q.ref || '', note: q.note || '', doneAt: q.doneAt || null });
+  route('POST', '/api/seller/payout-requests', async ({ body, staff }) => {
+    const r = await sellerRecord(staff.user);
+    const money = moneyOf(r, (await sellerSales())[staff.user]);
+    const p = r.payout || {};
+    if (!p.upi && !(p.account && p.ifsc)) throw new HttpError(400, 'Add your UPI ID or bank account first: Account → Payout details');
+    const amount = P.round2(body.amount === undefined || body.amount === '' ? money.available : Number(body.amount));
+    if (!(amount >= 1)) throw new HttpError(400, money.available >= 1 ? 'Enter an amount of ₹1 or more' : 'Nothing to withdraw yet. Money from an order can be withdrawn 24 working hours after delivery.');
+    if (amount > money.available) throw new HttpError(400, `You can withdraw up to ₹${money.available.toLocaleString('en-IN')} now`);
+    (r.payoutRequests ||= []).unshift({ id: crypto.randomBytes(4).toString('hex'), amount, at: new Date().toISOString(), status: 'pending' });
+    r.payoutRequests = r.payoutRequests.slice(0, 100);
+    await store.putStaff(staff.user, r);
+    return { money: moneyOf(r, (await sellerSales())[staff.user]), requests: r.payoutRequests.map(reqView) };
+  }, { staff: 'seller' });
+  route('DELETE', '/api/seller/payout-requests/:id', async ({ params, staff }) => {
+    const r = await sellerRecord(staff.user);
+    const q = (r.payoutRequests || []).find(x => x.id === params.id);
+    if (!q || q.status !== 'pending') throw new HttpError(409, 'This request is no longer waiting');
+    q.status = 'withdrawn'; q.doneAt = new Date().toISOString();
+    await store.putStaff(staff.user, r);
+    return { money: moneyOf(r, (await sellerSales())[staff.user]), requests: r.payoutRequests.map(reqView) };
+  }, { staff: 'seller' });
+  route('GET', '/api/staff/payout-requests', async () => {
+    const staff = await store.listStaff();
+    const sales = await sellerSales();
+    const list = [];
+    for (const [user, r] of Object.entries(staff)) {
+      if (r.role !== ROLES.seller) continue;
+      for (const q of r.payoutRequests || []) {
+        if (q.status !== 'pending' && Date.now() - Date.parse(q.doneAt || q.at) > 30 * 864e5) continue;
+        list.push({ ...reqView(q), user, shopName: r.shopName, phone: r.phone, payout: { upi: '', holder: '', bank: '', account: '', ifsc: '', ...(r.payout || {}) }, balance: moneyOf(r, sales[user]).balance });
+      }
+    }
+    list.sort((a, b) => (b.status === 'pending') - (a.status === 'pending') || b.at.localeCompare(a.at));
+    return { requests: list };
+  }, { staff: 'owner' });
+  route('POST', '/api/staff/payout-requests/:user/:id', async ({ params, body, staff }) => {
+    const r = await sellerRecord(params.user);
+    const q = (r.payoutRequests || []).find(x => x.id === params.id);
+    if (!q || q.status !== 'pending') throw new HttpError(409, 'This request was already handled');
+    const now = new Date().toISOString();
+    if (body.action === 'paid') {
+      const ref = String(body.ref || '').trim().slice(0, 60);
+      if (ref.length < 3) throw new HttpError(400, 'Enter the UPI or bank reference of the payment');
+      q.status = 'paid'; q.ref = ref; q.doneAt = now;
+      (r.payouts ||= []).unshift({ id: crypto.randomBytes(4).toString('hex'), amount: q.amount, ref, at: now, by: staff.user, note: 'Payout request' });
+    } else if (body.action === 'reject') {
+      const note = String(body.note || '').trim().slice(0, 200);
+      if (note.length < 3) throw new HttpError(400, 'Write why, so the seller knows');
+      q.status = 'rejected'; q.note = note; q.doneAt = now;
+    } else throw new HttpError(400, 'Choose paid or reject');
+    await store.putStaff(params.user, r);
+    return { ok: true };
+  }, { staff: 'owner' });
 
   const accountView = r => ({
     shopName: r.shopName, name: r.name, phone: r.phone, email: r.email || '', address: r.address || '', pin: r.pin || '',
@@ -1203,6 +1299,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     return {
       money: moneyOf(r, (await sellerSales())[staff.user]),
       payouts: r.payouts || [],
+      requests: (r.payoutRequests || []).slice(0, 20).map(reqView),
       payout: accountView(r).payout,
       orders: all.map(o => sellerOrderView(o, staff.user)),
     };
@@ -1483,6 +1580,9 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       rating: o.rating ? { stars: o.rating.stars, comment: o.rating.comment || '' } : null,
       problem: o.problem && (o.problem.items || []).some(id => items.some(i => i.id === id)) ? (p => ({ ...p, items: o.items.filter(i => p.items.includes(i.id) && i.seller === user).map(i => i.name) }))(O.problemView(o.problem)) : null,
       delivery: o.handoffs?.[user] ? { ...o.handoffs[user], viaLabel: O.VIA[o.handoffs[user].via] } : null,
+      mode: o.dmode?.[user]?.mode || (o.handoffs?.[user] ? (o.handoffs[user].riderUser ? 'own' : 'partner') : null),
+      live: o.handoffs?.[user]?.riderUser && o.live ? o.live : null,
+      timeline: (o.timeline || []).map(s => ({ status: s.status, at: s.at })),
       shopDelivery: o.handoffs?.shop ? { name: o.handoffs.shop.name, viaLabel: O.VIA[o.handoffs.shop.via] } : null,
       soleSeller: [...partsOf(o)].every(p => p === user),
       payment: { method: o.payment.method, status: o.payment.status, unpaid: o.payment.method === 'online' && o.payment.status !== 'paid' },
@@ -1528,6 +1628,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (!o.items.some(i => i.seller === staff.user)) throw new HttpError(404, 'Order not found');
     if (!['placed', 'packed'].includes(o.status)) throw new HttpError(409, 'This order has already left or was cancelled');
     (o.ready ||= {})[staff.user] = new Date().toISOString();
+    // Every store's part is packed (the shop's own items need the shop to pack them): the customer sees "Packed".
+    if (o.status === 'placed' && [...partsOf(o)].every(p => p !== 'shop' && o.ready[p])) O.setStatus(o, 'packed', 'Packed by the store');
     await store.putOrder(o);
     return { order: sellerOrderView(o, staff.user, true) };
   }, { staff: 'seller' });
@@ -1536,10 +1638,86 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const r = await sellerRecord(staff.user);
     const o = await findOrder(params.id);
     if (!o.items.some(i => i.seller === staff.user && i.qty > 0)) throw new HttpError(404, 'Order not found');
-    applyHandoff(o, staff.user, O.validHandoff(body), r.shopName || staff.user, staff.user);
+    if (o.handoffs?.[staff.user]?.riderUser) throw new HttpError(409, 'Your own rider has this order. Ask them to give it back first.');
+    applyHandoff(o, staff.user, O.validHandoff(body), r.shopName || staff.user, staff.user, 'assigned');
     (o.ready ||= {})[staff.user] ||= new Date().toISOString();
     await store.putOrder(o);
     return { order: sellerOrderView(o, staff.user, true) };
+  }, { staff: 'seller' });
+
+  // The delivery partner collected the store's packed items.
+  route('POST', '/api/seller/orders/:id/picked-up', async ({ params, staff }) => {
+    const o = await findOrder(params.id);
+    const h = o.handoffs?.[staff.user];
+    if (!h) throw new HttpError(409, 'Add the delivery partner first');
+    if (FINAL.includes(o.status)) throw new HttpError(409, 'This order is already finished');
+    h.pickedAt ||= new Date().toISOString();
+    const covered = o.handoffs.shop || [...partsOf(o)].every(p => o.handoffs[p]);
+    if (covered && Object.values(o.handoffs).every(x => x.pickedAt) && ['placed', 'packed', 'rider_assigned'].includes(o.status)) {
+      O.setStatus(o, 'picked_up', `Picked up from ${h.fromName || 'the store'}: on the way to you`);
+    }
+    await store.putOrder(o);
+    return { order: sellerOrderView(o, staff.user, true) };
+  }, { staff: 'seller' });
+
+  // How this store delivers this order: its own rider team, or another delivery partner (Rapido, Porter...).
+  route('POST', '/api/seller/orders/:id/mode', async ({ params, body, staff }) => {
+    const o = await findOrder(params.id);
+    if (!o.items.some(i => i.seller === staff.user && i.qty > 0)) throw new HttpError(404, 'Order not found');
+    const mode = body.mode === 'own' || body.mode === 'partner' ? body.mode : null;
+    if (!mode) throw new HttpError(400, 'Choose your own rider or another delivery partner');
+    if (!['placed', 'packed'].includes(o.status) || o.handoffs?.[staff.user] || o.riderUser) throw new HttpError(409, 'The delivery for this order is already arranged');
+    if (mode === 'own') {
+      if (![...partsOf(o)].every(p => p === staff.user)) throw new HttpError(409, 'This order also has items from other stores, so use a delivery partner for your items');
+      const team = Object.values(await store.listStaff()).filter(r => r.role === ROLES.rider && r.owner === staff.user && r.active !== false);
+      if (!team.length) throw new HttpError(409, 'Add a rider to your team first: Riders → Add a rider');
+    }
+    (o.dmode ||= {})[staff.user] = { mode, at: new Date().toISOString() };
+    await store.putOrder(o);
+    return { order: sellerOrderView(o, staff.user, true) };
+  }, { staff: 'seller' });
+
+  // ---------- a store's own rider team ----------
+  const deliveredAtOf = o => [...(o.timeline || [])].reverse().find(s => s.status === 'delivered')?.at || null;
+  async function sellerRiders(seller) {
+    const list = Object.entries(await store.listStaff()).filter(([, r]) => r.role === ROLES.rider && r.owner === seller);
+    const open = list.length ? await store.openOrders() : [];
+    const recent = list.length ? await store.recentOrders(1500) : [];
+    const since = sinceIST();
+    return list.map(([user, r]) => ({
+      user, name: r.name || '', phone: r.phone || '', active: r.active !== false, onDuty: onDuty(r), lastLoginAt: r.lastLoginAt || null,
+      onRoad: open.filter(o => o.riderUser === user && O.OUT_FOR_DELIVERY.includes(o.status)).map(o => o.id),
+      today: recent.filter(o => o.riderUser === user && o.status === 'delivered' && (deliveredAtOf(o) || '') >= since).length,
+    })).sort((a, b) => b.active - a.active || a.name.localeCompare(b.name));
+  }
+  async function teamRider(user, seller) {
+    const r = await store.getStaff(String(user));
+    if (!r || r.role !== ROLES.rider || r.owner !== seller) throw new HttpError(404, 'No such rider in your team');
+    return r;
+  }
+  route('GET', '/api/seller/riders', async ({ staff }) => ({ riders: await sellerRiders(staff.user) }), { staff: 'seller' });
+  route('POST', '/api/seller/riders', async ({ body, staff }) => {
+    const me = await sellerRecord(staff.user);
+    const user = String(body.username || '').trim().toLowerCase();
+    if (!USERNAME.test(user)) throw new HttpError(400, 'Use 3 to 30 letters, numbers, dots, dashes or underscores for the username');
+    if (String(body.password || '').length < 8) throw new HttpError(400, 'Use at least 8 characters for the password');
+    const made = await store.addStaff(user, { role: ROLES.rider, active: true, status: 'approved', owner: staff.user, ownerName: me.shopName || staff.user,
+      ...riderFields({ name: body.name, phone: body.phone, password: body.password }, false), createdAt: new Date().toISOString(), createdBy: staff.user });
+    if (!made) throw new HttpError(409, 'That username is already taken');
+    return [201, { riders: await sellerRiders(staff.user) }];
+  }, { staff: 'seller' });
+  route('PUT', '/api/seller/riders/:user', async ({ params, body, staff }) => {
+    const r = await teamRider(params.user, staff.user);
+    const changes = riderFields({ name: body.name, phone: body.phone, password: body.password, active: body.active }, true);
+    await store.putStaff(params.user, { ...r, ...changes });
+    if (changes.hash || changes.active === false) await sessions.endAllFor(params.user);
+    return { riders: await sellerRiders(staff.user) };
+  }, { staff: 'seller' });
+  route('DELETE', '/api/seller/riders/:user', async ({ params, staff }) => {
+    await teamRider(params.user, staff.user);
+    await store.deleteStaff(params.user);
+    await sessions.endAllFor(params.user);
+    return { riders: await sellerRiders(staff.user) };
   }, { staff: 'seller' });
 
   // A seller who sent the whole order themselves marks it delivered.
@@ -1692,20 +1870,26 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   // A seller sets it for their own items; the shop (admin or shop staff) for the whole order or any seller's part.
   // Once every part of the order has someone carrying it, the customer sees "On the way to you".
   const partsOf = o => new Set(o.items.filter(i => i.qty > 0).map(i => (i.seller && i.seller !== SHOP_SELLER ? i.seller : 'shop')));
-  function applyHandoff(o, from, h, fromName, by) {
+  // stage 'assigned' (a store booked a partner): the order shows "partner assigned" until the store taps "Picked up".
+  // Without it (the shop's screens) the order is on its way at once.
+  function applyHandoff(o, from, h, fromName, by, stage) {
     if (FINAL.includes(o.status)) throw new HttpError(409, 'This order is already finished');
     if (o.status === 'awaiting_payment' || (o.payment.method === 'online' && o.payment.status !== 'paid')) {
       throw new HttpError(409, 'Wait until the online payment is confirmed');
     }
-    (o.handoffs ||= {})[from] = { ...h, fromName, by, at: new Date().toISOString() };
+    const now = new Date().toISOString();
+    const before = o.handoffs?.[from];
+    (o.handoffs ||= {})[from] = { ...h, fromName, by, at: now, ...(stage === 'assigned' ? (before?.pickedAt ? { pickedAt: before.pickedAt } : {}) : { pickedAt: before?.pickedAt || now }) };
+    if (stage === 'assigned') (o.dmode ||= {})[from] ||= { mode: 'partner', at: now };
     const list = Object.values(o.handoffs);
     o.rider = list.length === 1 && (h.name || h.phone) ? { name: h.name, phone: h.phone } : null;
-    if (['placed', 'packed'].includes(o.status)) {
-      const covered = o.handoffs.shop || [...partsOf(o)].every(p => o.handoffs[p]);
-      if (covered) {
-        o.outBy = by;
-        O.setStatus(o, 'picked_up', `On the way with ${O.VIA[h.via] || 'a delivery partner'}${h.name ? ` (${h.name})` : ''}`);
-      }
+    const covered = o.handoffs.shop || [...partsOf(o)].every(p => o.handoffs[p]);
+    const via = `${O.VIA[h.via] || 'a delivery partner'}${h.name ? ` (${h.name})` : ''}`;
+    if (covered && ['placed', 'packed', 'rider_assigned'].includes(o.status)) {
+      const picked = Object.values(o.handoffs).every(x => x.pickedAt);
+      o.outBy = by;
+      if (picked) O.setStatus(o, 'picked_up', `On the way with ${via}`);
+      else if (o.status !== 'rider_assigned') O.setStatus(o, 'rider_assigned', `Delivery partner assigned: ${via}`);
     }
   }
   route('PUT', '/api/staff/orders/:id/delivery', async ({ params, body, staff }) => {
@@ -1916,6 +2100,11 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       const referrer = Number(body.referral?.referrer ?? 0);
       if (!(Number.isInteger(friend) && Number.isInteger(referrer) && friend >= 0 && friend <= 500 && referrer >= 0 && referrer <= 500)) throw new HttpError(400, 'Referral credit: whole rupees, ₹0 to ₹500 each (0 = off)');
       next.referral = { friend, referrer };
+    }
+    if (body.refunds !== undefined) {
+      const hours = Number(body.refunds?.hours ?? 48);
+      if (!(Number.isInteger(hours) && hours >= 1 && hours <= 168)) throw new HttpError(400, 'Refund window: whole hours, 1 to 168 (7 days)');
+      next.refunds = { hours, to: body.refunds?.to === 'wallet' ? 'wallet' : 'original' };
     }
     if (body.minOrder !== undefined && body.minOrder !== '') {
       const v = Number(body.minOrder);
@@ -2636,6 +2825,9 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         const rep = await dailyReport(y);
         if (rep.orders || rep.cancelled) n.push({ id: `report-${y}`, title: "Yesterday's report is ready", detail: `${rep.orders} order${rep.orders === 1 ? '' : 's'} · ₹${rep.sales.toLocaleString('en-IN')} item sales · ${rep.newCustomers} new customer${rep.newCustomers === 1 ? '' : 's'}`, go: 'dashboard', at: new Date(`${OF.todayIST()}T07:00:00+05:30`).toISOString(), tone: 'info' });
       }
+      const asks = Object.values(await store.listStaff()).filter(r => r.role === ROLES.seller).flatMap(r => (r.payoutRequests || []).filter(q => q.status === 'pending').map(q => ({ ...q, shop: r.shopName })));
+      if (asks.length) n.push({ id: `payreq-${asks.map(q => q.id).sort().join('')}`.slice(0, 80), title: `Payout requested: ${asks.length} store${asks.length === 1 ? '' : 's'}`,
+        detail: `₹${P.round2(asks.reduce((s, q) => s + q.amount, 0)).toLocaleString('en-IN')} · ${asks.slice(0, 3).map(q => q.shop).join(', ')}`, go: 'payouts', at: asks[0].at, tone: 'warn' });
       const due = await payoutsDue();
       if (due.stores.length && due.reminder) {
         n.push({ id: `payouts-${due.week}`, title: `Weekly payouts: ${due.stores.length} store${due.stores.length === 1 ? '' : 's'} to pay`,
@@ -2906,6 +3098,11 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }, { sites: ['rider'] });
 
   const readyToGo = o => ['placed', 'packed'].includes(o.status) && !(o.payment.method === 'online' && o.payment.status !== 'paid');
+  // A store's own rider sees only that store's orders it chose to deliver itself; Kripfresh's riders see orders no store arranged.
+  const soleStore = o => { const parts = [...partsOf(o)]; return parts.length === 1 ? parts[0] : null; };
+  const jobFor = (o, me) => readyToGo(o) && !o.handoffs?.[soleStore(o)] && (me.owner
+    ? o.dmode?.[me.owner]?.mode === 'own' && soleStore(o) === me.owner
+    : !Object.values(o.dmode || {}).some(m => m.mode));
   const cashToCollect = o => (o.payment.method === 'cod' && o.payment.status !== 'cod_collected' ? o.total : 0);
   const sinceIST = () => new Date(`${OF.todayIST()}T00:00:00+05:30`).toISOString();
   function riderJob(o) {
@@ -2918,7 +3115,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       address: { line: a.line || '', area: a.areaName || '', pin: a.pin || '', lat: a.lat ?? null, lon: a.lon ?? null, exact: Boolean(a.exact) },
       items: items.map(i => ({ name: i.name, qty: i.qty, qtyText: i.qtyText || '' })), count: items.reduce((s, i) => s + i.qty, 0),
       total: o.total, payment: { method: o.payment.method, status: o.payment.status }, toCollect: cashToCollect(o),
-      prefs: O.customerView(o).prefs, slot: O.customerView(o).slot || null, pay: o.riderPay || 0, km: o.delivery?.km ?? null, takenAt: at('picked_up'), deliveredAt: at('delivered'),
+      prefs: O.customerView(o).prefs, slot: O.customerView(o).slot || null, pay: o.riderPay || 0, km: o.delivery?.km ?? null, takenAt: at('picked_up'), assignedAt: at('rider_assigned'), deliveredAt: at('delivered'),
       problem: o.status === 'issue' ? o.timeline[o.timeline.length - 1]?.note || '' : '',
     };
   }
@@ -2979,12 +3176,13 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const lat = Number(query.get('lat'));
     const lon = Number(query.get('lon'));
     const from = lat > 6 && lat < 37 && lon > 68 && lon < 98 ? { lat, lon } : null;
-    const ready = duty ? await Promise.all(open.filter(readyToGo).map(async o => ({ ...riderJob(o), pickups: await pickupsOf(o, from) }))) : [];
+    const ready = duty ? await Promise.all(open.filter(o => jobFor(o, me)).map(async o => ({ ...riderJob(o), pickups: await pickupsOf(o, from) }))) : [];
     const near = j => Math.min(...j.pickups.map(p => (p.km === null ? 999 : p.km)));
     return {
       ready: ready.sort((a, b) => (from ? near(a) - near(b) : 0) || a.createdAt.localeCompare(b.createdAt)),
-      mine: open.filter(o => o.riderUser === staff.user && O.OUT_FOR_DELIVERY.includes(o.status)).map(riderJob)
-        .sort((a, b) => String(a.takenAt).localeCompare(String(b.takenAt))),
+      mine: (await Promise.all(open.filter(o => o.riderUser === staff.user && O.OUT_FOR_DELIVERY.includes(o.status))
+        .map(async o => ({ ...riderJob(o), pickups: await pickupsOf(o, from) })))).sort((a, b) => String(a.assignedAt || a.takenAt).localeCompare(String(b.assignedAt || b.takenAt))),
+      team: me.owner ? me.ownerName || me.owner : null,
       done: today.done, cash: today.cash, earned: today.earned, week: await riderWeek(staff.user), onDuty: duty,
       pay: await riderMoney(staff.user, me),
       rating: await (async () => {
@@ -3002,11 +3200,26 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (O.OUT_FOR_DELIVERY.includes(o.status)) throw new HttpError(409, 'Another rider has already taken this order');
     if (!onDuty(r)) throw new HttpError(409, 'Go on duty first, then take orders');
     assertDispatchable(o);
+    if (!jobFor(o, r)) throw new HttpError(409, 'This order is not one you can take. Pull down to refresh.');
     o.rider = { name: r.name || staff.user, phone: r.phone || '' };
     o.riderUser = staff.user;
     o.outBy = staff.user;
-    O.setStatus(o, 'picked_up', `Out for delivery with ${o.rider.name}`);
+    if (r.owner) (o.handoffs ||= {})[r.owner] = { via: 'own', name: o.rider.name, phone: o.rider.phone, link: '', fromName: r.ownerName || r.owner, by: staff.user, at: new Date().toISOString(), riderUser: staff.user };
+    O.setStatus(o, 'rider_assigned', `${o.rider.name} is on the way to the store`);
     await store.putOrder(o);
+    return { job: riderJob(o) };
+  }, { staff: 'rider', sites: ['rider'] });
+
+  // At the store: the rider has the packed order and sets off to the customer.
+  route('POST', '/api/rider/jobs/:id/picked-up', async ({ params, staff }) => {
+    const r = await riderRecord(staff);
+    const o = await myJob(staff, params.id);
+    if (o.status === 'rider_assigned') {
+      const h = r.owner && o.handoffs?.[r.owner];
+      if (h) h.pickedAt = new Date().toISOString();
+      O.setStatus(o, 'picked_up', `Picked up by ${r.name || staff.user}: on the way to you`);
+      await store.putOrder(o);
+    }
     return { job: riderJob(o) };
   }, { staff: 'rider', sites: ['rider'] });
 
@@ -3051,6 +3264,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   route('POST', '/api/rider/jobs/:id/return', async ({ params, staff }) => {
     await riderRecord(staff);
     const o = await myJob(staff, params.id);
+    const me = await store.getStaff(staff.user);
+    if (me?.owner && o.handoffs?.[me.owner]?.riderUser === staff.user) delete o.handoffs[me.owner];
     delete o.riderUser;
     delete o.live;
     o.rider = null;
@@ -3152,7 +3367,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }, { staff: 'owner' });
 
   async function riderList() {
-    const list = Object.entries(await store.listStaff()).filter(([, r]) => r.role === ROLES.rider);
+    const everyone = await store.listStaff();
+    const list = Object.entries(everyone).filter(([, r]) => r.role === ROLES.rider);
     const open = list.length ? await store.openOrders() : [];
     const recent = list.length ? await store.recentOrders(3000) : [];
     const since = sinceIST();
@@ -3165,6 +3381,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         pay: await riderMoney(user, r, recent),
         user, name: r.name || '', phone: r.phone || '', active: r.active !== false, createdAt: r.createdAt || null, lastLoginAt: r.lastLoginAt || null,
         status: riderStatus(r), statusNote: r.statusNote || '', self: r.createdBy === 'self',
+        team: r.owner ? { user: r.owner, name: everyone[r.owner]?.shopName || r.ownerName || r.owner } : null,
         vehicle: VEHICLES[r.vehicle] || '', vehicleNo: r.vehicleNo || '', licence: r.licence || '', area: r.area || '', upi: r.upi || '',
         onRoad: open.filter(o => o.riderUser === user && O.OUT_FOR_DELIVERY.includes(o.status)).map(o => o.id), onDuty: onDuty(r),
         cashDue: (({ amount, orders }) => ({ amount, orders: orders.length }))(cashWithSync(user, recent)), cashLog: (r.cashLog || []).slice(0, 5),

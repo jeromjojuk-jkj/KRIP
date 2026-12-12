@@ -40,7 +40,7 @@
     policies: [
       { title: 'Delivery', text: 'We deliver across Chennai by bike from the shop. The delivery time shown is an estimate for your area. Delivery is free on orders of {free} or more.' },
       { title: 'Cancellation', text: 'You can cancel an order until the shop starts packing it, from the order page.' },
-      { title: 'Refunds', text: 'If you paid online and the order is cancelled, or an item was missing or damaged, the money goes back to the same payment method. Banks usually take 5–7 working days.' },
+      { title: 'Refunds and returns', text: 'Groceries are not returned. You get a refund if an item arrives damaged, missing, wrong or spoilt, or if your order does not reach you: report it from your order page soon after delivery. If you paid online and the order is cancelled, the money also comes back. Refunds go to the same payment method (banks usually take 5–7 working days) or, where the shop says so, to your Kripfresh wallet straight away.' },
       { title: 'Prices', text: 'Prices are in rupees and include taxes. The price you see in your cart is the price you pay.' },
       { title: 'Privacy', text: 'We use your phone number, name and address only to deliver your order and to send you updates about it. Your cart, wishlist and saved addresses stay on this device.' },
     ],

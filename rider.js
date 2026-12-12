@@ -47,7 +47,7 @@
     $('#tabs').hidden = true;
     $('#waiting').hidden = false;
     $('#me').hidden = false;
-    $('#meName').textContent = me.name || me.user;
+    $('#meName').textContent = me.team ? `${me.name || me.user} · ${me.team}` : me.name || me.user;
     const bad = me.status === 'rejected';
     $('#waiting').classList.toggle('bad', bad);
     $('#waitTitle').textContent = bad ? 'Your registration was not approved' : `Thanks, ${me.name || me.user}! We're checking your details`;
@@ -100,7 +100,7 @@
     $('#work').hidden = false;
     $('#tabs').hidden = false;
     $('#me').hidden = false;
-    $('#meName').textContent = me.name || me.user;
+    $('#meName').textContent = me.team ? `${me.name || me.user} · ${me.team}` : me.name || me.user;
     load();
     clearInterval(timer);
     timer = setInterval(() => { if (!document.hidden && !$('#sheet').open) load(); }, 30000);
@@ -186,13 +186,20 @@
     ].filter(Boolean);
     if (j.slot) notes.unshift(`Deliver ${esc(j.slot.label)}`);
     if (tab === 'done' && j.pay) notes.push(`You earned ${money(j.pay)}`);
-    const pick = tab === 'ready' && j.pickups?.length ? `<p class="rd-pick">Pick up from ${j.pickups.map(p => `<b>${esc(p.name)}</b>${p.km !== null ? ` · ${p.km} km` : ''}${
+    const atStore = tab === 'ready' || (tab === 'mine' && j.status === 'rider_assigned');
+    const pick = atStore && j.pickups?.length ? `<p class="rd-pick">Pick up from ${j.pickups.map(p => `<b>${esc(p.name)}</b>${p.km !== null ? ` · ${p.km} km` : ''}${
       p.lat !== null ? ` <a href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}" target="_blank" rel="noopener">Map</a>` : ''}`).join(', ')}</p>` : '';
     const items = pick + `<details class="rd-items"><summary>${j.count} item${j.count === 1 ? '' : 's'} · ${money(j.total)}</summary><ul>${
       j.items.map(i => `<li>${esc(i.name)} × ${i.qty}${i.qtyText ? ` <span>(${esc(i.qtyText)})</span>` : ''}</li>`).join('')}</ul></details>`;
     let actions = '';
     if (tab === 'ready') {
       actions = `<div class="rd-actions"><button type="button" class="rd-btn rd-primary rd-big" data-act="take" data-id="${esc(j.id)}">Take this order</button></div>`;
+    } else if (tab === 'mine' && j.status === 'rider_assigned') {
+      actions = `<div class="rd-actions">
+        <a class="rd-btn" href="tel:+91${esc(j.customer.phone)}">Call</a>
+        <button type="button" class="rd-btn rd-primary rd-big" data-act="picked" data-id="${esc(j.id)}">I have picked up the order</button>
+      </div>
+      <div class="rd-more"><button type="button" data-act="return" data-id="${esc(j.id)}">Give back</button></div>`;
     } else if (tab === 'mine') {
       actions = `<div class="rd-actions">
         <a class="rd-btn" href="tel:+91${esc(j.customer.phone)}">Call</a>
@@ -202,7 +209,7 @@
       <div class="rd-more"><button type="button" data-act="problem" data-id="${esc(j.id)}">Can't deliver</button>
         <button type="button" data-act="return" data-id="${esc(j.id)}">Give back to shop</button></div>`;
     }
-    const when = tab === 'done' ? `Delivered ${time(j.deliveredAt)}` : tab === 'mine' ? `Taken ${time(j.takenAt)}`
+    const when = tab === 'done' ? `Delivered ${time(j.deliveredAt)}` : tab === 'mine' ? (j.status === 'rider_assigned' ? `Go to the store · taken ${time(j.assignedAt)}` : `Picked up ${time(j.takenAt)}`)
       : `${j.status === 'packed' ? 'Packed' : 'Being packed'} · ordered ${time(j.createdAt)}`;
     return `<article class="rd-card">
       <div class="rd-card-head"><div><div class="rd-id">${esc(j.id)}</div><div class="rd-when">${when}</div></div>${pay}</div>
@@ -312,8 +319,15 @@
       b.disabled = true;
       try {
         await api('POST', `rider/jobs/${encodeURIComponent(j.id)}/take`);
-        toast(`${j.id} is yours. Pick it up from the shop.`);
+        toast(`${j.id} is yours. Go to the store and pick it up.`);
         tab = 'mine';
+      } catch (x) { toast(x.message); }
+      await load();
+    } else if (act === 'picked') {
+      b.disabled = true;
+      try {
+        await api('POST', `rider/jobs/${encodeURIComponent(j.id)}/picked-up`);
+        toast('Picked up. The customer sees you are on the way.');
       } catch (x) { toast(x.message); }
       await load();
     } else if (act === 'deliver') {

@@ -879,3 +879,29 @@ button.todo:hover { background: var(--canvas); }
 .pick{display:inline-flex;margin-right:8px;vertical-align:middle}.pick input{width:18px;height:18px;accent-color:#0c8a43}
 .c-id{display:flex;flex-wrap:wrap;align-items:center}.c-id .cell-sub{flex-basis:100%}
 .orow .pick{background:none;border:0;padding:0;box-shadow:none;width:auto;height:auto}
+
+/* Seller: order steps, delivery choice, own riders */
+.so-steps { display: flex; gap: 4px; list-style: none; margin: 8px 0; padding: 0; counter-reset: st; }
+.so-steps li { flex: 1 1 0; min-width: 0; font-size: 11px; line-height: 1.25; font-weight: 600; color: var(--muted); padding-top: 8px; border-top: 3px solid var(--line-2); }
+.so-steps li.ok { color: var(--brand-deep); border-top-color: var(--brand); }
+.dmode { display: grid; gap: 8px; }
+.dmode-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.dmode-btn { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; text-align: left; padding: 12px; border-radius: 12px; border: 1px solid var(--line-2); background: #fff; cursor: pointer; font: inherit; color: var(--ink); }
+.dmode-btn .ic { grid-row: span 2; width: 26px; height: 26px; color: var(--brand); }
+.dmode-btn span { font-size: 12.5px; color: var(--muted); }
+.dmode-btn:hover:not(:disabled) { border-color: var(--brand); background: var(--brand-tint); }
+.dmode-btn:disabled { opacity: .5; cursor: not-allowed; }
+.dm-wait { display: flex; gap: 8px; align-items: flex-start; margin: 0; font-size: 14px; }
+.sr-list { display: grid; gap: 8px; }
+.sr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.sr-row.off { opacity: .6; }
+.sr-who, .sr-state { display: grid; gap: 2px; }
+.sr-who { flex: 1 1 180px; }
+.sr-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.pill-go { background: #fff1d6; color: #8a5a00; }
+.pill-ok { background: var(--brand-tint); color: var(--brand-deep); }
+.pill { display: inline-flex; align-items: center; width: fit-content; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--canvas); color: var(--muted); border: 1px solid var(--line); }
+.wd-box { display: grid; gap: 2px; margin-bottom: 10px; }
+.wd-amt { font-size: 24px; font-weight: 800; color: var(--brand, #0c831f); }
+.wd-form { display: flex; gap: 8px; margin-bottom: 10px; }
+.wd-form .input { max-width: 140px; }

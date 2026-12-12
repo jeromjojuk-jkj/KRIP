@@ -133,7 +133,8 @@ function prefsView(p = {}) {
 }
 
 /** Staff view; only the owner sees the delivery economics. */
-const PROBLEMS = { missing: 'Item missing', damaged: 'Damaged or leaking', wrong: 'Wrong item', quality: 'Not fresh / poor quality', late: 'Delivered very late', other: 'Something else' };
+// Groceries are not returned: a refund is only for items that were damaged, missing, wrong or spoilt, or an order that never arrived.
+const PROBLEMS = { damaged: 'Damaged or leaking', missing: 'Item missing', wrong: 'Wrong item', quality: 'Spoilt / not fresh', not_received: "Order didn't reach me", late: 'Delivered very late', other: 'Something else' };
 function problemView(p) {
   if (!p) return null;
   return { type: p.type, label: PROBLEMS[p.type] || p.type, items: p.items || [], note: p.note || '', at: p.at, status: p.status,

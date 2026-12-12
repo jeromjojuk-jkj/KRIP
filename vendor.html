@@ -28,6 +28,7 @@
         <button type="button" class="tab" data-view="shome" data-role="seller">Home</button>
         <button type="button" class="tab" data-view="products" data-role="seller">Products</button>
         <button type="button" class="tab" data-view="sorders" data-role="seller">Orders</button>
+        <button type="button" class="tab" data-view="sriders" data-role="seller">Riders</button>
         <button type="button" class="tab" data-view="earn" data-role="seller">Earnings</button>
         <button type="button" class="tab" data-view="account" data-role="seller">Account</button>
         <button type="button" class="tab on" data-view="orders" data-role="shopkeeper">Orders</button>
@@ -139,9 +140,30 @@
     <section id="sordersView" hidden>
       <div class="toolbar">
         <h1 class="view-title">My orders</h1>
-        <p class="muted small">Orders that include your products. Send them yourself with Rapido or your own delivery person (the customer can call them and track it live), or mark your items ready and the shop delivers.</p>
+        <p class="muted small">Accept each new order and pack it. Then choose how it goes: <b>your own rider</b> (they get it in the Kripfresh rider app) or <b>another delivery partner</b> such as Rapido or Porter. The customer and Kripfresh see every step.</p>
       </div>
       <div class="seller-orders" id="sellerOrders"></div>
+    </section>
+
+    <!-- Seller: the store's own riders -->
+    <section id="sridersView" hidden>
+      <div class="toolbar">
+        <h1 class="view-title">Your riders</h1>
+        <p class="muted small">Delivery people who work for your store. When you choose <b>Our own rider</b> on an order, only your riders see it in the Kripfresh rider app.</p>
+      </div>
+      <section class="panel"><div class="panel-head"><h2>Riders</h2></div><div id="sridersList"></div></section>
+      <section class="panel">
+        <div class="panel-head"><h2>Add a rider</h2></div>
+        <form id="sriderForm" class="hf-grid" novalidate>
+          <label class="field"><span class="field-label">Rider's name</span><input class="input" name="name" maxlength="60" autocomplete="off" required></label>
+          <label class="field"><span class="field-label">Mobile number</span><input class="input" name="phone" inputmode="tel" maxlength="14" autocomplete="off" required></label>
+          <label class="field"><span class="field-label">Username for the rider app</span><input class="input" name="username" maxlength="30" autocomplete="off" autocapitalize="none" placeholder="e.g. selvam" required></label>
+          <label class="field"><span class="field-label">Password <span class="muted">(8 or more characters)</span></span><input class="input" name="password" type="text" minlength="8" autocomplete="new-password" required></label>
+          <p class="field-err span-2" role="alert" id="sriderErr"></p>
+          <div class="actions-row span-2"><button class="btn btn-primary" type="submit">Add rider</button></div>
+        </form>
+        <p class="muted small">Then send the rider this link with their username and password: <code id="riderLink"></code></p>
+      </section>
     </section>
 
     <!-- Seller: earnings -->
@@ -150,6 +172,7 @@
         <button type="button" class="btn btn-sm btn-secondary" id="earnCsv">Download statement</button></div>
       <div class="sh-stats" id="earnStats"></div>
       <div class="sh-grid">
+        <section class="panel sh-panel"><div class="panel-head"><h2>Withdraw</h2></div><div id="earnWithdraw"></div></section>
         <section class="panel sh-panel"><div class="panel-head"><h2>Payouts to you</h2></div><div id="earnPayouts"></div></section>
         <section class="panel sh-panel"><div class="panel-head"><h2>Paid to</h2><button type="button" class="link-btn" data-goto="account">Change</button></div><div id="earnTo"></div></section>
       </div>
