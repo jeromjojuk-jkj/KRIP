@@ -37,13 +37,17 @@ async function newPage({ geo = true, viewport = { width: 1280, height: 900 } } =
 }
 
 /** First visit: the address dialog opens and detects the location; the customer adds a flat number. */
+/** The detected address is saved on its own; the customer taps Edit to add their flat number. */
 async function acceptDetectedAddress(page) {
+  await page.waitForSelector('#addrAdded');
+  assert.match(await page.innerText('#addrAdded'), /Address added from your location[\s\S]*12, Test Street, Mugalivakkam, 600125/);
+  await page.click('#addrAdded [data-act="addr-edit"]');
   await page.waitForSelector('#locDialog[open]');
-  await page.waitForFunction(() => /Add your house/.test(document.querySelector('#geoStatus').textContent));
   assert.equal(await page.inputValue('#areaInput'), 'Mugalivakkam');
   assert.equal(await page.inputValue('#pinInput'), '600125');
   await page.fill('#addrInput', `Flat 2B, ${await page.inputValue('#addrInput')}`);
   await page.click('#locForm button[type=submit]');
+  await page.waitForSelector('#locDialog:not([open])', { state: 'hidden' });
 }
 
 async function login(page, phone = '9876543210', name = 'Test Customer') {

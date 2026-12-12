@@ -64,10 +64,7 @@ async function newPage() {
 
 async function checkoutOnline(page, phone, name) {
   await page.goto(server.base + '/');
-  await page.waitForSelector('#locDialog[open]');
-  await page.waitForFunction(() => /Add your house/.test(document.querySelector('#geoStatus').textContent));
-  await page.fill('#addrInput', `Flat 1A, ${await page.inputValue('#addrInput')}`);
-  await page.click('#locForm button[type=submit]');
+  await page.waitForSelector('#addrAdded'); // the detected address is saved on its own
   await page.click('#shelves [data-inc] >> nth=0');
   await page.click('#cartBtn');
   await page.click('input[name=pay][value=online]');

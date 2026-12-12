@@ -2584,8 +2584,14 @@ async function detectAddress() {
       const g = await api(`/api/geo/reverse?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`);
       if (g.line && !$('#addrInput').value.trim()) $('#addrInput').value = g.line;
       if (g.pin && !$('#pinInput').value.trim()) $('#pinInput').value = g.pin;
-      geoStatus(`Found: ${g.display || a.name}. Add your house or flat number, then save.`);
       renderAreaQuote();
+      // Found a street and PIN code: save it straight away. The customer can edit it any time (tap the address).
+      if ($('#addrInput').value.trim().length >= 5 && /^6\d{5}$/.test($('#pinInput').value.trim()) && locDlg.open) {
+        autoSaved = true;
+        $('#locForm').requestSubmit();
+        return true;
+      }
+      geoStatus(`Found: ${g.display || a.name}. Add your house or flat number, then save.`);
     } catch {
       geoStatus(`You are near ${a.name}. Add your house or flat number, street and PIN code.`);
     }
@@ -2649,6 +2655,7 @@ async function openPinMap() {
 }
 
 let addingNew = false; // the dialog adds another address (the current one is kept in the address book)
+let autoSaved = false;  // the address was saved from the customer's location, without them pressing Save
 function askAddress({ detect = false, fresh = false } = {}) {
   addingNew = fresh && !!area;
   pickedArea = fresh ? null : area;
@@ -2690,9 +2697,25 @@ $('#locForm').addEventListener('submit', e => {
   locDlg.close();
   saveAddress();
   if (areaChanged) { renderHome(); if (!$('#listing').hidden) renderListing(); } // cards show the delivery time
-  toast('Delivery address saved');
+  if (autoSaved) showAddrAdded(line, pin);
+  else toast('Delivery address saved');
+  autoSaved = false;
   if ($('#drawer').classList.contains('open') && ['cart', 'addresses', 'profile'].includes(drawerMode)) renderDrawer();
 });
+
+/** After the address was added from the customer's location: shows it, with Edit to change it or add a flat number. */
+function showAddrAdded(line, pin) {
+  $('#addrAdded')?.remove();
+  const el = document.createElement('div');
+  el.id = 'addrAdded';
+  el.className = 'addr-added';
+  el.setAttribute('role', 'status');
+  el.innerHTML = `${icon('pin', 'ic-sm')}<div><b>Address added from your location</b><span>${esc(line)}, ${esc(pin)}</span></div>
+    <button type="button" class="btn btn-tint btn-sm" data-act="addr-edit">Edit</button>
+    <button type="button" class="icon-btn" data-act="addr-added-close" aria-label="Close">${icon('x', 'ic-sm')}</button>`;
+  document.body.append(el);
+  setTimeout(() => el.remove(), 12000);
+}
 
 // ---------- Free delivery rules ----------
 function showFreeRules() {
@@ -2779,6 +2802,8 @@ function act(name, el) {
     case 'search-open': openSearch(); break;
     case 'recent-clear': recents = []; store.set('krip.recent', []); renderSearchPanel(); break;
     case 'addr-new': askAddress({ fresh: true }); break;
+    case 'addr-edit': $('#addrAdded')?.remove(); askAddress(); break;
+    case 'addr-added-close': $('#addrAdded')?.remove(); break;
     case 'addr-detect': askAddress({ fresh: true, detect: true }); break;
     case 'forget-me': forgetMe(); break;
     case 'pay-method': $('#paySec')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); break;
