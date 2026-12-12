@@ -4,7 +4,13 @@
    free-delivery bar and bottom navigation on phones. 3D motion lives in motion.js and is switched off for people who
    ask their device for reduced motion. The staff dashboard (admin.html) shares the tokens, buttons and fields. */
 
-/* Poppins, one file per weight; the latin-ext files carry the rupee sign (U+20B9). */
+/* The rupee sign in the standard shape (from Noto Sans, SIL Open Font License): one tiny file per weight holding only U+20B9. */
+@font-face { font-family: 'Rupee'; font-style: normal; font-weight: 400; font-display: swap; src: url(assets/fonts/rupee-400.woff2) format('woff2'); unicode-range: U+20B9; }
+@font-face { font-family: 'Rupee'; font-style: normal; font-weight: 500; font-display: swap; src: url(assets/fonts/rupee-500.woff2) format('woff2'); unicode-range: U+20B9; }
+@font-face { font-family: 'Rupee'; font-style: normal; font-weight: 600; font-display: swap; src: url(assets/fonts/rupee-600.woff2) format('woff2'); unicode-range: U+20B9; }
+@font-face { font-family: 'Rupee'; font-style: normal; font-weight: 700; font-display: swap; src: url(assets/fonts/rupee-700.woff2) format('woff2'); unicode-range: U+20B9; }
+@font-face { font-family: 'Rupee'; font-style: normal; font-weight: 800; font-display: swap; src: url(assets/fonts/rupee-800.woff2) format('woff2'); unicode-range: U+20B9; }
+/* Poppins, one file per weight. */
 @font-face { font-family: 'Poppins'; font-style: normal; font-weight: 400; font-display: swap; src: url(assets/fonts/poppins-latin-400.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F,
     U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
@@ -68,7 +74,7 @@
   --pop: 0 16px 40px rgba(6, 40, 20, .18), 0 2px 8px rgba(6, 40, 20, .08);
   --lift: 0 6px 18px rgba(6, 40, 20, .12);
   --focus: 0 0 0 3px rgba(10, 127, 63, .35);
-  --font: 'Poppins', system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+  --font: 'Rupee', 'Poppins', system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
   --ease-out: cubic-bezier(.2, .8, .2, 1);
   --spring: cubic-bezier(.3, 1.4, .5, 1);
   --dock-h: 0px;
