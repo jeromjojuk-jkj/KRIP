@@ -11,13 +11,35 @@ const deptById = Object.fromEntries(DEPTS.map(d => [d.id, d]));
 const groupById = Object.fromEntries(GROUPS.map(g => [g.id, g]));
 const deptsIn = g => DEPTS.filter(d => d.group === g);
 const KG_STEP = 0.25;                              // loose items sold per kg are added 250 g at a time
+// Names from a store's billing system often end in the pack size ("Saffola Active Oil 1lit", "Curd 400g"). The shop
+// shows that as the pack size instead, so the card reads "Saffola Active Oil" and "1 L". Search still finds the full name.
+const SIZE_AT_END = /\s*\(?\b(\d+(?:\.\d+)?)\s*(ml|l|lt|ltr|ltrs|lit|litre|liter|lr|g|gm|gms|gram|grams|gr|kg|kgs|k)\b\)?$/i;
+const unitOf = u => (u === 'ml' ? 'ml' : /^(kg|kgs|k)$/.test(u) ? 'kg' : /^(g|gm|gms|gram|grams|gr)$/.test(u) ? 'g' : 'L');
+const squash = v => String(v || '').toLowerCase().replace(/[^a-z0-9.]+/g, '');
+function tidyName(raw, size) {
+  let name = String(raw || '').trim().replace(/\s*\.+$/, '');
+  let pack = String(size || '').trim();
+  const m = SIZE_AT_END.exec(name);
+  if (m) {
+    const found = `${+m[1]} ${unitOf(m[2].toLowerCase())}`;
+    const rest = name.slice(0, m.index).replace(/[\s,(-]+$/, '');
+    if (rest.length >= 3 && (!pack || /^1\s*(pc|pcs|piece|no|nos|unit)$/i.test(pack) || squash(pack) === squash(found))) {
+      name = rest;
+      pack = found;
+    }
+  }
+  name = name.replace(/\b(\d+)\s*rs\b\.?/gi, '₹$1');
+  if (name === name.toLowerCase()) name = name.replace(/(^|\s)([a-z])/g, (s, a, b) => a + b.toUpperCase());
+  return { name: name || String(raw || ''), size: pack };
+}
 // Products come from the sellers (the server adds them to data/products.js); the shop starts empty.
-const PRODUCTS = CATALOG.products.map(([id, name, d, price, mrp, size, img, kg, seller, stock]) => {
+const PRODUCTS = CATALOG.products.map(([id, raw, d, price, mrp, rawSize, img, kg, seller, stock]) => {
+  const { name, size } = kg ? { name: tidyName(raw, '').name, size: rawSize } : tidyName(raw, rawSize);
   const step = kg ? KG_STEP : 1;
   const limit = kg ? 20 : 10; // up to 5 kg, or 10 packs, of one item
   const left = stock === null || stock === undefined ? null : Number(stock);
   return {
-    id: String(id), name, dept: DEPTS[d].id, price, mrp: mrp || price, size, img, seller: seller || '', kg: !!kg, step,
+    id: String(id), name, raw, dept: DEPTS[d].id, price, mrp: mrp || price, size, img, seller: seller || '', kg: !!kg, step,
     stock: left, max: left === null ? limit : Math.max(0, Math.min(limit, Math.floor(left / step))), // never more than is left
   };
 });
@@ -89,7 +111,7 @@ const photo = (p, alt = p.name) => (p.img
   : FALLBACK);
 // Category pictures ship with the shop (assets/categories).
 const catPic = (d, lazy = true) => `<img src="${esc(d.img)}" alt="" ${lazy ? 'loading="lazy" ' : ''}decoding="async">`;
-PRODUCTS.forEach(p => { p.key = ' ' + norm(p.name) + ' '; });
+PRODUCTS.forEach(p => { p.key = ' ' + norm(p.name) + ' ' + (p.raw !== p.name ? norm(p.raw) + ' ' : ''); });
 
 // ---------- State ----------
 let cart = store.get('krip.cart', {});        // { productId: qty } — qty is packs, or 250 g steps for loose items
@@ -152,8 +174,14 @@ const fmtPhone = p => `+91 ${p.slice(0, 5)} ${p.slice(5)}`;
 const withArea = (line, a) => (!a ? line : !line ? a.name : line.toLowerCase().includes(a.name.toLowerCase()) ? line : `${line}, ${a.name}`);
 const fullAddress = () => (area ? [withArea(addrLine, area), `Chennai ${addrPin}`.trim()].join(', ') : '');
 const addressReady = () => !!(area && addrLine && /^6\d{5}$/.test(addrPin));
-// Same rule as the server: about 10 min packing + 3 min per road km, rounded up to 5 minutes.
-const etaMins = (a = area) => (a ? Math.max(10, Math.ceil((10 + a.km * 3) / 5) * 5) : null);
+// The delivery time shown: the store packs and hands over (about 18 minutes, set by the owner), then the ride (3 minutes
+// a road km), rounded up to 5 minutes. With a cart, the server's quote knows which store serves it and how far it is.
+const etaMins = (a = area) => {
+  if (!a) return null;
+  if (a === area && quote && !quote.error && Number.isFinite(quote.etaMinutes)) return quote.etaMinutes;
+  const e = CONFIG.eta || {};
+  return Math.max(10, Math.ceil(((Number.isFinite(e.base) ? e.base : 18) + a.km * (Number.isFinite(e.perKm) ? e.perKm : 3)) / 5) * 5);
+};
 const fmtEta = m => (m < 60 ? `${m} mins` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}`);
 const fmtEtaLong = m => (m < 60 ? `${m} minutes` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}`);
 const zoneLabel = a => (a.insideGcc ? `${a.zone} · Ward ${a.ward}` : 'Near Chennai');
@@ -210,7 +238,6 @@ const heart = p => `<button type="button" class="wish${wished(p.id) ? ' on' : ''
 /** A product card: photo with a heart and ADD, then the price pill, the saving in rupees, name and pack size. */
 function card(p, { mini = false } = {}) {
   const save = p.mrp > p.price ? round2(p.mrp - p.price) : 0;
-  const d = deptById[p.dept];
   return `
     <article class="card${OUT.has(p.id) ? ' is-out' : ''}${mini ? ' mini-card' : ''}" data-pid="${esc(p.id)}">
       <div class="card-media">${photo(p)}${heart(p)}
@@ -220,7 +247,6 @@ function card(p, { mini = false } = {}) {
       ${save ? `<p class="tag-off">${inr(save < 10 ? save : Math.round(save))} OFF</p>` : ''}
       <h4 class="card-name"><button type="button" class="card-open" data-open="${esc(p.id)}">${esc(p.name)}</button></h4>
       <p class="card-size">${esc(p.kg ? 'Sold by weight' : p.size || '')}</p>
-      ${mini ? '' : `<span class="card-chip">${esc(d.short)}</span>`}
     </article>`;
 }
 
@@ -289,7 +315,8 @@ function rail(list, seeAll, { title = '', count = 0, mini = false } = {}) {
 }
 const shelf = (title, list, tabId, total, extra = '') => `
   <section class="shelf" aria-label="${esc(title)}" data-reveal>
-    <div class="block-head"><h2 class="block-title">${esc(title)}</h2>${extra}</div>
+    <div class="block-head"><h2 class="block-title">${esc(title)}</h2>${extra}${tabId && total > list.length
+      ? `<button type="button" class="see-all-link" data-tab="${esc(tabId)}">See all${icon('chevron-right', 'ic-xs')}</button>` : ''}</div>
     ${rail(list, tabId, { title, count: total })}
   </section>`;
 
@@ -352,11 +379,13 @@ function renderHome() {
   renderSteal(inScope);
 
   // Theme: a tinted block with its own category tabs and a product row
-  const theme = THEMES[cfg.theme];
+  const festStore = SEASON && qtab === 'all' && window.KripFestive ? window.KripFestive.store(SEASON.id) : null;
+  const theme = festStore && known(festStore.cats).length >= 2 ? festStore : THEMES[cfg.theme];
+  const deep = theme === festStore ? window.KripFestive.deep(SEASON.id) : null;
   const themeCats = known(theme.cats);
   if (!themeCats.includes(themeCat)) themeCat = themeCats[0] || null;
   $('#themeBlock').innerHTML = themeCats.length ? `
-    <div class="theme" aria-label="${esc(theme.title)}">
+    <div class="theme${deep ? ' theme-season' : ''}" aria-label="${esc(theme.title)}"${deep ? ` style="--d1:${deep[0]};--d2:${deep[1]}"` : ''}>
       <div class="theme-head">
         <p class="theme-kicker">${esc(theme.kicker)}</p>
         <h2 class="theme-title">${esc(theme.title)}</h2>
@@ -448,6 +477,46 @@ function renderCatsPage() {
 }
 
 /** What the admin set up: announcement strip, festival offer banner, offer tiles, and the store's contact details. */
+// ---------- Festival look: on a festival (and the days around it) the shop dresses up for it ----------
+// The server says which festival is on (CONFIG.season); festive.js and festive.css are loaded only then.
+// ?festival=<name> in the address shows one festival's look to this visitor only (for the owner to check it).
+let SEASON = null;
+let festiveFiles = null;
+const SEASON_PREVIEW = (() => { try { return new URLSearchParams(location.search).get('festival'); } catch { return null; } })();
+const todayIst = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+function loadFestive() {
+  if (!festiveFiles) {
+    festiveFiles = new Promise(resolve => {
+      let left = 2;
+      const done = () => { left -= 1; if (!left) resolve(window.KripFestive || null); };
+      const css = document.createElement('link');
+      css.rel = 'stylesheet';
+      css.href = 'festive.css';
+      css.onload = css.onerror = done;
+      const js = document.createElement('script');
+      js.src = 'festive.js';
+      js.onload = js.onerror = done;
+      document.head.append(css, js);
+    });
+  }
+  return festiveFiles;
+}
+async function setSeason(s) {
+  const next = s && s.id ? s : null;
+  if ((next?.id || null) === (SEASON?.id || null) && next?.title === SEASON?.title) return;
+  SEASON = next;
+  const fx = SEASON ? await loadFestive() : window.KripFestive;
+  if (!fx) { SEASON = null; return; }
+  fx.apply(SEASON);
+  renderPromos();
+  renderHome();
+}
+// The same day, a returning visitor sees the festival look at once (the server's answer follows a moment later).
+if (!SEASON_PREVIEW) {
+  const seen = store.get('krip.season', null);
+  if (seen?.on === todayIst() && seen.season) setSeason(seen.season);
+}
+
 function renderPromos() {
   const sf = CONFIG.storefront || {};
   const f = CONFIG.festival;
@@ -456,13 +525,22 @@ function renderPromos() {
   strip.textContent = sf.announcement || '';
   const fb = $('#festBlock');
   const mins = area ? etaMins() : null;
-  if (f) {
-    const ends = f.endsOn ? new Date(f.endsOn + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
+  const offerSmall = f ? `Taken off at checkout automatically${f.minOrder ? ` on orders of ${inr(f.minOrder)} or more` : ''}${f.maxDiscount ? `, up to ${inr(f.maxDiscount)}` : ''}${f.endsOn ? `. Ends ${new Date(f.endsOn + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}.` : '';
+  if (SEASON && window.KripFestive) {
+    const lead = window.KripFestive.tabs(SEASON.id).find(id => deptById[id] && byDept[id].length) || freshTab();
+    fb.innerHTML = window.KripFestive.banner(SEASON, {
+      kicker: mins ? `Delivery in ${fmtEta(mins)}` : 'Delivered across Chennai',
+      tabAttr: f ? 'data-tab="offers"' : lead ? `data-tab="${esc(lead)}"` : 'data-nav="cats"',
+      pics: ['veg', 'fruits', 'dairy'].map(id => deptById[id]?.img).filter(Boolean),
+      cta: f ? 'See offers' : 'Shop now',
+      offer: f ? { name: f.name, big: `FLAT ${f.pct}% OFF`, sub: f.banner || `${f.pct}% off every order`, small: offerSmall } : null,
+    });
+  } else if (f) {
     fb.innerHTML = `<button type="button" class="banner banner-fest" data-tab="offers" style="--fc:${esc(f.color || '#e8590c')}">
       <span class="banner-kicker">${esc(f.name)}</span>
       <span class="banner-big">FLAT ${f.pct}% OFF</span>
       <span class="banner-sub">${esc(f.banner || `${f.pct}% off every order`)}</span>
-      <small>Taken off at checkout automatically${f.minOrder ? ` on orders of ${inr(f.minOrder)} or more` : ''}${f.maxDiscount ? `, up to ${inr(f.maxDiscount)}` : ''}${ends ? `. Ends ${ends}` : ''}.</small>
+      <small>${offerSmall}</small>
     </button>`;
   } else {
     const pics = ['veg', 'fruits', 'dairy'].map(id => deptById[id]).filter(d => d && byDept[d.id].length).slice(0, 3);
@@ -2605,16 +2683,26 @@ async function detectAddress() {
 // ---------- Map pin: an exact drop point for riders ----------
 let pinMap = null;
 let pinMarker = null;
+// One load per file: a second caller waits for the same load instead of running before the file has arrived
+// (the tracking map is drawn again on each refresh, sometimes while the map script is still loading).
+const assetLoads = new Map();
 function loadAsset(tag, attrs) {
-  const sel = tag === 'link' ? `link[href="${attrs.href}"]` : `script[src="${attrs.src}"]`;
-  if (document.querySelector(sel)) return Promise.resolve();
-  return new Promise((ok, fail) => {
+  const url = tag === 'link' ? attrs.href : attrs.src;
+  if (assetLoads.has(url)) return assetLoads.get(url);
+  const sel = tag === 'link' ? `link[href="${url}"]` : `script[src="${url}"]`;
+  if (document.querySelector(sel)) return Promise.resolve(); // already in the page's own HTML
+  const load = new Promise((ok, fail) => {
     const el = document.createElement(tag);
     Object.assign(el, attrs);
     el.onload = ok;
-    el.onerror = () => fail(new Error('The map did not load. Please check your connection.'));
+    el.onerror = () => {
+      assetLoads.delete(url); el.remove(); // let the next try load it again
+      fail(new Error('The map did not load. Please check your connection.'));
+    };
     document.head.append(el);
   });
+  assetLoads.set(url, load);
+  return load;
 }
 async function openPinMap() {
   const box = $('#pinMap');
@@ -3024,7 +3112,7 @@ setInterval(rotateHint, 2600);
 (async () => {
   if (ONLINE) {
     try {
-      CONFIG = await api('/api/config');
+      CONFIG = await api(`/api/config${SEASON_PREVIEW ? `?festival=${encodeURIComponent(SEASON_PREVIEW)}` : ''}`);
       OUT = new Set(CONFIG.outOfStock || []);
       if (OUT.size) refreshControls();
       applyPhotos(CONFIG.photos);
@@ -3033,6 +3121,8 @@ setInterval(rotateHint, 2600);
     renderStoreLine();
     renderPromos();
     renderDealBar();
+    setSeason(CONFIG.season || null);
+    if (!SEASON_PREVIEW) store.set('krip.season', { on: todayIst(), season: CONFIG.season || null });
     layoutVars();
     refreshQuote();
     if ($('#drawer').classList.contains('open')) renderDrawer();

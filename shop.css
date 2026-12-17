@@ -111,6 +111,8 @@ body.shop { background: #fff; }
 }
 .wrap .see-all-bar, .hero .see-all-bar, .theme .see-all-bar, .steal .see-all-bar { width: 100%; }
 .see-all-bar:hover { background: #e7ede9; }
+.see-all-link { display: none; align-items: center; gap: 1px; margin-left: auto; padding: 4px 2px; color: #0b7a35; font-size: 13.5px; font-weight: 800; }
+.see-all-link:hover { text-decoration: underline; }
 
 /* Explore: big tiles */
 .explore { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
@@ -232,7 +234,6 @@ body.shop { background: #fff; }
 .shop .card-name { margin: 4px 0 2px; min-height: 0; font-size: 12.5px; font-weight: 600; }
 .card-open { text-align: left; color: inherit; font: inherit; }
 .shop .card-size { display: block; font-size: 11.5px; color: var(--muted); }
-.card-chip { justify-self: start; align-self: flex-start; margin-top: 5px; padding: 2px 7px; border-radius: 6px; background: #f1f4f2; font-size: 10.5px; font-weight: 700; color: var(--ink-2); }
 .mini-card .card-name { font-size: 12px; }
 .mini-card .add { min-width: 52px; height: 30px; padding: 0 8px; font-size: 12px; }
 .mini-card .stepper { height: 30px; }
@@ -433,9 +434,9 @@ body.shop { background: #fff; }
   .shop .feat-rail { margin: 0; padding-left: 0; padding-right: 0; }
   .shop .feat { flex-basis: 92px; }
   .feat-pic { width: 80px; height: 80px; }
-  .explore { grid-template-columns: repeat(12, minmax(0, 1fr)); }
-  .otile { grid-column: span 3; min-height: 120px; }
-  .otile.wide { grid-column: span 6; }
+  .explore { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } /* one full row */
+  .otile { grid-column: span 1; min-height: 132px; }
+  .otile.wide { grid-column: span 2; }
   .steal { margin: 0; border-radius: 20px; }
   .steal-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .shop .theme { margin: 0; border-radius: 20px; }
@@ -462,6 +463,8 @@ body.shop { background: #fff; }
   .feat-name { font-size: 12.5px; }
   .hero-rail .rail { margin: 0; padding: 0 0 8px; }
   .see-all-bar { max-width: 360px; }
+  .see-all-link { display: inline-flex; }
+  .shelf .see-all-bar { display: none; }
   .wrap .see-all-bar, .hero .see-all-bar, .theme .see-all-bar, .steal .see-all-bar { width: 360px; }
   .shop .rail { grid-auto-columns: 176px; gap: 16px; }
   .explore { gap: 16px; }

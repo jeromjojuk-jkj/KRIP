@@ -1,0 +1,174 @@
+/* Festival looks (festive.js): loaded only while a festival is on. Decoration only: nothing here takes a tap. */
+
+/* ---------- the string of decorations along the top of the page ---------- */
+.fx-garland {
+  position: absolute; left: 0; right: 0; top: 0; z-index: 1; display: flex; align-items: flex-start; overflow: hidden;
+  pointer-events: none; height: 38px;
+}
+.fx-gu { flex: none; display: block; }
+.fx-gu svg { display: block; width: 100%; height: auto; overflow: visible; }
+html[data-season] .shop .hdr-top { padding-top: 30px; }
+html[data-season] .promo-strip:not([hidden]) + .hdr .fx-garland { top: 0; }
+
+.fx-k-lights .fx-bulb-glow { animation: fxTwinkle 2.6s ease-in-out infinite; animation-delay: calc(var(--i) * -.43s); }
+@keyframes fxTwinkle { 0%, 100% { opacity: .12; } 50% { opacity: .6; } }
+.fx-leaf, .fx-flag {
+  transform-box: fill-box; transform-origin: 50% 0;
+  animation: fxSway 4.8s ease-in-out infinite alternate; animation-delay: calc(var(--i) * -.65s);
+}
+@keyframes fxSway { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+.fx-twinkle { transform-box: fill-box; transform-origin: center; animation: fxStar 3s ease-in-out infinite; animation-delay: calc(var(--i) * -.5s); }
+@keyframes fxStar { 0%, 100% { opacity: .5; transform: scale(.85); } 50% { opacity: 1; transform: scale(1.1); } }
+
+/* ---------- the light animation over the top of the page (fades out once the customer scrolls) ---------- */
+.fx-sky {
+  position: fixed; left: 0; right: 0; top: 0; height: 72vh; z-index: 31; overflow: hidden; pointer-events: none;
+  -webkit-mask-image: linear-gradient(#000 50%, transparent); mask-image: linear-gradient(#000 50%, transparent);
+  transition: opacity .6s ease;
+}
+.fx-sky.away { opacity: 0; }
+.fx-sky.away i { animation-play-state: paused; }
+.fx-sky i { position: absolute; display: block; will-change: transform; }
+.fx-snow {
+  top: -10px; border-radius: 50%; background: radial-gradient(circle, #fff 0 46%, rgba(255, 255, 255, .55) 62%, transparent 72%);
+  box-shadow: 0 0 1.5px rgba(20, 70, 40, .28); animation: fxFall linear infinite;
+}
+@keyframes fxFall { from { transform: translate3d(0, -4vh, 0); } to { transform: translate3d(var(--dx), 76vh, 0); } }
+.fx-conf { top: -14px; width: 5px; height: 8px; border-radius: 1.5px; opacity: .8; animation: fxFallSpin linear infinite; }
+.fx-petal {
+  top: -14px; width: 7px; height: 9px; border-radius: 80% 0 80% 0; opacity: .82;
+  box-shadow: 0 0 0 .6px rgba(0, 0, 0, .1); animation: fxFallSpin linear infinite;
+}
+@keyframes fxFallSpin { from { transform: translate3d(0, -4vh, 0) rotate(0); } to { transform: translate3d(var(--dx), 76vh, 0) rotate(var(--rot)); } }
+.fx-spark {
+  width: 11px; height: 11px; opacity: 0; background: #ffd75e;
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+  animation: fxSpark ease-in-out infinite;
+}
+@keyframes fxSpark { 0%, 100% { opacity: 0; transform: scale(calc(var(--s) * .3)) rotate(0); } 50% { opacity: .95; transform: scale(var(--s)) rotate(45deg); } }
+.fx-puff { width: 120px; height: 120px; border-radius: 50%; opacity: 0; background: radial-gradient(circle, var(--c) 0%, transparent 68%); animation: fxPuff ease-in-out infinite; }
+@keyframes fxPuff { 0%, 100% { opacity: 0; transform: translateY(12px) scale(.7); } 50% { opacity: .24; transform: translateY(-10px) scale(1); } }
+
+/* ---------- Santa's hat on the logo (computers) ---------- */
+.shop .logo { position: relative; }
+.fx-hat { position: absolute; left: 21px; top: -13px; width: 31px; transform: rotate(16deg); pointer-events: none; }
+.fx-hat svg { display: block; width: 100%; height: auto; }
+
+/* ---------- the festival banner on the home page ---------- */
+.banner-season {
+  min-height: 230px; color: var(--fink);
+  background: radial-gradient(85% 110% at 100% 0%, color-mix(in srgb, var(--fb) 78%, #fff) 0%, transparent 58%), linear-gradient(135deg, var(--fa) 0%, var(--fb) 100%);
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--fa) 38%, transparent);
+}
+.banner-season::after { background: none; }
+.banner-season > .banner-kicker, .banner-season > .banner-big, .banner-season > .banner-sub, .banner-season > small,
+.banner-season > .banner-cta, .banner-season > .ss-local { z-index: 3; }
+.banner-season .banner-kicker { background: var(--fkick); color: var(--fkick-ink); }
+.banner-season .banner-big { font-size: 34px; letter-spacing: -.03em; color: var(--fink); max-width: 60%; }
+.banner-season .banner-big em { font-style: normal; color: var(--facc); }
+.banner-season .banner-sub { color: var(--fsub); font-weight: 600; max-width: 60%; opacity: 1; }
+.banner-season small { color: var(--fsub); max-width: 60%; }
+.banner-season .banner-cta { background: var(--fcta); color: var(--fcta-ink); box-shadow: 0 4px 12px rgba(0, 0, 0, .15); }
+.ss-local { position: relative; font-size: 13px; font-weight: 700; line-height: 1.4; color: var(--fsub); max-width: 62%; }
+.banner-season.t-m .banner-big { font-size: 28px; max-width: 64%; }
+.banner-season.t-l .banner-big { font-size: 24px; max-width: 66%; }
+.banner-season .banner-pics { z-index: 1; }
+.banner-season .banner-pics.n2 img:nth-child(1) { right: 50%; bottom: 2%; width: 54%; }
+.banner-season .banner-pics.n2 img:nth-child(2) { right: 38%; bottom: 30%; width: 46%; }
+
+.ss-back, .ss-top, .ss-corner, .ss-crown, .ss-side, .ss-objects, .ss-floor { position: absolute; pointer-events: none; }
+.ss-back { inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; }
+.fx-p { position: absolute; display: block; }
+.fx-p svg, .ss-corner svg, .ss-side svg { display: block; width: 100%; height: auto; overflow: visible; }
+.ss-top { top: 0; right: 2%; width: 40%; height: 50%; z-index: 1; display: flex; justify-content: space-around; align-items: flex-start; }
+.ss-top .fx-p { position: relative; width: 22%; flex: none; }
+.ss-corner { top: -18%; right: -12%; width: 40%; z-index: 0; }
+.fx-sun { position: relative; display: block; }
+.fx-sun svg + svg { position: absolute; inset: 0; }
+.ss-crown { top: 0; left: 0; right: 0; z-index: 2; display: none; align-items: flex-start; overflow: hidden; height: 40px; }
+.ss-side { right: 2%; bottom: 3%; height: 56%; z-index: 2; }
+.ss-side svg { height: 100%; }
+.ss-objects { left: 38%; right: 0; bottom: 0; z-index: 2; display: flex; justify-content: space-evenly; align-items: flex-end; height: 30%; }
+.ss-objects .fx-p { position: relative; flex: 1 1 0; max-width: 22%; }
+.ss-karthigai .ss-objects .fx-p { max-width: none; }
+
+/* phones: a banner with a festive object keeps it simple: the object in front, one picture of fresh food behind it */
+@media (max-width: 1023.98px) {
+  .has-side .ss-top { display: none; }
+  .has-side .ss-side { right: 4%; bottom: 4%; height: 44%; max-width: 36%; }
+  .has-side .banner-pics.n2 img:nth-child(1) { display: none; }
+  .has-side .banner-pics.n2 img:nth-child(2) { right: 0; bottom: 34%; width: 62%; }
+  .ss-deepavali .ss-objects { left: 50%; right: 2%; height: 22%; }
+  .ss-deepavali .ss-objects .fx-p:nth-child(n+4) { display: none; }
+  .ss-deepavali .banner-pics img:nth-child(3) { display: none; }
+  .ss-karthigai .ss-objects { left: 44%; right: 0; height: 26%; }
+  .ss-karthigai .banner-pics { bottom: 18%; }
+}
+.ss-floor { left: 0; right: 0; bottom: 0; height: 16px; z-index: 2; }
+.ss-floor svg { display: block; width: 100%; height: 100%; }
+.ss-christmas .ss-floor { height: 22px; }
+.ss-republic-day .ss-floor, .ss-independence-day .ss-floor { height: 24px; }
+
+/* gentle motion */
+.fx-swing { transform-origin: 50% 0; animation: fxSwing 4.6s ease-in-out infinite alternate; }
+.fx-swing:nth-child(2n) { animation-duration: 5.3s; animation-delay: -1.7s; }
+.fx-swing:nth-child(3n) { animation-duration: 4.1s; animation-delay: -3.1s; }
+@keyframes fxSwing { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+.fx-spin-slow { animation: fxSpin 80s linear infinite; }
+.fx-spin { transform-origin: 50% 50%; animation: fxSpin 50s linear infinite; }
+@keyframes fxSpin { to { transform: rotate(360deg); } }
+.fx-burst { opacity: 0; animation: fxBurst 3.6s ease-out infinite; }
+.fx-burst.d2 { animation-delay: 1.2s; }
+.fx-burst.d3 { animation-delay: 2.4s; }
+@keyframes fxBurst { 0% { opacity: 0; transform: scale(.25); } 12% { opacity: 1; } 70% { opacity: .85; transform: scale(1); } 100% { opacity: 0; transform: scale(1.06); } }
+.fx-flame { transform-box: fill-box; transform-origin: 50% 100%; animation: fxFlicker 1.5s ease-in-out infinite alternate; }
+.fx-diya:nth-child(2n) .fx-flame { animation-delay: -.5s; animation-duration: 1.3s; }
+.fx-diya:nth-child(3n) .fx-flame { animation-delay: -.9s; }
+@keyframes fxFlicker {
+  0% { transform: scale(1, 1) rotate(-2deg); } 35% { transform: scale(.93, 1.07) rotate(1.5deg); }
+  70% { transform: scale(1.04, .95) rotate(-1deg); } 100% { transform: scale(.97, 1.04) rotate(2deg); }
+}
+.fx-halo { animation: fxHalo 2.4s ease-in-out infinite alternate; }
+@keyframes fxHalo { from { opacity: .1; } to { opacity: .3; } }
+.fx-glow { animation: fxGlow 2.8s ease-in-out infinite alternate; }
+@keyframes fxGlow { from { opacity: .78; } to { opacity: 1; } }
+.fx-moon { filter: drop-shadow(0 0 8px rgba(233, 196, 106, .55)); }
+.fx-steam path { transform-box: fill-box; animation: fxSteam 3.4s ease-in-out infinite; }
+.fx-steam path:nth-child(2) { animation-delay: -1.7s; }
+@keyframes fxSteam { 0% { opacity: 0; transform: translateY(8px); } 35% { opacity: .8; } 100% { opacity: 0; transform: translateY(-12px); } }
+.fx-blob {
+  position: absolute; aspect-ratio: 1; border-radius: 50%; opacity: .5;
+  background: radial-gradient(circle, var(--c) 0%, color-mix(in srgb, var(--c) 55%, transparent) 36%, transparent 70%);
+  animation: fxBlob 7s ease-in-out infinite alternate;
+}
+.fx-blob:nth-child(2n) { animation-delay: -3s; }
+@keyframes fxBlob { from { transform: scale(.92); opacity: .42; } to { transform: scale(1.06); opacity: .6; } }
+
+/* the festival's own "specials" block */
+.shop .theme.theme-season { background: radial-gradient(60% 80% at 0% 0%, rgba(255, 255, 255, .14), transparent 60%), linear-gradient(160deg, var(--d1), var(--d2)); }
+
+@media (min-width: 1024px) {
+  html[data-season] .shop .hdr-in { padding-top: 26px; }
+  html[data-season] .shop .hdr-top { padding-top: 0; }
+  .banner-season { min-height: 230px; }
+  .banner-season .banner-big { font-size: 46px; max-width: 44%; }
+  .banner-season.t-m .banner-big { font-size: 40px; max-width: 48%; }
+  .banner-season.t-l .banner-big { font-size: 36px; max-width: 52%; }
+  .ss-crown { display: flex; }
+  .banner-season.has-crown { padding-top: 42px; }
+  .banner-season .banner-sub, .ss-local, .banner-season small { max-width: 42%; }
+  .banner-season .banner-pics { width: 30%; }
+  .banner-season .banner-pics.n2 img:nth-child(1) { right: 34%; bottom: -6%; width: 60%; }
+  .banner-season .banner-pics.n2 img:nth-child(2) { right: 0; bottom: 12%; width: 58%; }
+  .ss-top { right: auto; left: 48%; width: 22%; height: 92%; }
+  .ss-corner { right: 26%; top: -34%; width: 20%; }
+  .ss-side { right: 30%; height: 80%; bottom: 4%; max-width: 22%; }
+  .ss-objects { left: 44%; right: 32%; height: 40%; }
+  .ss-karthigai .ss-objects { left: 42%; right: 30%; height: 52%; }
+  .ss-floor { height: 22px; }
+  .ss-christmas .ss-floor { height: 30px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-sky { display: none; }
+  .fx-garland *, .banner-season *, .fx-gu * { animation: none !important; }
+}

@@ -725,8 +725,70 @@
 
   // festival offers
   async function loadFestivals() {
-    try { await loadMarketing(); renderFestivals(); } catch (e) { toast(e.message); }
+    try {
+      await loadMarketing();
+      if (shopLink === null) shopLink = await api('/api/staff/links').then(l => l.shop || '', () => '');
+      renderSeasons();
+      renderFestivals();
+    } catch (e) { toast(e.message); }
   }
+
+  // festival look: the shop's decorations, by date
+  let shopLink = null;
+  const dmy = d => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+  function renderSeasons() {
+    const cal = mk.seasons;
+    const cfg = mk.seasonSettings;
+    const byName = cal.festivals.slice().sort((a, b) => a.name.localeCompare(b.name));
+    $('#seasonMode').innerHTML = [['auto', 'Automatic: each festival at its time'], ['off', 'Off: no festival look'],
+      ...byName.map(f => [f.id, `Always: ${f.name}`])]
+      .map(([v, l]) => `<option value="${esc(v)}" ${cfg.mode === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
+    const cur = cal.current;
+    $('#seasonNow').innerHTML = cfg.mode === 'off' ? 'Off: the shop shows its usual look all year.'
+      : cur ? `Showing now: <b>${esc(cur.title)}</b>${cfg.mode === 'auto' ? `, till ${esc(dmy(cur.end))}` : ' (you chose to always show it)'}`
+        : 'No festival right now: the shop shows its usual look.';
+    const dateCell = f => {
+      if (f.fixed) return esc(dmy(f.day));
+      const key = `${f.id}:${f.year}`;
+      return `<input type="date" class="input input-sm" data-sdate="${esc(key)}" value="${esc(f.day || '')}" min="${f.year}-01-01" max="${f.year}-12-31"
+          aria-label="${esc(`${f.name} ${f.year}`)}">
+        ${f.changed ? `<button type="button" class="link-btn small" data-sreset="${esc(key)}">Use the listed date${f.listed ? ` (${esc(dmy(f.listed))})` : ''}</button>` : ''}
+        ${f.day ? '' : `<span class="small muted">Not listed for ${f.year} yet: pick the date</span>`}`;
+    };
+    $('#seasonTable').innerHTML = `<thead><tr><th>Festival</th><th>Main day</th><th>Decorated</th><th>Show</th><th></th></tr></thead>
+      <tbody>${cal.festivals.map(f => `
+        <tr class="${f.on ? '' : 'is-off'}">
+          <td class="st-name"><b>${esc(f.name)}</b>${f.now && cfg.mode === 'auto' && f.on ? ' <span class="tag ok">Showing now</span>' : ''}</td>
+          <td class="st-day" data-label="Main day"><div class="season-day">${dateCell(f)}</div></td>
+          <td class="st-span small" data-label="Decorated">${f.start ? `${esc(dmy(f.start))} to ${esc(dmy(f.end))}` : ''}</td>
+          <td class="st-show" data-label="Show"><input type="checkbox" data-son="${esc(f.id)}" ${f.on ? 'checked' : ''} aria-label="${esc(`Decorate the shop for ${f.name}`)}"></td>
+          <td class="st-preview">${shopLink ? `<a class="btn btn-sm btn-secondary" href="${esc(shopLink)}/?festival=${esc(f.id)}" target="_blank" rel="noopener">Preview</a>` : ''}</td>
+        </tr>`).join('')}</tbody>`;
+  }
+  async function saveSeasons(change, done) {
+    const cfg = mk.seasonSettings;
+    try { await saveList('seasons', { mode: cfg.mode, off: [...cfg.off], dates: { ...cfg.dates }, ...change }, done); } catch (e) { toast(e.message); }
+    renderSeasons();
+  }
+  $('#seasonMode').addEventListener('change', e => saveSeasons({ mode: e.target.value }, 'Festival look saved'));
+  $('#seasonTable').addEventListener('change', e => {
+    const cfg = mk.seasonSettings;
+    const on = e.target.closest('[data-son]');
+    const day = e.target.closest('[data-sdate]');
+    if (on) {
+      const off = on.checked ? cfg.off.filter(id => id !== on.dataset.son) : [...cfg.off, on.dataset.son];
+      saveSeasons({ off }, on.checked ? 'The shop will decorate for it' : 'No decorations for this festival');
+    } else if (day && day.value) {
+      saveSeasons({ dates: { ...cfg.dates, [day.dataset.sdate]: day.value } }, 'Festival date saved');
+    }
+  });
+  $('#seasonTable').addEventListener('click', e => {
+    const b = e.target.closest('[data-sreset]');
+    if (!b) return;
+    const dates = { ...mk.seasonSettings.dates };
+    delete dates[b.dataset.sreset];
+    saveSeasons({ dates }, 'Back to the listed date');
+  });
   function renderFestivals() {
     $('#fsList').innerHTML = mk.festivals.length ? mk.festivals.map(f => {
       const [st, tone] = runState(f, mk.today);

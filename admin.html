@@ -58,7 +58,7 @@
           <button type="button" class="nav-group-head" aria-expanded="true"><span>Growth &amp; marketing</span><svg class="ic ic-xs" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
           <div class="nav-group-items">
             <button type="button" class="tab" data-view="coupons" data-area="marketing" title="Coupons &amp; discounts"><svg class="ic" aria-hidden="true"><use href="#i-ticket"/></svg><span class="nav-label">Coupons &amp; discounts</span></button>
-            <button type="button" class="tab" data-view="festivals" data-area="marketing" title="Festival offers"><svg class="ic" aria-hidden="true"><use href="#i-sparkle"/></svg><span class="nav-label">Festival offers</span></button>
+            <button type="button" class="tab" data-view="festivals" data-area="marketing" title="Festivals"><svg class="ic" aria-hidden="true"><use href="#i-sparkle"/></svg><span class="nav-label">Festivals</span></button>
             <button type="button" class="tab" data-view="tiles" data-area="marketing" title="Offer tiles"><svg class="ic" aria-hidden="true"><use href="#i-layout"/></svg><span class="nav-label">Offer tiles</span></button>
           </div>
         </div>
@@ -403,7 +403,18 @@
 
     <section id="festivalsView" class="adm-view" hidden>
       <div class="pg-head">
-        <div><h1 class="pg-title">Festival offers</h1><p class="pg-sub">An automatic % off every order between two dates (Diwali, Pongal, Onam…), with a banner at the top of the shop. It adds up with a coupon.</p></div>
+        <div><h1 class="pg-title">Festivals</h1><p class="pg-sub">How the shop looks for each festival, and festival offers.</p></div>
+      </div>
+      <div class="panel season-panel">
+        <div class="panel-head">
+          <div><h2>Festival look</h2><p class="muted small">For each festival the shop decorates itself: a garland, a greeting banner and festival specials. After the festival it goes back to its usual look.</p></div>
+          <label class="season-mode"><span class="small">Show</span><select id="seasonMode" class="input" aria-label="Festival look"></select></label>
+        </div>
+        <p class="season-now" id="seasonNow"></p>
+        <div class="table-wrap"><table class="dtable season-table" id="seasonTable"></table></div>
+      </div>
+      <div class="pg-head season-offers-head">
+        <div><h2>Festival offers</h2><p class="pg-sub">An automatic % off every order between two dates (Diwali, Pongal, Onam…), with a banner at the top of the shop. It adds up with a coupon.</p></div>
         <button type="button" class="btn btn-primary" id="fsAdd">+ New festival offer</button>
       </div>
       <div class="cards-grid" id="fsList"></div>
@@ -588,6 +599,9 @@
           </div>
           <div class="set-fields two">
             <label class="field"><span class="field-label">Minimum order (₹, 0 = none)</span><input id="setMinOrder" class="input" type="number" min="0" max="5000" step="1" /></label>
+            <label class="field"><span class="field-label">Delivery time: packing and pickup (minutes)</span><input id="setEtaBase" class="input" type="number" min="5" max="90" step="1" />
+              <span class="hint-text">The shop shows the delivery time as these minutes plus the minutes per km from the store, rounded up to 5 minutes.</span></label>
+            <label class="field"><span class="field-label">Delivery time: minutes per km</span><input id="setEtaKm" class="input" type="number" min="0" max="15" step="0.5" /></label>
             <label class="field"><span class="field-label">Refund window (hours after delivery)</span><input id="setRefundHours" class="input" type="number" min="1" max="168" step="1" />
               <span class="hint-text">Customers can report damaged, missing, wrong or spoilt items, or an order that didn't arrive, within this time. No returns: groceries are not taken back.</span></label>
             <label class="field"><span class="field-label">Refunds go to</span><select id="setRefundTo" class="input"><option value="original">The customer's payment method (UPI, card, bank)</option><option value="wallet">Kripfresh wallet (instant)</option></select></label>

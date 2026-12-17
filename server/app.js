@@ -19,6 +19,7 @@ const { createPayments } = require('./payments');
 const { createGeocoder } = require('./geocode');
 const O = require('./orders');
 const OF = require('./offers');
+const FEST = require('./festivals');
 const I = require('./insights');
 const { createMpsFeed } = require('./mps-feed');
 const M = require('./market');
@@ -55,7 +56,7 @@ const AREA_OF = [
   [/^\w+ \/api\/staff\/(products|photos)(\/|$)/, 'products'],
   [/^\w+ \/api\/staff\/stock(\/|$)/, 'inventory'],
   [/^\w+ \/api\/staff\/customers(\/|$)/, 'customers'],
-  [/^\w+ \/api\/staff\/(coupons|festivals|tiles)(\/|$)/, 'marketing'],
+  [/^\w+ \/api\/staff\/(coupons|festivals|tiles|seasons)(\/|$)/, 'marketing'],
   [/^\w+ \/api\/staff\/(storefront|content)$/, 'storefront'],
   [/^GET \/api\/staff\/marketing$/, ['marketing', 'storefront']],
   [/^\w+ \/api\/staff\/settings$/, 'finance'],
@@ -334,9 +335,12 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   const codOn = s => !payments || s.cod !== false;
 
   // ---------- public: storefront ----------
-  route('GET', '/api/config', async ({ req }) => {
+  route('GET', '/api/config', async ({ req, query }) => {
     const s = await settings();
     return {
+      // the festival the shop dresses up for today (null on other days); ?festival=<id> previews one for the viewer
+      season: FEST.seasonFor(s.seasons || {}, { preview: String(query.get('festival') || '').slice(0, 40) || null }),
+      eta: etaOf(s),
       store: { name: s.pickup.name },
       freeDeliveryThreshold: s.pricing.freeDeliveryThreshold,
       payments: { online: Boolean(payments), provider: payments?.name || null, mode: payments?.mode || null, cod: codOn(s) },
@@ -349,6 +353,13 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       ...OF.publicOffers(s),
     };
   });
+
+  /** The delivery time customers see: packing and handing over, plus the ride (minutes per km), as the owner sets it. */
+  function etaOf(s) {
+    const e = s.eta || {};
+    const ok = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi;
+    return { base: ok(e.base, 5, 90) ? e.base : 18, perKm: ok(e.perKm, 0, 15) ? e.perKm : 3 };
+  }
 
   /** The refund policy the owner sets: how long after delivery a problem can be reported, and where refunds go. No returns. */
   function refundPolicy(s) {
@@ -2132,6 +2143,13 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       if (!(Number.isInteger(hours) && hours >= 1 && hours <= 168)) throw new HttpError(400, 'Refund window: whole hours, 1 to 168 (7 days)');
       next.refunds = { hours, to: body.refunds?.to === 'wallet' ? 'wallet' : 'original' };
     }
+    if (body.eta !== undefined) {
+      const base = Number(body.eta?.base ?? 18);
+      const perKm = Number(body.eta?.perKm ?? 3);
+      if (!(Number.isInteger(base) && base >= 5 && base <= 90)) throw new HttpError(400, 'Delivery time: packing and pickup must be 5 to 90 minutes');
+      if (!(perKm >= 0 && perKm <= 15)) throw new HttpError(400, 'Delivery time: 0 to 15 minutes per km');
+      next.eta = { base, perKm: P.round2(perKm) };
+    }
     if (body.minOrder !== undefined && body.minOrder !== '') {
       const v = Number(body.minOrder);
       if (!(Number.isInteger(v) && v >= 0 && v <= 5000)) throw new HttpError(400, 'Minimum order: whole rupees, 0 to 5,000 (0 means no minimum)');
@@ -2466,6 +2484,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const coupons = await Promise.all((s.coupons || []).map(async c => ({ ...c, uses: await store.getCount(`coupon:${c.code}`) })));
     return { coupons, festivals: s.festivals || [], tiles: s.tiles || [], storefront: s.storefront || {}, content: OF.shopText(s.content), roadmap: s.roadmap || [],
       activeFestival: OF.activeFestival(s.festivals)?.id || null, today: OF.todayIST(),
+      seasons: FEST.calendar(s.seasons || {}), seasonSettings: FEST.validSeasons(s.seasons || {}),
       departments: catalog.departments.map(d => ({ id: d.id, name: d.name })) };
   }
   route('GET', '/api/staff/marketing', () => marketing(), { staff: 'owner' });
@@ -2476,6 +2495,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     storefront: b => OF.validStorefront(b.storefront),
     content: b => OF.validShopText(b.content),
     roadmap: b => OF.validRoadmap(b.roadmap),
+    seasons: b => FEST.validSeasons(b.seasons),
   };
   for (const [key, check] of Object.entries(MARKETING)) {
     route('PUT', `/api/staff/${key}`, async ({ body }) => {
@@ -2558,6 +2578,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     [/^DELETE \/api\/staff\/users\/([^/]+)$/, 'Removed account $1'],
     [/^PUT \/api\/staff\/coupons$/, 'Changed coupons'],
     [/^PUT \/api\/staff\/festivals$/, 'Changed festival offers'],
+    [/^PUT \/api\/staff\/seasons$/, 'Changed the festival look'],
     [/^PUT \/api\/staff\/tiles$/, 'Changed offer tiles'],
     [/^PUT \/api\/staff\/storefront$/, 'Changed the store details and footer'],
     [/^PUT \/api\/staff\/content$/, 'Changed the shop text (banner, bottom bar, help page or policies)'],

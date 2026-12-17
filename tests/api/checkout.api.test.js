@@ -14,7 +14,7 @@ test('quote gives one delivery charge — never the store fee or delivery cost',
     ['amountToFreeDelivery', 'deliveryCharge', 'discount', 'etaMinutes', 'free', 'merchandise', 'paidDelivery']);
   assert.equal(r.data.merchandise, 68);
   assert.equal(r.data.deliveryCharge, 30.9); // ₹10.90 delivery cost + ₹20 store fee, as one charge
-  assert.equal(r.data.etaMinutes, 15);
+  assert.equal(r.data.etaMinutes, 25); // 18 min to pack and pick up + 3 min per km × 1.09 km, rounded up to 5 minutes
   assert.doesNotMatch(r.text, PRIVATE_KEYS);
 });
 

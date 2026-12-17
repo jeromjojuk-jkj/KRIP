@@ -19,6 +19,9 @@ let browser;
 test.before(async () => {
   if (skip) return;
   server = await startServer();
+  await server.login('owner');
+  // the festival look follows today's date; these tests check the usual look (the festival look has its own test)
+  await server.put('/api/staff/seasons', { seasons: { mode: 'off' } }, { as: 'owner' });
   browser = await chromium.launch();
 });
 test.after(async () => {
@@ -82,7 +85,7 @@ test('checkout (cash on delivery): address detected, one delivery charge, sent o
   const { page, errors } = await newPage();
   await page.goto(server.base + '/');
   await acceptDetectedAddress(page);
-  assert.equal(await page.textContent('#locEta'), '15 mins');
+  assert.equal(await page.textContent('#locEta'), '25 mins');
   assert.equal(await page.textContent('#addrArea'), 'Mugalivakkam');
 
   // Cart: a packaged item × 2 and 500 g of a loose vegetable.
@@ -438,13 +441,13 @@ test('a seller registers from the seller page, pays the fee, adds a product with
   await shop.page.keyboard.press('Escape');
   await shop.page.fill('#search', 'paneer');
   await shop.page.waitForSelector('#grid .card');
-  assert.match(await shop.page.innerText('#grid .card'), /₹90[\s\S]*Fresh Paneer 200g/);
+  assert.match(await shop.page.innerText('#grid .card'), /₹90[\s\S]*Fresh Paneer\s+200 g/); // the pack size in the name shows as the size
   // Tapping the product shows its page with every detail, and it can be added from there.
   await shop.page.click('#grid .card .card-open');
   await shop.page.waitForSelector('#productDialog[open] .pd-list');
   await shop.page.waitForFunction(() => /Pack size/.test(document.querySelector('#pdBody').textContent));
   const details = await shop.page.innerText('#pdBody');
-  assert.match(details, /Fresh Paneer 200g[\s\S]*₹90[\s\S]*Product details[\s\S]*Category\s+Dairy, Bread & Eggs[\s\S]*Pack size\s+200 g/);
+  assert.match(details, /Fresh Paneer\s+200 g[\s\S]*₹90[\s\S]*Product details[\s\S]*Category\s+Dairy, Bread & Eggs[\s\S]*Pack size\s+200 g/);
   assert.doesNotMatch(details, /Sold by|Meena Traders|FSSAI/, 'the product page does not name the seller');
   await shop.page.click('#productDialog .pdp-buy [data-inc]');
   await shop.page.waitForSelector('#productDialog .pdp-buy .stepper');

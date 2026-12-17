@@ -36,7 +36,8 @@ There are no npm dependencies and no build step. The storefront is green and whi
 - **Price, size and stock:** sellers edit their own products; the admin edits every product. Each product can have a **stock quantity**: it goes down with each order, comes back if the order is cancelled, and at 0 the product shows as out of stock. Customers cannot order more than is left.
 - **Only products with a photo are shown:** a product with no photo is left out of the shop, and one whose photo does not load in the customer's browser is hidden there too. Add or fix the photo (Admin → Products → Edit) and it shows again. To delete them for good, press **Remove products without a photo** on the Products page (admin: every product; seller: their own). It loads each photo in your browser, lists the ones that are missing or broken, and deletes them once you confirm. Photos that are only slow to load are left alone.
 - **Product page:** tap a product's name or photo to see every detail before buying: photo, price, MRP and savings, pack size, stock left, key features, description, brand, shelf life, country of origin, ingredients and manufacturer (the seller is not named), plus returns help and more items from the same category. Customers can add to cart from the page. Sellers and the admin fill the details in **Product details for customers** when adding or editing a product; fields left empty are simply not shown.
-- **Product cards:** an ADD button on the photo that flips into a − qty + counter, pack size and category chips, the delivery time, and price with MRP and discount. Category and search pages show 48 products at a time, with a "Show more" button.
+- **Product cards:** an ADD button on the photo that flips into a − qty + counter, the pack size, the delivery time, and price with MRP and discount. Category and search pages show 48 products at a time, with a "Show more" button. On computers each product row has a **See all** link.
+- **Tidy product names:** names from a store's billing system are cleaned up in the shop: a size at the end of the name moves to the pack size ("Saffola Active Oil 1lit" shows as "Saffola Active Oil", 1 L), "20rs" shows as "₹20", and all-lowercase names get a capital letter. Search still finds the original name.
 - **Free-delivery bar:** when the owner sets a free-delivery amount, a bar above the bottom navigation counts down ("Add ₹40 more for FREE delivery"). Tapping it explains the rule.
 - **Bottom navigation (phones):** Home, Order again, Categories and Offers.
 - **Automatic address detection:** on the first visit, the shop asks for the customer's location and does the rest:
@@ -53,8 +54,36 @@ There are no npm dependencies and no build step. The storefront is green and whi
 - **My Orders:** orders placed on this device, with **Track** and one-click **Reorder**
 - **Out of stock:** items the shop marks out of stock show "Out of stock" instead of ADD, and orders with them are refused with a clear message
 - **Delivery instructions and change for cash:** at checkout the customer can choose "Call when you arrive", "Leave at the door", "Leave with security" or "Don't ring the bell", add a short note for the rider, and (cash on delivery) say which note they will pay with. The portals show it on the order, including how much change the rider should carry.
+- **Festival look:** around each festival the shop dresses up by itself: a festival banner, a garland along the top and a few gentle animations; outside festivals it is the plain fresh look. See [Festival look](#festival-look).
 - **Admin portal and seller portal:** separate links with separate sign-ins; see [Admin portal and seller portal](#admin-portal-and-seller-portal)
 - **Phones:** a floating "View cart" button at the bottom of the screen
+
+### Festival look
+
+The shop changes its look by the date (India time), with no work from the owner:
+
+| Festival | Decorated |
+|---|---|
+| Christmas | 1–29 December ("Season's greetings" from the 27th) |
+| New Year | 30 December – 2 January |
+| Pongal | two days before Bhogi to Kaanum Pongal, with the greeting for each day |
+| Republic Day, Independence Day | the two days before and the day |
+| Tamil New Year & Vishu, Bakrid, Vinayagar Chathurthi, Karthigai Deepam | the two days before, the day and the day after (Karthigai takes over from Christmas on its days) |
+| Ramzan (Eid al-Fitr) | two days either side of Eid |
+| Holi, Easter | the day before and the day |
+| Onam | the four days before Thiruvonam, the day and the day after |
+| Navaratri & Ayudha Pooja | the nine nights, Ayudha Pooja and Vijayadasami, each with its own greeting |
+| Deepavali | the four days before, the day and the day after |
+
+- **What changes:** the home banner (festival picture, greeting and one line about what to buy, keeping the fresh fruit and vegetables), a garland or string of lights along the top, the bottom bar's colour, and a few slow animations: snow for Christmas, confetti for New Year, petals, sparkles or lamps' glow for the others. On phones there are fewer of them.
+- **No festival, no theme:** outside these dates the shop has its normal fresh look and the owner's own banner from **Shop text**.
+- **Calm by design:** the animations stop for anyone whose phone or computer asks for reduced motion, and they never cover buttons or prices.
+- **Moving festivals** (Pongal, Holi, Ramzan, Navaratri, Deepavali and others) use a list of dates up to 2030. For a year that is not listed, or if a date is wrong, the owner picks the date in the admin.
+- **Admin → Festivals:**
+  - **Festival look:** *Automatic* (each festival at its time), *Off* (never decorate) or *Always: [festival]* (keep one look on, for example for a sale).
+  - A table of every festival with its main day, the dates it is decorated, a **Show** tick box to turn one festival off, and a **Preview** link.
+  - **Festival offers** (an automatic % off between two dates) are on the same page. When one is running, its name shows on the festival banner.
+- **Preview:** add `?festival=deepavali` (or any festival's name: `christmas`, `new-year`, `pongal`, `onam`, `navaratri`, `karthigai`…) to the shop's address to see that look on your own screen. Customers are not affected.
 
 ## Products and sellers
 
@@ -170,7 +199,7 @@ Pricing follows `data/Chennai_Delivery_Estimates.xlsx`, and is implemented in `p
 | Store fee | **₹20** per paid delivery |
 | **Delivery charge (what the customer sees)** | delivery cost + store fee, shown as **one line**. The store fee is never shown separately. |
 | Free delivery | off by default. The owner sets a threshold in **Settings**. When the item total reaches it (exact match counts), the delivery charge is ₹0, store fee included. |
-| Delivery time | about 10 min packing + 3 min per road km, rounded up to 5 min (an assumption, not a promise) |
+| Delivery time | packing and pickup (**18 min** by default) + **3 min per road km**, rounded up to 5 min. The owner sets both in **Delivery & charges**. It is shown as an estimate, not a promise. |
 
 Example: Porur is 4.31 road km away, so ₹43.10 + ₹20 = **₹63.10** delivery charge.
 
@@ -273,11 +302,11 @@ The admin portal has a dark sidebar with collapsible groups (**« Collapse** shr
 | | **Seller payouts** | Each seller's earnings, payouts and balance due, where to pay them, **Record payout**, and the payout history. |
 | Customers | **Customers** | Everyone who ordered (from their orders): orders, amount spent, first and last order; search and **Export CSV**. Click a customer for their page: figures, addresses, every order, and private notes only the admin team sees. |
 | Growth & marketing | **Coupons & discounts** | Codes customers type in the cart: % off (with a cap) or ₹ off, minimum order, total uses, once per customer, start and end dates. Codes are never shown in the shop. Click the **Used** number to see which orders used a code. |
-| | **Festival offers** | An automatic % off every order between two dates, with a banner on the shop's home page. It adds up with a coupon. |
+| | **Festivals** | The **festival look**: automatic by date, off, or always one festival; turn single festivals off, fix a festival's date and preview each look. Below it, **festival offers**: an automatic % off every order between two dates, with a banner on the shop's home page. It adds up with a coupon. |
 | | **Offer tiles** | Coloured tiles on the shop's home page that open a category or the offers page. |
 | Storefront | **Store & footer** | An announcement strip at the top of the shop, and the tagline, phone, WhatsApp, email, hours, address and social links in the footer and Contact. |
 | Storefront | **Shop text** | The words in the shop: the home banner, the search chip, the bottom bar names, which home sections show, the Help & Support page (heading, tiles, Ask and Suggest texts), the FAQ and the policies. Questions and policies can be added, edited, moved and deleted; **Reset to default** puts the original words back. The defaults are in `data/shop-text.js`. |
-| Finance | **Delivery & charges** | Free-delivery threshold, store fee, ₹/km delivery cost, minimum delivery cost, seller fee, **Cash on delivery** on or off (off = online payment only; it stays on until online payment is set up), pickup address. |
+| Finance | **Delivery & charges** | Free-delivery threshold, store fee, ₹/km delivery cost, minimum delivery cost, the delivery time shown to customers (packing minutes and minutes per km), seller fee, **Cash on delivery** on or off (off = online payment only; it stays on until online payment is set up), pickup address. |
 | System | **Staff & roles** | The **admin team**: people who help run the shop from this portal, each with their own password and only the areas you tick (orders, products, inventory, sellers, customers, marketing, storefront, finance; or a preset). Also what each role can do, the links to share, shop staff accounts (add, reset password, remove), and your own password. |
 | | **Security** | For every admin account: change your password, turn on **two-step sign-in** (a 6-digit code from an authenticator app such as Google Authenticator), and the sign-in history (who, when, from which device and address, and failed tries). |
 | | **Audit log** | Every change made in the admin and vendor portals: who, what and when (the last 1,000). |
@@ -386,6 +415,7 @@ npm test
 `npm test` needs only Node and covers:
 - **Checkout:** the store fee is never sent to customers, prices are checked on the server, the owner's free-delivery setting works, and bad input is rejected.
 - **Payments:** Cashfree (paid only when Cashfree says so, signed notifications, wrong amounts ignored, seller fee), Razorpay signatures and webhooks, retrying a payment, and cash on delivery.
+- **Festival look:** each festival's dates and greetings (including Pongal's four days, Karthigai over Christmas and a quiet day in between), the owner's Automatic / Off / Always settings, date fixes, previews, and that only the owner can change them.
 - **Admin tools:** coupons (minimum order, usage limit, once per customer, expiry), festival offers adding up with a coupon and recalculated when items change, offer tiles, store details, customers, CSV import, the audit log, the dashboard, system health and the roadmap.
 - **Delivery and tracking:** staff roles, packing, sending an order out with a rider, what the customer sees, delivered, cancellation and the owner's report.
 - **Live connections:** the real Cashfree, Razorpay and OpenStreetMap code, run against local fake services.
@@ -403,6 +433,7 @@ Browser tests run the whole journey against the server:
 - online payment, including a cancelled payment paid later
 - Cashfree's pop-up: paid, declined, closed and paid again, and coming back from a bank's full payment page
 - the admin's announcement, festival banner and offer tile in the shop, and a coupon applied at checkout
+- the festival look: the garland and greeting, no animation for reduced motion, a festival offer on the festival banner, the plain look when turned off, and the preview link
 - the owner's free-delivery setting reaching the cart
 - the admin portal adding a vendor account, and that vendor marking stock that the shop then follows
 - area search when location is off

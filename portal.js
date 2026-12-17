@@ -1332,15 +1332,21 @@ document.addEventListener('click', async e => {
   if (go && VIEWS.includes(go.dataset.goto)) show(go.dataset.goto);
 });
 
+// One load per file: a second caller waits for the same load instead of going on before the file has arrived.
+const fileLoads = new Map();
+function loadOnce(key, make) {
+  if (!fileLoads.has(key)) fileLoads.set(key, make().catch(e => { fileLoads.delete(key); throw e; }));
+  return fileLoads.get(key);
+}
 function loadScript(src) {
-  return new Promise((resolve, reject) => {
-    if (document.querySelector(`script[src="${src}"]`)) return resolve();
+  return loadOnce(src, () => new Promise((resolve, reject) => {
+    if (document.querySelector(`script[src="${src}"]`)) return resolve(); // already in the page's own HTML
     const s = document.createElement('script');
     s.src = src;
     s.onload = resolve;
-    s.onerror = () => reject(new Error('Could not open the payment page. Please check your connection.'));
+    s.onerror = () => { s.remove(); reject(new Error('Could not open the payment page. Please check your connection.')); };
     document.head.appendChild(s);
-  });
+  }));
 }
 async function razorpayFee(payment) {
   await loadScript('https://checkout.razorpay.com/v1/checkout.js');
@@ -2130,12 +2136,12 @@ async function loadStoresMap() {
   }
 }
 function loadCss(href) {
-  if (document.querySelector(`link[href="${href}"]`)) return Promise.resolve();
-  return new Promise((ok, fail) => {
+  return loadOnce(href, () => new Promise((ok, fail) => {
+    if (document.querySelector(`link[href="${href}"]`)) return ok();
     const l = document.createElement('link');
-    l.rel = 'stylesheet'; l.href = href; l.onload = ok; l.onerror = () => fail(new Error('map style blocked'));
+    l.rel = 'stylesheet'; l.href = href; l.onload = ok; l.onerror = () => { l.remove(); fail(new Error('map style blocked')); };
     document.head.append(l);
-  });
+  }));
 }
 
 async function loadVendors() {
@@ -2490,6 +2496,7 @@ if (PORTAL === 'admin') {
           sellerFees: { small: val('setFeeSmall'), medium: val('setFeeMedium'), large: val('setFeeLarge') },
           radiusKm: val('setRadius'),
           acceptMins: val('setAccept'), slots: $('#setSlots').checked, minOrder: val('setMinOrder'),
+          eta: { base: val('setEtaBase') || 18, perKm: val('setEtaKm') === '' ? 3 : val('setEtaKm') },
           refunds: { hours: Number($('#setRefundHours').value || 48), to: $('#setRefundTo').value },
           referral: { friend: val('setRefFriend') || 0, referrer: val('setRefReferrer') || 0 },
           riderPay: { base: val('setRiderBase') || 0, perKm: val('setRiderKm') || 0 },
@@ -2542,6 +2549,8 @@ async function loadSettings() {
     $('#setAccept').value = Number.isInteger(s.acceptMins) ? s.acceptMins : 5;
     $('#setSlots').checked = Boolean(s.slots);
     $('#setMinOrder').value = s.minOrder || 0;
+    $('#setEtaBase').value = s.eta?.base ?? 18;
+    $('#setEtaKm').value = s.eta?.perKm ?? 3;
     $('#setRefundHours').value = s.refunds?.hours || 48;
     $('#setRefundTo').value = s.refunds?.to === 'wallet' ? 'wallet' : 'original';
     $('#setRefFriend').value = s.referral?.friend ?? 0;

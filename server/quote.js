@@ -3,6 +3,12 @@
 // the delivery cost and store fee stay on the server and in the owner's reports.
 const P = require('../pricing.js');
 
+// The delivery time: packing and handing over, then the ride (the owner sets both in Delivery & charges).
+function etaRule(settings) {
+  const e = settings.eta || {};
+  return { packMinutes: Number.isFinite(e.base) ? e.base : 18, minutesPerKm: Number.isFinite(e.perKm) ? e.perKm : 3 };
+}
+
 function createQuoter({ catalog, getSettings }) {
   /** @returns full internal quote (server use) — see customerView() for what a browser may see. */
   // km: the road distance of this delivery (from the store, or the farthest store of a split order).
@@ -15,7 +21,7 @@ function createQuoter({ catalog, getSettings }) {
     return {
       ...q,
       area: { id: area.id, name: area.name, km: dist },
-      etaMinutes: P.etaMinutes(dist),
+      etaMinutes: P.etaMinutes(dist, etaRule(settings)),
       amountToFreeDelivery: P.amountToFreeDelivery(merchandise, settings.pricing),
     };
   }
