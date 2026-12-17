@@ -13,6 +13,8 @@ test.before(async () => {
   s = await startServer();
   let r = await s.call('POST', '/api/seller/signup', { shopName: 'Ravi Stores', name: 'Ravi Kumar', phone: '9123400000', username: 'ravi', password: 'ravi-pass-1', agree: true }, { as: 'ravi' });
   assert.equal(r.status, 201, JSON.stringify(r.data));
+  await s.login('owner');
+  await s.post('/api/staff/sellers/ravi/size', { size: 'small' }, { as: 'owner' });
   const { payment } = (await s.post('/api/seller/fee/pay', {}, { as: 'ravi' })).data;
   const signed = (await s.post('/api/mock/pay', { orderId: payment.orderId }, { site: 'vendor' })).data;
   assert.equal((await s.post('/api/seller/fee/verify', signed, { as: 'ravi' })).status, 200);

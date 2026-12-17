@@ -108,7 +108,7 @@
     <section class="sp-hero" aria-labelledby="spTitle">
       <p class="sp-kicker">Kripfresh marketplace</p>
       <h1 id="spTitle">Sell your products on Kripfresh</h1>
-      <p class="lead">Pay a one-time registration fee of <b class="hl" data-fee>₹5,000</b>, list your products, and we pack and deliver your orders to customers near you. <span data-comm-alt="Kripfresh keeps {rule}; the rest of every sale is yours.">You keep <span class="hl">100% of every sale</span>: no commission.</span></p>
+      <p class="lead">Pay a one-time registration fee of <b class="hl" data-fee>₹1,000 to ₹5,000</b>, based on your store size, list your products, and we pack and deliver your orders to customers near you. <span data-comm-alt="Kripfresh keeps {rule}; the rest of every sale is yours.">You keep <span class="hl">100% of every sale</span>: no commission.</span></p>
       <div class="sp-actions">
         <a class="sp-btn primary" href="/seller/portal/#signup">Register as a seller</a>
         <a class="sp-btn ghost" href="/seller/portal/">Seller sign in</a>
@@ -122,7 +122,7 @@
       <article class="sp-plan main">
         <span class="sp-badge">Everything included</span>
         <h3>Kripfresh Seller</h3>
-        <p class="sp-price"><span data-fee>₹5,000</span><small>one-time</small></p>
+        <p class="sp-price"><span data-fee>₹1,000 to ₹5,000</span><small>one-time, by store size</small></p>
         <ul class="sp-list">
           <li>Your own seller account with a simple dashboard</li>
           <li>List up to 2,000 products, each with a photo from your phone</li>
@@ -140,7 +140,7 @@
         <p class="big" data-comm-alt="{range}">0%</p>
         <h3>commission on sales</h3>
         <p data-comm-alt="Kripfresh keeps {rule}. There is no monthly fee to keep your products listed.">Sell a product for ₹100 and the full ₹100 is yours. There is no cut taken from your sales and no monthly fee to keep your products listed.</p>
-        <p>The registration fee is paid once, online, when you open your account. You can start adding products straight after.</p>
+        <p>The registration fee depends on your store size: <b data-fee-list>Small ₹1,000 · Medium ₹2,500 · Large ₹5,000</b>. After you register, Kripfresh checks your store and confirms the size. You then pay once, online, and can start adding products.</p>
       </article>
     </div>
 
@@ -180,11 +180,13 @@
     </section>
   </div>
   <script>
-    // The admin can change the fee; show the current amount.
+    // The admin can change the fees; show the current amounts.
     fetch('/api/seller/info').then(r => (r.ok ? r.json() : null)).then(info => {
-      if (!info || !Number.isFinite(info.fee)) return;
-      const text = info.fee > 0 ? '₹' + info.fee.toLocaleString('en-IN') : '₹0';
-      document.querySelectorAll('[data-fee]').forEach(el => { el.textContent = text; });
+      if (!info || !info.fees) return;
+      const inr = n => '₹' + Number(n).toLocaleString('en-IN');
+      const vals = [info.fees.small, info.fees.medium, info.fees.large];
+      document.querySelectorAll('[data-fee]').forEach(el => { el.textContent = `${inr(Math.min(...vals))} to ${inr(Math.max(...vals))}`; });
+      document.querySelectorAll('[data-fee-list]').forEach(el => { el.textContent = `Small ${inr(info.fees.small)} · Medium ${inr(info.fees.medium)} · Large ${inr(info.fees.large)}`; });
       const c = info.commission;
       const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
       if (c && !c.none) {

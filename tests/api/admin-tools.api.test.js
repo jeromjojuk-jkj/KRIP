@@ -201,7 +201,7 @@ test('cash on delivery can be turned off: the shop offers online payment only', 
   assert.match(cod.data.error, /Cash on delivery is not available/);
   assert.equal((await s.post('/api/orders', orderBody({ payment: 'online' }))).status, 201);
   // saving other settings keeps it off; turning it back on works
-  assert.equal((await s.put('/api/staff/settings', { sellerFee: 1000 }, { as: 'owner' })).data.settings.cod, false);
+  assert.equal((await s.put('/api/staff/settings', { sellerFees: { small: 1000 } }, { as: 'owner' })).data.settings.cod, false);
   assert.equal((await s.put('/api/staff/settings', { cod: true }, { as: 'owner' })).data.settings.cod, true);
   assert.equal((await s.post('/api/orders', orderBody({ payment: 'cod' }))).status, 201);
 });

@@ -9,6 +9,8 @@ const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('W
 const signup = over => ({ shopName: 'Ravi Stores', name: 'Ravi Kumar', phone: '98765 43210', username: 'ravi', password: 'ravi-pass-1', agree: true, ...over });
 /** Pays the seller registration fee through the test gateway, the way the seller portal does. */
 async function payFee(s, as = 'ravi') {
+  await s.login('owner');
+  assert.equal((await s.post(`/api/staff/sellers/${as}/size`, { size: 'large' }, { as: 'owner' })).status, 200, 'the owner sets the store size first');
   const { payment } = (await s.post('/api/seller/fee/pay', {}, { as })).data;
   const signed = (await s.post('/api/mock/pay', { orderId: payment.orderId }, { site: 'vendor' })).data;
   const r = await s.post('/api/seller/fee/verify', signed, { as });
@@ -38,7 +40,7 @@ const shopCatalog = async s => {
   return JSON.parse(JSON.stringify(sandbox.window.KRIP_CATALOG.products));
 };
 
-test('a seller registers, pays the ₹5,000 fee, lists a product with a photo and it appears in the shop', async t => {
+test('a seller registers, the owner sets the store size, the seller pays that fee, lists a product with a photo and it appears in the shop', async t => {
   const s = await startServer();
   t.after(() => s.close());
 
@@ -58,7 +60,7 @@ test('a seller registers, pays the ₹5,000 fee, lists a product with a photo an
   const r = await s.call('POST', '/api/seller/signup', signup(), { as: 'ravi' });
   assert.equal(r.status, 201, JSON.stringify(r.data));
   assert.equal(r.data.shopName, 'Ravi Stores');
-  assert.deepEqual(r.data.fee, { status: 'due', amount: 5000 });
+  assert.deepEqual(r.data.fee, { status: 'due', amount: null, size: null, sizeLabel: null, sizeFees: { small: 1000, medium: 2500, large: 5000 } }, 'the fee waits for the store size');
   const me = (await s.get('/api/staff/me', { as: 'ravi' })).data;
   assert.equal(me.role, 'seller', 'signed in straight away');
   assert.equal(me.fee.status, 'due');
@@ -67,15 +69,24 @@ test('a seller registers, pays the ₹5,000 fee, lists a product with a photo an
   // Nothing can be listed until the fee is paid.
   const early = await s.post('/api/seller/products', oil(), { as: 'ravi' });
   assert.equal(early.status, 402);
-  assert.match(early.data.error, /₹5,000 registration fee/);
+  assert.match(early.data.error, /sets your registration fee after checking your store/);
+  assert.equal((await s.post('/api/seller/fee/pay', {}, { as: 'ravi' })).status, 409, 'nothing to pay before the size is set');
+  // The owner checks the store and sets its size, which sets the fee.
+  await s.login('owner');
+  assert.equal((await s.post('/api/staff/sellers/ravi/size', { size: 'huge' }, { as: 'owner' })).status, 400);
+  assert.equal((await s.post('/api/staff/sellers/ravi/size', { size: 'medium' }, { as: 'ravi' })).status, 404, 'only the owner, from the admin portal');
+  const sized = await s.post('/api/staff/sellers/ravi/size', { size: 'medium' }, { as: 'owner' });
+  assert.equal(sized.status, 200);
+  assert.deepEqual([sized.data.users.find(u => u.user === 'ravi').fee.amount, sized.data.users.find(u => u.user === 'ravi').fee.sizeLabel], [2500, 'Medium']);
+  assert.match((await s.post('/api/seller/products', oil(), { as: 'ravi' })).data.error, /₹2,500 registration fee/);
   const { payment } = (await s.post('/api/seller/fee/pay', {}, { as: 'ravi' })).data;
-  assert.equal(payment.amountPaise, 500000);
+  assert.equal(payment.amountPaise, 250000);
   const forged = await s.post('/api/seller/fee/verify', { razorpay_order_id: payment.orderId, razorpay_payment_id: 'pay_x', razorpay_signature: 'bad' }, { as: 'ravi' });
   assert.equal(forged.status, 400, 'a made-up payment is refused');
   const signed = (await s.post('/api/mock/pay', { orderId: payment.orderId }, { site: 'vendor' })).data;
   const paid = await s.post('/api/seller/fee/verify', signed, { as: 'ravi' });
   assert.equal(paid.status, 200);
-  assert.deepEqual([paid.data.fee.status, paid.data.fee.amount, paid.data.fee.via], ['paid', 5000, 'checkout']);
+  assert.deepEqual([paid.data.fee.status, paid.data.fee.amount, paid.data.fee.via], ['paid', 2500, 'checkout']);
   assert.equal((await s.post('/api/seller/fee/pay', {}, { as: 'ravi' })).status, 409, 'not twice');
 
   // A photo is required.
@@ -213,7 +224,7 @@ test('the shop carries the seller page and the seller portal, so the footer link
   assert.equal(page.status, 200);
   assert.match(page.text, /Sell your products on Kripfresh/);
   assert.match(page.text, /href="\/seller\/portal\/#signup"/);
-  assert.deepEqual((await s.call('GET', '/api/seller/info', undefined, { site: 'shop' })).data, { fee: 5000, commission: { lowPct: 0, limit: 100, highPct: 0, none: true, range: '0%', rule: 'no commission' }, onlinePayment: true });
+  assert.deepEqual((await s.call('GET', '/api/seller/info', undefined, { site: 'shop' })).data, { fees: { small: 1000, medium: 2500, large: 5000 }, commission: { lowPct: 0, limit: 100, highPct: 0, none: true, range: '0%', rule: 'no commission' }, onlinePayment: true });
 
   const redirect = await fetch(s.base + '/seller/portal', { redirect: 'manual' });
   assert.equal(redirect.status, 301);
@@ -232,6 +243,8 @@ test('the shop carries the seller page and the seller portal, so the footer link
   };
   const made = await post('/api/seller/signup', signup());
   assert.equal(made.status, 201, JSON.stringify(made.data));
+  await s.login('owner');
+  await s.post('/api/staff/sellers/ravi/size', { size: 'small' }, { as: 'owner' });
   const pay = await post('/api/seller/fee/pay', {}, made.cookie);
   const signed = await post('/api/mock/pay', { orderId: pay.data.payment.orderId });
   assert.equal((await post('/api/seller/fee/verify', signed.data, made.cookie)).data.fee.status, 'paid');
@@ -296,36 +309,56 @@ test('seller account: dashboard, profile and payout details, earnings with no co
   assert.equal((await s.call('POST', '/api/staff/login', { username: 'ravi', password: 'new-pass-123' }, { as: 'ravi2' })).status, 200);
 });
 
-test('registration fee: the admin can mark it paid or waive it, the webhook confirms it, and the admin sets the amount', async t => {
+test('registration fee: set by store size; the admin can mark it paid or waive it, the webhook confirms it, and the admin sets the amounts', async t => {
   const s = await startServer();
   t.after(() => s.close());
   await s.login('owner');
   for (const u of ['meena', 'kumar', 'devi']) {
     assert.equal((await s.call('POST', '/api/seller/signup', signup({ username: u }), { as: u })).status, 201);
   }
-  // Paid at the shop, recorded by the admin.
+  // Paid at the shop, recorded by the admin, once the size (and so the amount) is known.
+  assert.match((await s.post('/api/staff/sellers/meena/fee', { status: 'paid' }, { as: 'owner' })).data.error, /store size first/);
+  await s.post('/api/staff/sellers/meena/size', { size: 'small' }, { as: 'owner' });
   const r1 = await s.post('/api/staff/sellers/meena/fee', { status: 'paid', note: 'Cash' }, { as: 'owner' });
   assert.equal(r1.status, 200);
-  assert.equal(r1.data.users.find(u => u.user === 'meena').fee.via, 'admin');
+  assert.deepEqual([r1.data.users.find(u => u.user === 'meena').fee.via, r1.data.users.find(u => u.user === 'meena').fee.amount], ['admin', 1000]);
+  // A paid fee stays as it is when the size changes later.
+  const resized = await s.post('/api/staff/sellers/meena/size', { size: 'large' }, { as: 'owner' });
+  assert.deepEqual([resized.data.users.find(u => u.user === 'meena').fee.status, resized.data.users.find(u => u.user === 'meena').fee.amount], ['paid', 1000]);
   assert.equal((await s.post('/api/seller/products', oil(), { as: 'meena' })).status, 201);
   // Waived.
   await s.post('/api/staff/sellers/kumar/fee', { status: 'waived' }, { as: 'owner' });
   assert.equal((await s.post('/api/seller/products', oil(), { as: 'kumar' })).status, 201);
   assert.equal((await s.post('/api/staff/sellers/kumar/fee', { status: 'free' }, { as: 'owner' })).status, 400);
   // Paid online, confirmed by Razorpay's webhook only (the seller closed the page).
+  await s.post('/api/staff/sellers/devi/size', { size: 'large' }, { as: 'owner' });
   const { payment } = (await s.post('/api/seller/fee/pay', {}, { as: 'devi' })).data;
+  assert.equal(payment.amountPaise, 500000);
   const hook = JSON.stringify({ event: 'payment.captured', payload: { payment: { entity: { id: 'pay_hook1', order_id: payment.orderId } } } });
   const sig = s.app.payments.sign(hook);
   const res = await s.call('POST', '/api/webhooks/razorpay', hook, { site: 'shop', headers: { 'content-type': 'application/json', 'x-razorpay-signature': sig } });
   assert.deepEqual(res.data, { ok: true, matched: true, seller: 'devi' });
   assert.equal((await s.get('/api/staff/me', { as: 'devi' })).data.fee.status, 'paid');
 
-  // The admin changes the fee; 0 makes registration free.
-  assert.equal((await s.put('/api/staff/settings', { sellerFee: -5 }, { as: 'owner' })).status, 400);
-  assert.equal((await s.put('/api/staff/settings', { sellerFee: 0 }, { as: 'owner' })).status, 200);
-  assert.equal((await s.call('GET', '/api/seller/info', undefined, { site: 'shop' })).data.fee, 0);
+  // A payment started before the size changed does not count once it has changed.
+  assert.equal((await s.call('POST', '/api/seller/signup', signup({ username: 'selvi' }), { as: 'selvi' })).status, 201);
+  await s.post('/api/staff/sellers/selvi/size', { size: 'small' }, { as: 'owner' });
+  const old = (await s.post('/api/seller/fee/pay', {}, { as: 'selvi' })).data.payment;
+  await s.post('/api/staff/sellers/selvi/size', { size: 'large' }, { as: 'owner' });
+  const oldHook = JSON.stringify({ event: 'payment.captured', payload: { payment: { entity: { id: 'pay_old', order_id: old.orderId } } } });
+  await s.call('POST', '/api/webhooks/razorpay', oldHook, { site: 'shop', headers: { 'content-type': 'application/json', 'x-razorpay-signature': s.app.payments.sign(oldHook) } });
+  assert.deepEqual([(await s.get('/api/staff/me', { as: 'selvi' })).data.fee.status, (await s.get('/api/staff/me', { as: 'selvi' })).data.fee.amount], ['due', 5000]);
+
+  // The admin changes the fees; 0 makes a size free.
+  assert.equal((await s.put('/api/staff/settings', { sellerFees: { small: -5 } }, { as: 'owner' })).status, 400);
+  const saved = await s.put('/api/staff/settings', { sellerFees: { small: 0, medium: 3000 } }, { as: 'owner' });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.data.settings.sellerFees, { small: 0, medium: 3000, large: 5000 });
+  assert.deepEqual((await s.call('GET', '/api/seller/info', undefined, { site: 'shop' })).data.fees, { small: 0, medium: 3000, large: 5000 });
   const free = await s.call('POST', '/api/seller/signup', signup({ username: 'anbu' }), { as: 'anbu' });
-  assert.equal(free.data.fee.status, 'waived');
+  assert.equal(free.data.fee.status, 'due');
+  const anbu = (await s.post('/api/staff/sellers/anbu/size', { size: 'small' }, { as: 'owner' })).data.users.find(u => u.user === 'anbu');
+  assert.equal(anbu.fee.status, 'waived', 'a free size needs no payment');
   assert.equal((await s.post('/api/seller/products', oil(), { as: 'anbu' })).status, 201);
 });
 

@@ -73,12 +73,9 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   const mps = createMpsFeed({ config, store, catalog, fetchImpl, log, onChange: () => freshProducts(true) });
 
   let cachedSettings = null;
-  // The seller registration fee went from ₹1,000 to ₹5,000. A saved ₹1,000 from before that change counts
-  // as ₹5,000 until the owner saves the settings again (feeV2 marks a fee chosen after the change).
-  const withFee = s => (s && !s.feeV2 && (s.sellerFee === 1000 || !Number.isInteger(s.sellerFee)) ? { ...s, sellerFee: 5000 } : s);
   async function settings() {
     if (cachedSettings && Date.now() - cachedSettings.at < SETTINGS_FRESH_MS) return cachedSettings.value;
-    const value = withFee(await store.getSettings());
+    const value = await store.getSettings();
     cachedSettings = { at: Date.now(), value };
     return value;
   }
@@ -792,7 +789,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       const user = ev.orderId ? await store.getFlag(`fee:${ev.orderId}`) : null;
       const r = user ? await store.getStaff(user) : null;
       if (!r) return { ok: true, matched: false };
-      const amountOk = ev.amountPaise === undefined || r.fee?.amountPaise === undefined || ev.amountPaise === r.fee.amountPaise;
+      const amountOk = r.fee?.gatewayOrderId === ev.orderId && (ev.amountPaise === undefined || r.fee?.amountPaise === undefined || ev.amountPaise === r.fee.amountPaise);
       if (ev.status === 'paid' && amountOk && markFeePaid(r, ev.paymentId, 'webhook')) await store.putStaff(user, r);
       return { ok: true, matched: true, seller: user };
     }
@@ -866,7 +863,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   const whoAmI = async (staff, site) => {
     const rec = await store.getStaff(staff.user);
     const r = staff.role === ROLES.seller ? rec : null;
-    return { user: staff.user, role: staff.role, portal: site, ...adminSelf(rec), ...riderSelf(rec), ...(r ? { shopName: r.shopName, fee: feeView(r, feeOfSettings(await settings())),
+    return { user: staff.user, role: staff.role, portal: site, ...adminSelf(rec), ...riderSelf(rec), ...(r ? { shopName: r.shopName, fee: feeView(r, await settings()),
       status: sellerStatus(r), statusNote: r.statusNote || '' } : {}) };
   };
   route('GET', '/api/staff/me', ({ staff, site }) => whoAmI(staff, site), { staff: 'all' });
@@ -877,13 +874,22 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }, { sites: ['admin', 'vendor', 'rider'] });
 
   // ---------- sellers: sign-up with a one-time registration fee, own products, own part of each order ----------
-  const feeOfSettings = s => (Number.isInteger(withFee(s).sellerFee) ? withFee(s).sellerFee : 5000);
+  // The registration fee depends on the store's size, which the owner sets in Sellers after checking the store.
+  const STORE_SIZES = { small: 'Small', medium: 'Medium', large: 'Large' };
+  const sizeFeesOf = s => ({ small: 1000, medium: 2500, large: 5000, ...(s?.sellerFees || {}) });
+  /** What this store pays: the fee for its size, or the amount it was given before sizes existed, or null (not set yet). */
+  const feeFor = (r, s) => (STORE_SIZES[r?.size] ? sizeFeesOf(s)[r.size] : Number.isInteger(r?.fee?.amount) ? r.fee.amount : null);
   const feeSettled = r => ['paid', 'waived'].includes(r?.fee?.status);
   const rupees = n => '₹' + Number(n).toLocaleString('en-IN');
+  const feeNeeded = (r, s) => (feeFor(r, s) !== null
+    ? `Pay the one-time ${rupees(feeFor(r, s))} registration fee to start listing products`
+    : 'Kripfresh sets your registration fee after checking your store. You can list products once it is paid.');
 
-  // What the seller page in the shop shows: the fee and the commission.
-  route('GET', '/api/seller/info', async () => ({ fee: feeOfSettings(await settings()), commission: commissionText(commissionOf(await settings())), onlinePayment: Boolean(payments) }),
-    { sites: ['shop', 'vendor'] });
+  // What the seller page in the shop shows: the fees by store size and the commission.
+  route('GET', '/api/seller/info', async () => {
+    const s = await settings();
+    return { fees: sizeFeesOf(s), commission: commissionText(commissionOf(s)), onlinePayment: Boolean(payments) };
+  }, { sites: ['shop', 'vendor'] });
 
   route('POST', '/api/seller/signup', async ({ body, ip, res, site }) => {
     const shopName = String(body.shopName || '').trim().replace(/\s+/g, ' ');
@@ -901,17 +907,16 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (body.agree !== true) throw new HttpError(400, 'Please accept the seller terms');
     // Counted once the form is filled in correctly, so typing mistakes never lock anyone out.
     if (!await limits.hit('signup', ip)) throw new HttpError(429, 'Too many sign-ups from this connection, please wait a few minutes');
-    const amount = feeOfSettings(await settings());
     const now = new Date().toISOString();
     const made = await store.addStaff(user, {
       role: ROLES.seller, shopName, name, phone, email, ...hashPassword(password), createdAt: now, status: 'pending',
-      fee: amount > 0 ? { status: 'due', amount } : { status: 'waived', amount: 0, at: now, note: 'Free registration' },
+      fee: { status: 'due' }, // the amount is set with the store size
       payouts: [],
     });
     if (!made) throw new HttpError(409, 'That username is already taken');
     const token = await sessions.start(user, ROLES.seller, site);
     res.setHeader('Set-Cookie', cookie(PORTALS[site].cookie, token, { maxAge: sessions.maxAgeSeconds, secure: config.cookieSecure }));
-    return [201, { user, role: ROLES.seller, portal: site, shopName, fee: (await store.getStaff(user)).fee, status: 'pending', statusNote: '' }];
+    return [201, { user, role: ROLES.seller, portal: site, shopName, fee: feeView(await store.getStaff(user), await settings()), status: 'pending', statusNote: '' }];
   }, { sites: ['vendor'] });
 
   async function sellerRecord(user) {
@@ -919,14 +924,16 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (!r || r.role !== ROLES.seller) throw new HttpError(404, 'No such seller');
     return r;
   }
-  const feeView = (r, amount) => ({ ...(r.fee || { status: 'due' }), amount: feeSettled(r) ? r.fee.amount : amount });
+  const feeView = (r, s) => ({ ...(r.fee || { status: 'due' }), amount: feeSettled(r) ? r.fee.amount : feeFor(r, s),
+    size: STORE_SIZES[r.size] ? r.size : null, sizeLabel: STORE_SIZES[r.size] || null, sizeFees: sizeFeesOf(s) });
 
   // Registration fee: paid online (Cashfree or Razorpay), confirmed with the gateway or by its webhook.
   route('POST', '/api/seller/fee/pay', async ({ staff, req }) => {
     const r = await sellerRecord(staff.user);
     if (feeSettled(r)) throw new HttpError(409, 'Your registration fee is already paid');
+    const amount = feeFor(r, await settings());
+    if (amount === null) throw new HttpError(409, 'Kripfresh will check your store and set your registration fee by store size. You can pay here once it is set.');
     if (!payments) throw new HttpError(409, 'Online payment is not switched on yet. Please pay the shop directly; the admin will then activate your account.');
-    const amount = feeOfSettings(await settings());
     const origin = httpsOrigin(req);
     const gw = await payments.createOrder({ amountPaise: amount * 100, receipt: `fee-${staff.user}`.slice(0, 40),
       notes: { seller: staff.user, type: 'seller registration' },
@@ -965,11 +972,27 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const r = await sellerRecord(params.user);
     const status = String(body.status || '');
     if (!['paid', 'waived', 'due'].includes(status)) throw new HttpError(400, 'Choose paid, waived or due');
-    const amount = feeOfSettings(await settings());
+    const amount = feeFor(r, await settings());
+    if (status === 'paid' && !(amount > 0)) throw new HttpError(400, 'Set the store size first, so the fee amount is known');
     const note = String(body.note || '').trim().slice(0, 120);
-    r.fee = status === 'due' ? { status, amount }
-      : { ...(r.fee || {}), status, amount: status === 'waived' ? 0 : (r.fee?.amount || amount), at: new Date().toISOString(), by: staff.user,
+    r.fee = status === 'due' ? { status, ...(amount !== null ? { amount } : {}) }
+      : { ...(r.fee || {}), status, amount: status === 'waived' ? 0 : amount, at: new Date().toISOString(), by: staff.user,
         via: status === 'paid' ? 'admin' : undefined, paidAt: status === 'paid' ? new Date().toISOString() : undefined, note };
+    await store.putStaff(params.user, r);
+    return { users: await accounts() };
+  }, { staff: 'owner' });
+
+  // The owner checks the store and sets its size; an unpaid fee follows the size. A paid fee is never changed.
+  route('POST', '/api/staff/sellers/:user/size', async ({ params, body, staff }) => {
+    const r = await sellerRecord(params.user);
+    const size = String(body.size || '');
+    if (!STORE_SIZES[size]) throw new HttpError(400, 'Choose small, medium or large');
+    r.size = size;
+    if (!feeSettled(r)) {
+      const amount = sizeFeesOf(await settings())[size];
+      r.fee = amount > 0 ? { status: 'due', amount }
+        : { status: 'waived', amount: 0, at: new Date().toISOString(), by: staff.user, note: `Free for ${STORE_SIZES[size].toLowerCase()} stores` };
+    }
     await store.putStaff(params.user, r);
     return { users: await accounts() };
   }, { staff: 'owner' });
@@ -1148,9 +1171,8 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const today = new Date().toISOString().slice(0, 10);
     const month = today.slice(0, 7);
     const mySum = o => o.items.filter(i => i.seller === staff.user).reduce((s, i) => s + i.total, 0);
-    const fee = feeOfSettings(await settings());
     return {
-      account: accountView(r), fee: feeView(r, fee), onlinePayment: Boolean(payments),
+      account: accountView(r), fee: feeView(r, await settings()), onlinePayment: Boolean(payments),
       money: moneyOf(r, (await sellerSales())[staff.user]),
       stats: {
         products: mine.length, live: mine.filter(p => p.inStock).length, outOfStock: mine.filter(p => !p.inStock).length,
@@ -1449,7 +1471,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (!owner) {
       const rec = await store.getStaff(staff.user);
       if (['rejected', 'suspended'].includes(sellerStatus(rec))) throw new HttpError(403, 'Your seller account cannot list products. Please contact Kripfresh.');
-      if (!feeSettled(rec)) throw new HttpError(402, `Pay the one-time ${rupees(feeOfSettings(await settings()))} registration fee to start listing products`);
+      if (!feeSettled(rec)) throw new HttpError(402, feeNeeded(rec, await settings()));
     }
     const mine = (await store.listProducts()).filter(p => p.seller === seller).length;
     if (!owner && mine >= 2000) throw new HttpError(409, 'You can list up to 2,000 products');
@@ -1494,7 +1516,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   route('POST', '/api/seller/products/map', async ({ body, staff }) => {
     const rec = await store.getStaff(staff.user);
     if (['rejected', 'suspended'].includes(sellerStatus(rec))) throw new HttpError(403, 'Your seller account cannot list products. Please contact Kripfresh.');
-    if (!feeSettled(rec)) throw new HttpError(402, `Pay the one-time ${rupees(feeOfSettings(await settings()))} registration fee to start listing products`);
+    if (!feeSettled(rec)) throw new HttpError(402, feeNeeded(rec, await settings()));
     const key = String(body.key || '');
     const list = market.groups.get(key);
     if (!list) throw new HttpError(404, 'That product is no longer listed');
@@ -2083,12 +2105,16 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         pickup[k] = v;
       }
     }
-    let sellerFee = feeOfSettings(s);
-    if (body.sellerFee !== undefined && body.sellerFee !== '') {
-      sellerFee = Number(body.sellerFee);
-      if (!(Number.isInteger(sellerFee) && sellerFee >= 0 && sellerFee <= 100000)) throw new HttpError(400, 'The seller registration fee must be whole rupees, 0 to 1,00,000');
+    const sellerFees = sizeFeesOf(s);
+    for (const k of Object.keys(STORE_SIZES)) {
+      const v = body.sellerFees?.[k];
+      if (v === undefined || v === '') continue;
+      const n = Number(v);
+      if (!(Number.isInteger(n) && n >= 0 && n <= 100000)) throw new HttpError(400, `The ${STORE_SIZES[k].toLowerCase()} store fee must be whole rupees, 0 to 1,00,000`);
+      sellerFees[k] = n;
     }
-    const next = { ...s, pricing, pickup, sellerFee, feeV2: true };
+    const { sellerFee: _oldFee, feeV2: _oldV2, ...rest } = s;
+    const next = { ...rest, pricing, pickup, sellerFees };
     if (body.radiusKm !== undefined && body.radiusKm !== '') {
       const km = Number(body.radiusKm);
       if (!(km >= 0.5 && km <= 50)) throw new HttpError(400, 'The delivery radius must be 0.5 to 50 km');
@@ -2218,13 +2244,13 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const anySeller = Object.values(staffList).some(r => r.role === ROLES.seller);
     const sales = anySeller ? await sellerSales() : {};
     const perf = anySeller ? await storePerformance() : {};
-    const fee = feeOfSettings(await settings());
+    const s = await settings();
     return Object.entries(staffList)
       .filter(([, r]) => r.role !== ROLES.manager && r.role !== ROLES.rider) // the admin team and riders are listed on their own
       .map(([user, r]) => ({
         user, portal: r.role === ROLES.owner ? 'admin' : 'vendor', seller: r.role === ROLES.seller, createdAt: r.createdAt || null,
         ...(r.role === ROLES.seller ? { ...accountView(r), products: counts[user] || 0, listings: listingCounts[user] || { live: 0, review: 0, rejected: 0 },
-          fee: feeView(r, fee), status: sellerStatus(r), statusNote: r.statusNote || '',
+          fee: feeView(r, s), status: sellerStatus(r), statusNote: r.statusNote || '',
           money: moneyOf(r, sales[user]), payouts: (r.payouts || []).slice(0, 10),
           perf: perf[user] || null } : {}),
       }))

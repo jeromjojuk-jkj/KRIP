@@ -110,6 +110,8 @@ test('Cashfree webhook: signed notifications mark orders and seller fees paid; f
 
     // A seller's registration fee, paid through Cashfree and confirmed by the notification.
     assert.equal((await s.call('POST', '/api/seller/signup', { shopName: 'Ravi Stores', name: 'Ravi Kumar', phone: '98765 43210', username: 'ravi', password: 'ravi-pass-1', agree: true }, { as: 'ravi' })).status, 201);
+    await s.login('owner');
+    await s.post('/api/staff/sellers/ravi/size', { size: 'large' }, { as: 'owner' });
     const fee = (await s.post('/api/seller/fee/pay', {}, { as: 'ravi' })).data.payment;
     assert.deepEqual([fee.provider, fee.amountPaise, fee.sessionId], ['cashfree', 500000, `session_${fee.orderId}`]);
     assert.match(fee.orderId, /^fee-ravi_[0-9a-f]{10}$/);

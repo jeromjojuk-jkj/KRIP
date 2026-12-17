@@ -377,7 +377,7 @@ test('a seller registers from the seller page, pays the fee, adds a product with
   // The seller page, then registration inside the shop's own address (/seller/portal/).
   await page.goto(server.base + '/seller');
   await page.waitForSelector('.sp-hero');
-  assert.match(await page.innerText('.sp-hero'), /Sell your products on Kripfresh[\s\S]*₹5,000[\s\S]*100% of every sale/);
+  assert.match(await page.innerText('.sp-hero'), /Sell your products on Kripfresh[\s\S]*₹1,000 to ₹5,000[\s\S]*store size[\s\S]*100% of every sale/);
   await page.click('.sp-hero a[href="/seller/portal/#signup"]');
   await page.waitForSelector('#signupView:not([hidden])');
   await page.fill('#suShop', 'Meena Traders');
@@ -389,9 +389,19 @@ test('a seller registers from the seller page, pays the fee, adds a product with
   await page.waitForFunction(() => /terms/.test(document.querySelector('#suErr').textContent)); // the fee has to be agreed to
   await page.check('#suAgree');
   await page.click('#signupForm [type=submit]');
-  // Straight to payment (the test gateway here; Razorpay on the live site).
+  // No fee to pay until Kripfresh sets the store size.
+  await page.waitForSelector('.fee-card:visible');
+  assert.match(await page.innerText('.fee-card:visible'), /will be set soon[\s\S]*Small ₹1,000 · Medium ₹2,500 · Large ₹5,000/);
+  assert.equal(await page.locator('#payDialog[open]').count(), 0);
+  // The owner sets it as a medium store; the seller then pays (the test gateway here, Cashfree on the live site).
+  await server.login('owner');
+  assert.equal((await server.post('/api/staff/sellers/meena/size', { size: 'medium' }, { as: 'owner' })).status, 200);
+  await page.reload();
+  await page.waitForSelector('.fee-card:visible [data-pay-fee]');
+  assert.match(await page.innerText('.fee-card:visible'), /medium store of ₹2,500/);
+  await page.click('.fee-card:visible [data-pay-fee]');
   await page.waitForSelector('#payDialog[open]');
-  assert.equal(await page.textContent('#payAmount'), '₹5,000');
+  assert.equal(await page.textContent('#payAmount'), '₹2,500');
   await page.click('#payConfirm');
   await page.waitForSelector('#productsView:not([hidden]) .mp-empty');
   assert.equal(await page.locator('#staffNav [data-view]:visible').count(), 6, 'Home, Products, Orders, Riders, Earnings, Account');

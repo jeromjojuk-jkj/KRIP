@@ -761,7 +761,8 @@ if ($('#signupView')) {
       $('#suPass').value = '';
       history.replaceState(null, '', location.pathname);
       signedIn(r);
-      if (r.fee && !feeOk(r.fee)) payFee();
+      if (r.fee && !feeOk(r.fee) && feeSet(r.fee)) payFee();
+      else if (r.fee && !feeOk(r.fee)) toast(`Welcome, ${r.shopName}! Kripfresh will call you to confirm your store size and registration fee.`);
       else toast(`Welcome, ${r.shopName}! Add your first product.`);
     } catch (err) {
       $('#suErr').textContent = err.message;
@@ -1251,9 +1252,30 @@ if ($('#productsView')) {
   });
 }
 
+// Admin: set a store's size, which sets its registration fee.
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-size][data-user]');
+  if (!b || b.getAttribute('aria-pressed') === 'true') return;
+  const user = b.dataset.user;
+  const label = b.textContent.trim();
+  if (!window.confirm(`Set "${user}" as a ${label.split(' ')[0].toLowerCase()} store? Their registration fee becomes ${label.split(' ').slice(1).join(' ')}.`)) return;
+  b.disabled = true;
+  try {
+    const { users } = await api(`/api/staff/sellers/${encodeURIComponent(user)}/size`, { method: 'POST', body: { size: b.dataset.size } });
+    renderUsers(users);
+    toast(`Store size saved: ${label}`);
+  } catch (err) {
+    toast(err.message);
+    b.disabled = false;
+  }
+});
+
 // ---------- Sellers: registration fee, home, earnings, account ----------
 const feeOk = fee => ['paid', 'waived'].includes(fee?.status);
-const feeText = fee => inr(fee?.amount ?? 1000);
+const feeSet = fee => Number.isFinite(fee?.amount);
+const feeText = fee => (feeSet(fee) ? inr(fee.amount) : 'to be set');
+const SIZE_NAMES = { small: 'Small', medium: 'Medium', large: 'Large' };
+const sizeFeeList = fees => (fees ? Object.keys(SIZE_NAMES).map(k => `${SIZE_NAMES[k]} ${inr(fees[k])}`).join(' · ') : '');
 /** Waiting for approval, or not approved: shown to the seller on Home and in My products. */
 /** "Taking orders" switch: a paused store gets no new orders; customers are served by the next nearest store. */
 function pauseCard(a) {
@@ -1278,9 +1300,15 @@ function statusBanner() {
     <p>${me.statusNote ? `Reason: “${esc(me.statusNote)}”. ` : ''}Please contact Kripfresh if you have questions.</p></div></div>`;
 }
 function feeBanner() {
+  if (!feeSet(me.fee)) {
+    return `<div class="fee-card">
+      <div><h2>Your registration fee will be set soon</h2>
+        <p>Kripfresh checks your store and sets a one-time fee by store size: ${esc(sizeFeeList(me.fee?.sizeFees))}. You can pay here once it is set. No monthly charges, ${commShort()}.</p></div>
+    </div>`;
+  }
   return `<div class="fee-card">
       <div><h2>Complete your registration</h2>
-        <p>Pay the one-time registration fee of <b>${feeText(me.fee)}</b> to start listing products. No monthly charges, ${commShort()}.</p></div>
+        <p>Pay the one-time registration fee${me.fee.sizeLabel ? ` for a ${esc(me.fee.sizeLabel.toLowerCase())} store` : ''} of <b>${feeText(me.fee)}</b> to start listing products. No monthly charges, ${commShort()}.</p></div>
       <button type="button" class="btn btn-primary" data-pay-fee>Pay ${feeText(me.fee)} now</button>
     </div>`;
 }
@@ -1365,6 +1393,7 @@ async function feeReturned() {
 let paying = false;
 async function payFee() {
   if (paying) return;
+  if (me?.fee && !feeSet(me.fee)) return toast('Kripfresh will set your registration fee after checking your store. You can pay once it is set.');
   paying = true;
   try {
     const { payment } = await api('/api/seller/fee/pay', { method: 'POST', body: {} });
@@ -1451,7 +1480,7 @@ async function loadSellerHome() {
     ].join('');
     const pay = d.account.payout;
     const steps = [
-      [feeOk(d.fee), `Pay the registration fee (${feeText(d.fee)})`, 'shome', true],
+      [feeOk(d.fee), feeSet(d.fee) ? `Pay the registration fee (${feeText(d.fee)})` : 'Registration fee: Kripfresh sets it after checking your store', 'shome', true],
       [s.products > 0, 'Add your first product', 'products'],
       [Boolean(d.account.address && d.account.pin), 'Add your shop address', 'account'],
       [Boolean(pay.upi || (pay.account && pay.ifsc)), 'Add UPI or bank details for payouts', 'account'],
@@ -1545,7 +1574,8 @@ async function loadAccount() {
         <p class="muted small">${f.paidAt ? `Paid on ${fmtTime(f.paidAt)}` : ''}${f.paymentId && f.via !== 'admin' ? ` · Payment ID ${esc(f.paymentId)}` : ''}${f.via === 'admin' ? ' · Recorded by the shop' : ''}</p>
         <p class="muted small">Seller since ${fmtTime(a.createdAt)} · ${commShort()}</p>`
       : f.status === 'waived' ? `<p class="pay-ok">${icon('check', 'ic-xs')} Registration fee waived</p><p class="muted small">Seller since ${fmtTime(a.createdAt)}</p>`
-      : `<p class="pay-bad">Registration fee not paid yet: <b>${inr(f.amount)}</b></p><button type="button" class="btn btn-primary" data-pay-fee>Pay ${inr(f.amount)} now</button>`;
+      : !feeSet(f) ? `<p class="pay-bad">Registration fee not set yet</p><p class="muted small">Kripfresh checks your store and sets the fee by size: ${esc(sizeFeeList(f.sizeFees))}.</p>`
+      : `<p class="pay-bad">Registration fee not paid yet: <b>${inr(f.amount)}</b>${f.sizeLabel ? ` (${esc(f.sizeLabel.toLowerCase())} store)` : ''}</p><button type="button" class="btn btn-primary" data-pay-fee>Pay ${inr(f.amount)} now</button>`;
   } catch (err) {
     toast(err.message);
   }
@@ -1597,8 +1627,10 @@ if ($('#accountView')) {
 // Fee and commission shown on the sign-in and registration panels and in the portal (the admin can change them).
 if ($('#signupView')) {
   fetch('/api/seller/info').then(r => (r.ok ? r.json() : null)).then(info => {
-    if (!info || !Number.isFinite(info.fee)) return;
-    $$('[data-fee]').forEach(el => { el.textContent = inr(info.fee); });
+    if (!info?.fees) return;
+    const vals = Object.values(info.fees);
+    $$('[data-fee]').forEach(el => { el.textContent = `${inr(Math.min(...vals))} to ${inr(Math.max(...vals))}`; });
+    $$('[data-fee-list]').forEach(el => { el.textContent = sizeFeeList(info.fees); });
     applyCommission(info.commission);
   }).catch(() => {});
 }
@@ -2140,7 +2172,7 @@ function renderSellers() {
     b.setAttribute('aria-selected', String(b.dataset.sf === sellerFilter));
   }
   const list = sellersAll.filter(u => sellerMatches(u, sellerFilter));
-  const plan = f => (f.status === 'paid' ? `${inr(f.amount)} paid${f.test ? ' (test)' : ''}` : f.status === 'waived' ? 'Fee waived' : `<span class="due-text">${inr(f.amount)} due</span>`);
+  const plan = f => `${f.sizeLabel ? esc(f.sizeLabel) + ' · ' : ''}${f.status === 'paid' ? `${inr(f.amount)} paid${f.test ? ' (test)' : ''}` : f.status === 'waived' ? 'Fee waived' : Number.isFinite(f.amount) ? `<span class="due-text">${inr(f.amount)} due</span>` : '<span class="due-text">Set store size</span>'}`;
   const row = u => {
     const [label, tone] = SELLER_STATUS[u.status] || SELLER_STATUS.approved;
     const p = u.payout || {};
@@ -2170,6 +2202,9 @@ function renderSellers() {
           <p>${u.hours ? `Open ${esc(u.hours.open)} to ${esc(u.hours.close)}${u.openNow ? '' : ' · <b>closed now</b>'}` : 'No opening hours set (open all day)'}</p>
           <p>${perfText(u.perf)}</p>
           <p>Commission: ${u.commission ? `<b>${esc(u.commission.rule)}</b> (this store only)` : 'the shared rate'}</p>
+          <p class="sl-size">Store size and fee:
+            ${Object.keys(SIZE_NAMES).map(k => `<button type="button" class="btn btn-sm ${u.fee.size === k ? 'btn-primary' : 'btn-secondary'}" data-size="${k}" data-user="${esc(u.user)}"${u.fee.size === k ? ' aria-pressed="true"' : ''}>${SIZE_NAMES[k]} ${inr(u.fee.sizeFees[k])}</button>`).join(' ')}
+            ${u.fee.status === 'paid' ? '<span class="muted small">Fee already paid; changing the size does not charge again.</span>' : ''}</p>
           ${u.feed ? '<p class="sl-reason">Madhuram Pazhamudhir Solai products update on this account from their billing system.</p>' : ''}
           ${u.statusNote ? `<p class="sl-reason">Reason given: “${esc(u.statusNote)}”</p>` : ''}
         </div>
@@ -2184,7 +2219,7 @@ function renderSellers() {
           ${act('reset', u.autoMade ? 'Set password' : 'Reset password')}
           ${mpsOn && !u.feed && u.status === 'approved' ? act('mpslink', 'Give it the Madhuram Pazhamudhir Solai products') : ''}
           ${act('payout', 'Record payout', u.status === 'approved' ? 'btn-tint' : 'btn-secondary').replace('data-uact', `data-balance="${u.money.balance}" data-uact`)}
-          ${u.fee.status === 'due' ? act('feepaid', 'Mark fee paid', 'btn-tint') + act('waive', 'Waive fee') : ''}
+          ${u.fee.status === 'due' ? (Number.isFinite(u.fee.amount) ? act('feepaid', 'Mark fee paid', 'btn-tint') : '') + act('waive', 'Waive fee') : ''}
           <a class="btn btn-sm btn-secondary" href="tel:${esc(u.phone)}">Call</a>
           ${act('remove', 'Remove', 'btn-danger')}
         </div>
@@ -2452,7 +2487,7 @@ if (PORTAL === 'admin') {
         method: 'PUT',
         body: {
           pricing: { freeDeliveryThreshold: val('setFree'), storeFee: val('setStoreFee'), ratePerKm: val('setRate'), courierMinimum: val('setMin') },
-          sellerFee: val('setSellerFee'),
+          sellerFees: { small: val('setFeeSmall'), medium: val('setFeeMedium'), large: val('setFeeLarge') },
           radiusKm: val('setRadius'),
           acceptMins: val('setAccept'), slots: $('#setSlots').checked, minOrder: val('setMinOrder'),
           refunds: { hours: Number($('#setRefundHours').value || 48), to: $('#setRefundTo').value },
@@ -2501,7 +2536,8 @@ async function loadSettings() {
     $('#setStoreFee').value = s.pricing.storeFee ?? '';
     $('#setRate').value = s.pricing.ratePerKm ?? '';
     $('#setMin').value = s.pricing.courierMinimum ?? '';
-    $('#setSellerFee').value = Number.isInteger(s.sellerFee) ? s.sellerFee : 5000;
+    const fees = { small: 1000, medium: 2500, large: 5000, ...(s.sellerFees || {}) };
+    $('#setFeeSmall').value = fees.small; $('#setFeeMedium').value = fees.medium; $('#setFeeLarge').value = fees.large;
     $('#setRadius').value = s.radiusKm || 3;
     $('#setAccept').value = Number.isInteger(s.acceptMins) ? s.acceptMins : 5;
     $('#setSlots').checked = Boolean(s.slots);
