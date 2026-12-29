@@ -904,7 +904,7 @@
     banner: { show: 'ctBannerShow', kicker: 'ctBannerKicker', headline: 'ctBannerHeadline', sub: 'ctBannerSub', cta: 'ctBannerCta' },
     chip: { show: 'ctChipShow', label: 'ctChipLabel' },
     nav: { home: 'ctNavHome', cats: 'ctNavCats', fresh: 'ctNavFresh', offers: 'ctNavOffers', help: 'ctNavHelp' },
-    sections: { deals: 'ctSecDeals', explore: 'ctSecExplore', offers: 'ctSecOffers', steal: 'ctSecSteal', theme: 'ctSecTheme', categories: 'ctSecCategories', shelves: 'ctSecShelves' },
+    sections: { posters: 'ctSecPosters', deals: 'ctSecDeals', explore: 'ctSecExplore', offers: 'ctSecOffers', steal: 'ctSecSteal', theme: 'ctSecTheme', categories: 'ctSecCategories', shelves: 'ctSecShelves' },
     help: { title: 'ctHelpTitle', sub: 'ctHelpSub', showCall: 'ctHelpCall', showWhatsapp: 'ctHelpWhatsapp', showAsk: 'ctHelpAsk', askTitle: 'ctAskTitle', askSub: 'ctAskSub', askHint: 'ctAskHint',
       showSuggest: 'ctHelpSuggest', suggestTitle: 'ctSuggestTitle', suggestSub: 'ctSuggestSub', suggestHint: 'ctSuggestHint' },
   };

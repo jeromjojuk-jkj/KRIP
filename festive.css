@@ -92,8 +92,9 @@ html[data-season] .promo-strip:not([hidden]) + .hdr .fx-garland { top: 0; }
 .ss-objects .fx-p { position: relative; flex: 1 1 0; max-width: 22%; }
 .ss-karthigai .ss-objects .fx-p { max-width: none; }
 
-/* phones: a banner with a festive object keeps it simple: the object in front, one picture of fresh food behind it */
-@media (max-width: 1023.98px) {
+/* a narrow banner (a phone, or one of two posters side by side): a festive object keeps it simple: the object in
+   front, one picture of fresh food behind it. The banner sits in the home slider, so this follows its own width. */
+@container pst (max-width: 879.98px) {
   .has-side .ss-top { display: none; }
   .has-side .ss-side { right: 4%; bottom: 4%; height: 44%; max-width: 36%; }
   .has-side .banner-pics.n2 img:nth-child(1) { display: none; }
@@ -150,6 +151,9 @@ html[data-season] .promo-strip:not([hidden]) + .hdr .fx-garland { top: 0; }
 @media (min-width: 1024px) {
   html[data-season] .shop .hdr-in { padding-top: 26px; }
   html[data-season] .shop .hdr-top { padding-top: 0; }
+}
+/* a wide banner (alone on a computer screen) */
+@container pst (min-width: 880px) {
   .banner-season { min-height: 230px; }
   .banner-season .banner-big { font-size: 46px; max-width: 44%; }
   .banner-season.t-m .banner-big { font-size: 40px; max-width: 48%; }

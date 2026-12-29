@@ -517,6 +517,220 @@ if (!SEASON_PREVIEW) {
   if (seen?.on === todayIst() && seen.season) setSeason(seen.season);
 }
 
+// ---------- Posters: the slider at the top of the home page ----------
+// The festival's banner (or the admin's festival offer) comes first, then the admin's own banner (Shop text), then the
+// shop's posters, each one only when its category has products. A pastel panel with the logo tab, a big headline and a
+// button on the left; a picture scene behind a curved orange edge on the right.
+const pArrow = () => icon('arrow-left', 'ic-xs p-arrow'); // drawn flipped: it points right
+const pTab = dark => `<span class="p-tab" aria-hidden="true"><img src="assets/brand/${dark ? 'mark-white-64' : 'mark-64'}.png" alt="" width="64" height="64" draggable="false"><b>kripfresh</b></span>`;
+/** The category photos on a poster, placed by the poster's own CSS (.pp-1, .pp-2, .pp-3). */
+const pPics = (ids, set) => ids.map((id, k) => (deptById[id]?.img ? `<img class="p-pic pi-${set}-${k + 1}" src="${esc(deptById[id].img)}" alt="" decoding="async" draggable="false">` : '')).join('');
+/** An orange price tag that hangs and sways a little. */
+const pTag = html => `<span class="p-tag"><svg viewBox="0 0 150 84" aria-hidden="true"><path d="M150 0 C 132 6 116 16 112 30" fill="none" stroke="#7a4b1f" stroke-width="2.4"/><path d="M38 22 H138 a10 10 0 0 1 10 10 V74 a10 10 0 0 1 -10 10 H38 L8 53 Z" fill="#f47a1f"/><path d="M38 22 H138 a10 10 0 0 1 10 10 V40 C 110 34 70 40 38 22 Z" fill="#ff9a45" opacity=".55"/><circle cx="34" cy="53" r="6.5" fill="#fff8e6"/></svg><b>${html}</b></span>`;
+/** A paper grocery bag with the Kripfresh mark, groceries standing up out of it. */
+const pBag = ids => `<span class="p-bag">
+    <svg class="p-bag-back" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M13 0 H87 L92 14 H8 Z" fill="#8a5a2b"/></svg>
+    ${pPics(ids, 'bag')}
+    <svg class="p-bag-front" viewBox="0 0 100 100" aria-hidden="true">
+      <path d="M8 14 H92 L98 97 Q98 100 95 100 H5 Q2 100 2 97 Z" fill="#c98f52"/>
+      <path d="M8 14 H92 L92.6 22 H7.4 Z" fill="#b57a3f"/>
+      <path d="M60 14 L98 97 Q98 100 95 100 H78 Z" fill="#000" opacity=".08"/>
+      <path d="M31 14 C 31 -4 49 -4 49 14" fill="none" stroke="#7a4b1f" stroke-width="2.6"/>
+      <path d="M51 14 C 51 -4 69 -4 69 14" fill="none" stroke="#7a4b1f" stroke-width="2.6"/>
+      <circle cx="50" cy="54" r="13" fill="#fff" opacity=".94"/>
+      <image href="assets/brand/mark-64.png" x="41" y="45" width="18" height="18"/>
+      <text x="50" y="80" text-anchor="middle" font-family="Poppins, sans-serif" font-weight="800" font-size="8.5" fill="#fff" opacity=".95">kripfresh</text>
+    </svg>
+  </span>`;
+/** A shop front: a striped awning with groceries on the counter under it. */
+const pShop = ids => `<span class="p-shop">
+    <svg class="p-awning" viewBox="0 0 200 54" preserveAspectRatio="none" aria-hidden="true">
+      <rect x="0" y="0" width="200" height="8" fill="#0b3f1c"/>
+      ${Array.from({ length: 8 }, (_, k) => `<path d="M${k * 25} 8 H${k * 25 + 25} V38 A12.5 12.5 0 0 1 ${k * 25} 38 Z" fill="${k % 2 ? '#ffffff' : '#2bb24c'}"/>`).join('')}
+    </svg>
+    ${pPics(ids, 'shop')}
+    <span class="p-counter"></span>
+  </span>`;
+
+function posterHtml(p) {
+  return `<button type="button" class="poster p-${p.theme}${p.cls ? ` ${p.cls}` : ''}" ${p.go}${p.style ? ` style="${p.style}"` : ''}>
+    <span class="p-edge" aria-hidden="true"></span><span class="p-scene" aria-hidden="true"></span>
+    <span class="p-art" aria-hidden="true">${p.art || ''}</span>
+    <span class="p-top">${pTab(p.dark)}${p.kicker && p.kicker.length <= 26 ? `<span class="p-kick">${p.kicker}</span>` : ''}</span>
+    <span class="p-copy">
+      ${p.kicker && p.kicker.length > 26 ? `<span class="p-kick">${p.kicker}</span>` : ''}
+      <span class="p-head">${p.head}</span>
+      ${p.sub ? `<span class="p-sub">${p.sub}</span>` : ''}
+      ${p.small ? `<small class="p-small">${p.small}</small>` : ''}
+      ${p.cta ? `<span class="p-cta">${esc(p.cta)}${pArrow()}</span>` : ''}
+    </span>
+  </button>`;
+}
+
+/** The shop's posters, in order. The admin's banner first; the rest unless the admin switched them off (Shop text). */
+function posterList(mins) {
+  const has = id => byDept[id]?.length > 0;
+  const tx = TXT(), b = tx.banner, out = [];
+  if (b.show) {
+    const fresh = freshTab();
+    out.push(posterHtml({
+      theme: 'lime', cls: 'banner-fresh', go: fresh ? `data-tab="${fresh}"` : 'data-nav="cats"',
+      kicker: esc(b.kicker || (mins ? `Delivery in ${fmtEta(mins)}` : 'Delivered across Chennai')),
+      head: br(b.headline), sub: b.sub ? esc(b.sub) : '', cta: b.cta,
+      art: pPics(['fruits', 'exotics', 'veg'].filter(has), 'lime'),
+    }));
+  }
+  if (tx.sections.posters === false || !PRODUCTS.length) return out;
+  const free = CONFIG.freeDeliveryThreshold;
+  out.push(posterHtml({
+    theme: 'mint', go: 'data-nav="cats"', head: 'Groceries to<br>your door.',
+    sub: `${mins ? `In about ${fmtEta(mins)}` : 'Delivered'} from supermarkets near you.${free ? ` Free delivery over ${inr(free)}.` : ''}`,
+    cta: 'Order groceries', art: pBag(['dairy', 'veg', 'fruits'].filter(has).slice(0, 3)),
+  }));
+  if (has('staples') || has('masala')) {
+    const off = maxOff(PRODUCTS.filter(p => ['staples', 'masala', 'kitchen', 'packaged', 'breakfast'].includes(p.dept)));
+    out.push(posterHtml({
+      theme: 'cream', go: off >= 5 ? 'data-tab="offers"' : `data-tab="${has('staples') ? 'staples' : 'masala'}"`,
+      head: 'Good food.<br>Smart shop.', sub: 'Rice, atta, dal, oil and masala for the week.', cta: 'Shop essentials',
+      art: pPics(['staples', 'veg', 'masala'].filter(has), 'cream') + (off >= 5 ? pTag(`Up to<br>${off}% OFF`) : ''),
+    }));
+  }
+  if (has('dairy')) out.push(posterHtml({ theme: 'sky', go: 'data-tab="dairy"', head: 'Morning<br>essentials.', sub: 'Milk, curd, butter, paneer, bread and eggs.', cta: 'Shop dairy', art: pPics(['breakfast', 'dairy'].filter(has), 'sky') }));
+  if (has('exotics')) out.push(posterHtml({ theme: 'blush', go: 'data-tab="exotics"', head: 'Taste the<br>exotic.', sub: 'Avocado, kiwi, dragon fruit and berries.', cta: 'Shop exotics', art: pPics(['fruits', 'exotics'].filter(has), 'blush') }));
+  if (has('munchies') || has('drinks')) out.push(posterHtml({ theme: 'sun', go: `data-tab="${has('munchies') ? 'munchies' : 'drinks'}"`, head: 'Snack time,<br>sorted.', sub: 'Murukku, mixture, chips and cold drinks.', cta: 'Shop snacks', art: pPics(['drinks', 'munchies'].filter(has), 'sun') }));
+  if (has('pooja')) out.push(posterHtml({ theme: 'peach', go: 'data-tab="pooja"', head: 'Pooja<br>essentials.', sub: 'Agarbathi, camphor, kumkum, diyas and flowers.', cta: 'Shop pooja items', art: pPics(['pooja'], 'peach') }));
+  out.push(posterHtml({
+    theme: 'forest', dark: true, go: 'data-href="/seller"', head: 'Own a<br>supermarket?',
+    sub: 'Sell on Kripfresh and get orders from homes near your store.', cta: 'Register your store',
+    art: pShop(['staples', 'veg', 'fruits'].filter(has).slice(0, 3)),
+  }));
+  return out;
+}
+
+// The slider: one poster at a time on phones, two side by side from 720px. It loops, moves on every 5 seconds (the
+// green bar in the dots shows the time; it waits while the pointer is over it, while a finger holds it, while it is out
+// of sight, and when the customer's phone asks for less motion), and can be swiped or moved with the arrows and dots.
+let pstAt = 0;        // the poster shown first; kept when the slider is drawn again
+let pstStop = null;   // undoes the last slider's listeners
+const PST_WIDE = '(min-width: 720px)';
+function mountPosters(fb, slides) {
+  pstStop?.();
+  pstStop = null;
+  const n = slides.length;
+  fb.hidden = !n;
+  if (!n) { fb.innerHTML = ''; return; }
+  const C = n > 1 ? 2 : 0; // copies at each end, so the loop never shows a gap
+  pstAt = Math.min(pstAt, n - 1);
+  const copy = h => h.replace(/<button /, '<button tabindex="-1" ');
+  const ring = C ? [...slides.slice(-C).map(copy), ...slides, ...slides.slice(0, C).map(copy)] : slides;
+  fb.innerHTML = `<div class="posters${n === 1 ? ' is-one' : ''}" role="region" aria-roledescription="carousel" aria-label="Offers and highlights">
+    <div class="pst-stage">
+      <div class="pst-view"><div class="pst-track" style="--pos:${C + pstAt}">
+        ${ring.map((h, k) => { const real = k - C; const extra = real < 0 || real >= n;
+          return `<div class="pst-slide" ${extra ? 'aria-hidden="true"' : `role="group" aria-roledescription="slide" aria-label="${real + 1} of ${n}"`}>${h}</div>`; }).join('')}
+      </div></div>
+      ${C ? `<button type="button" class="pst-arrow prev" data-pst="-1" aria-label="Previous poster">${icon('chevron-left')}</button>
+      <button type="button" class="pst-arrow next" data-pst="1" aria-label="Next poster">${icon('chevron-right')}</button>` : ''}
+    </div>
+    ${C ? `<div class="pst-dots">${slides.map((_, k) => `<button type="button" class="pst-dot${k === pstAt ? ' on' : ''}" data-pst-to="${k}" aria-label="Poster ${k + 1}"><span><i></i></span></button>`).join('')}</div>` : ''}
+  </div>`;
+  if (C) pstStop = runPosters(fb.firstElementChild, n, C);
+}
+
+function runPosters(root, n, C) {
+  const track = root.querySelector('.pst-track');
+  const dots = [...root.querySelectorAll('.pst-dot')];
+  const wide = matchMedia(PST_WIDE);
+  const per = () => (wide.matches ? 2 : 1);
+  const real = k => ((k % n) + n) % n;
+  let i = pstAt, drag = null, swallow = 0;
+  const place = (k, glide) => {
+    track.classList.toggle('no-glide', !glide);
+    track.style.setProperty('--pos', C + k);
+    if (!glide) { void track.offsetWidth; track.classList.remove('no-glide'); }
+  };
+  const mark = () => {
+    pstAt = real(i);
+    dots.forEach((d, k) => { d.classList.toggle('on', k === pstAt); if (k === pstAt) d.setAttribute('aria-current', 'true'); else d.removeAttribute('aria-current'); });
+  };
+  const settle = () => { if (i < 0 || i >= n) { i = real(i); place(i, false); } };
+  const go = k => {
+    if (root.classList.contains('is-still')) return;
+    settle();
+    i = k;
+    place(i, true);
+    mark();
+    // no slide to wait for (less motion): leave a copy at once for the poster it copies
+    requestAnimationFrame(() => { if (!track.getAnimations().length) settle(); });
+  };
+  const still = () => { // two posters on a wide screen: both show, nothing moves
+    const on = n <= per();
+    root.classList.toggle('is-still', on);
+    if (on) { i = 0; place(0, false); mark(); }
+  };
+  still();
+  wide.addEventListener('change', still);
+  track.addEventListener('transitionend', e => { if (e.target === track && e.propertyName === 'transform') settle(); });
+  // the green bar in the active dot fills in 5 seconds; when it is full, the next poster comes in
+  root.querySelector('.pst-dots').addEventListener('animationend', e => { if (e.target.closest('.pst-dot.on')) go(i + 1); });
+  root.addEventListener('click', e => { if (Date.now() < swallow) { e.preventDefault(); e.stopPropagation(); } }, true);
+  root.addEventListener('click', e => {
+    const b = e.target.closest('[data-pst], [data-pst-to]');
+    if (!b) return;
+    if (b.dataset.pst) go(i + Number(b.dataset.pst));
+    else go(Number(b.dataset.pstTo));
+  });
+  root.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    go(i + (e.key === 'ArrowRight' ? 1 : -1));
+  });
+  // a poster reached with the Tab key comes into view
+  track.addEventListener('focusin', e => {
+    const k = [...track.children].indexOf(e.target.closest('.pst-slide')) - C;
+    if (k >= 0 && k < n && (k < real(i) || k >= real(i) + per())) go(k);
+  });
+  // swipe (and drag with a mouse)
+  track.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), on: false };
+  });
+  track.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.on) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
+      if (Math.abs(dx) < 8 || root.classList.contains('is-still')) return;
+      drag.on = true;
+      settle();
+      track.setPointerCapture(e.pointerId);
+      track.classList.add('no-glide');
+      root.classList.add('is-held');
+    }
+    track.style.setProperty('--drag', `${dx}px`);
+  });
+  const release = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag;
+    drag = null;
+    if (!d.on) return;
+    const dx = e.clientX - d.x;
+    const w = track.firstElementChild.getBoundingClientRect().width;
+    const fast = Math.abs(dx) / Math.max(1, performance.now() - d.t) > 0.45;
+    track.classList.remove('no-glide');
+    track.style.setProperty('--drag', '0px');
+    root.classList.remove('is-held');
+    swallow = Date.now() + 350;
+    go(i + (Math.abs(dx) > w * 0.16 || (fast && Math.abs(dx) > 24) ? (dx < 0 ? 1 : -1) : 0));
+  };
+  track.addEventListener('pointerup', release);
+  track.addEventListener('pointercancel', release);
+  // nothing moves while the slider is out of sight
+  const seen = new IntersectionObserver(([en]) => root.classList.toggle('is-away', !en.isIntersecting));
+  seen.observe(root);
+  return () => { seen.disconnect(); wide.removeEventListener('change', still); };
+}
+
 function renderPromos() {
   const sf = CONFIG.storefront || {};
   const f = CONFIG.festival;
@@ -526,34 +740,25 @@ function renderPromos() {
   const fb = $('#festBlock');
   const mins = area ? etaMins() : null;
   const offerSmall = f ? `Taken off at checkout automatically${f.minOrder ? ` on orders of ${inr(f.minOrder)} or more` : ''}${f.maxDiscount ? `, up to ${inr(f.maxDiscount)}` : ''}${f.endsOn ? `. Ends ${new Date(f.endsOn + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}.` : '';
+  const slides = [];
   if (SEASON && window.KripFestive) {
     const lead = window.KripFestive.tabs(SEASON.id).find(id => deptById[id] && byDept[id].length) || freshTab();
-    fb.innerHTML = window.KripFestive.banner(SEASON, {
+    slides.push(window.KripFestive.banner(SEASON, {
       kicker: mins ? `Delivery in ${fmtEta(mins)}` : 'Delivered across Chennai',
       tabAttr: f ? 'data-tab="offers"' : lead ? `data-tab="${esc(lead)}"` : 'data-nav="cats"',
       pics: ['veg', 'fruits', 'dairy'].map(id => deptById[id]?.img).filter(Boolean),
       cta: f ? 'See offers' : 'Shop now',
       offer: f ? { name: f.name, big: `FLAT ${f.pct}% OFF`, sub: f.banner || `${f.pct}% off every order`, small: offerSmall } : null,
-    });
+    }));
   } else if (f) {
-    fb.innerHTML = `<button type="button" class="banner banner-fest" data-tab="offers" style="--fc:${esc(f.color || '#e8590c')}">
-      <span class="banner-kicker">${esc(f.name)}</span>
-      <span class="banner-big">FLAT ${f.pct}% OFF</span>
-      <span class="banner-sub">${esc(f.banner || `${f.pct}% off every order`)}</span>
-      <small>${offerSmall}</small>
-    </button>`;
-  } else {
-    const pics = ['veg', 'fruits', 'dairy'].map(id => deptById[id]).filter(d => d && byDept[d.id].length).slice(0, 3);
-    const fresh = freshTab();
-    const b = TXT().banner;
-    fb.innerHTML = b.show ? `<button type="button" class="banner banner-fresh" ${fresh ? `data-tab="${fresh}"` : 'data-nav="cats"'}>
-      <span class="banner-kicker">${b.kicker ? esc(b.kicker) : mins ? `Delivery in ${fmtEta(mins)}` : 'Delivered across Chennai'}</span>
-      <span class="banner-big">${br(b.headline)}</span>
-      ${b.sub ? `<span class="banner-sub">${esc(b.sub)}</span>` : ''}
-      ${b.cta ? `<span class="banner-cta">${esc(b.cta)} ${icon('chevron-right', 'ic-xs')}</span>` : ''}
-      <span class="banner-pics">${pics.map(d => `<img src="${esc(d.img)}" alt="" decoding="async">`).join('')}</span>
-    </button>` : '';
+    slides.push(posterHtml({
+      theme: 'offer', cls: 'banner-fest', go: 'data-tab="offers"', style: `--oc:${esc(f.color || '#e8590c')}`,
+      kicker: esc(f.name), head: `FLAT ${f.pct}%<br>OFF`, sub: esc(f.banner || `${f.pct}% off every order`), small: esc(offerSmall),
+      cta: 'See offers', art: pPics(['munchies', 'staples', 'fruits'].filter(id => byDept[id]?.length).slice(0, 2), 'offer') + pTag(`${f.pct}%<small>OFF</small>`),
+    }));
   }
+  slides.push(...posterList(mins));
+  mountPosters(fb, slides);
   // the chip at the right of the search box: the fresh store (fruits and vegetables)
   const fresh = freshTab();
   const tx = TXT();

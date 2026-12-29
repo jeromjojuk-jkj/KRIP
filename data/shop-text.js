@@ -14,7 +14,7 @@
     },
     chip: { show: true, label: 'Fresh\nstore' },
     nav: { home: 'Home', cats: 'Categories', fresh: 'Fresh', offers: 'Deals', help: 'Help' },
-    sections: { deals: true, explore: true, offers: true, steal: true, theme: true, categories: true, shelves: true },
+    sections: { posters: true, deals: true, explore: true, offers: true, steal: true, theme: true, categories: true, shelves: true },
     help: {
       title: 'How can we help you?',
       sub: '', // blank: the shop's name and opening hours
