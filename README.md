@@ -55,7 +55,7 @@ There are no npm dependencies and no build step. The storefront is green and whi
 - **Out of stock:** items the shop marks out of stock show "Out of stock" instead of ADD, and orders with them are refused with a clear message
 - **Delivery instructions and change for cash:** at checkout the customer can choose "Call when you arrive", "Leave at the door", "Leave with security" or "Don't ring the bell", add a short note for the rider, and (cash on delivery) say which note they will pay with. The portals show it on the order, including how much change the rider should carry.
 - **Home posters:** a slider at the top of the home page. One poster at a time on phones, two side by side on computers. It moves on every 5 seconds (a green bar in the dots shows the time), waits while the pointer is over it or a finger holds it, and stays still when the phone asks for less motion. Customers can swipe, or use the arrows and dots; it loops from the last poster to the first. The order: the festival's poster (or a festival offer), the owner's banner from **Shop text**, then the shop's own posters, each shown only when its category has products: Groceries to your door, Good food. Smart shop. (with an "Up to x% off" tag when there are deals), Morning essentials (dairy), Taste the exotic, Snack time, Pooja essentials, and Own a supermarket? (opens the seller sign-up). **Shop text → Home page sections → More posters** turns the shop's own posters off. The pictures are the category photos; no other shop's name or logo is used.
-- **Festival look:** around each festival the shop dresses up by itself: a festival banner, a garland along the top and a few gentle animations; outside festivals it is the plain fresh look. See [Festival look](#festival-look).
+- **Festival look:** around each festival the shop dresses up by itself: a festival banner with a few gentle animations; outside festivals it is the plain fresh look. See [Festival look](#festival-look).
 - **Admin portal and seller portal:** separate links with separate sign-ins; see [Admin portal and seller portal](#admin-portal-and-seller-portal)
 - **Phones:** a floating "View cart" button at the bottom of the screen
 
@@ -76,7 +76,7 @@ The shop changes its look by the date (India time), with no work from the owner:
 | Navaratri & Ayudha Pooja | the nine nights, Ayudha Pooja and Vijayadasami, each with its own greeting |
 | Deepavali | the four days before, the day and the day after |
 
-- **What changes:** the home banner (festival picture, greeting and one line about what to buy, keeping the fresh fruit and vegetables), a garland or string of lights along the top, the bottom bar's colour, and a few slow animations on the banner (swinging decorations, lamps' glow). Nothing falls down the page and there are no confetti poppers.
+- **What changes:** the home banner (festival picture, greeting and one line about what to buy, keeping the fresh fruit and vegetables), the bottom bar's colour, and a few slow animations on the banner (swinging decorations, lamps' glow). Nothing falls down the page and there are no confetti poppers.
 - **No festival, no theme:** outside these dates the shop has its normal fresh look and the owner's own banner from **Shop text**.
 - **Calm by design:** the animations stop for anyone whose phone or computer asks for reduced motion, and they never cover buttons or prices.
 - **Moving festivals** (Pongal, Holi, Ramzan, Navaratri, Deepavali and others) use a list of dates up to 2030. For a year that is not listed, or if a date is wrong, the owner picks the date in the admin.
@@ -435,7 +435,7 @@ Browser tests run the whole journey against the server:
 - Cashfree's pop-up: paid, declined, closed and paid again, and coming back from a bank's full payment page
 - the admin's announcement, festival banner and offer tile in the shop, and a coupon applied at checkout
 - the home posters: autoplay, no autoplay for reduced motion, swipe, arrows and dots, the loop from last to first, a poster opening its category, and the More posters switch
-- the festival look: the garland and greeting, no animation for reduced motion, a festival offer on the festival banner, the plain look when turned off, and the preview link
+- the festival look: the greeting, no lights along the top, no animation for reduced motion, a festival offer on the festival banner, the plain look when turned off, and the preview link
 - the owner's free-delivery setting reaching the cart
 - the admin portal adding a vendor account, and that vendor marking stock that the shop then follows
 - area search when location is off

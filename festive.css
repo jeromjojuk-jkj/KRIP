@@ -7,7 +7,6 @@
 }
 .fx-gu { flex: none; display: block; }
 .fx-gu svg { display: block; width: 100%; height: auto; overflow: visible; }
-html[data-season] .shop .hdr-top { padding-top: 30px; }
 html[data-season] .promo-strip:not([hidden]) + .hdr .fx-garland { top: 0; }
 
 .fx-k-lights .fx-bulb-glow { animation: fxTwinkle 2.6s ease-in-out infinite; animation-delay: calc(var(--i) * -.43s); }
@@ -148,10 +147,6 @@ html[data-season] .promo-strip:not([hidden]) + .hdr .fx-garland { top: 0; }
 /* the festival's own "specials" block */
 .shop .theme.theme-season { background: radial-gradient(60% 80% at 0% 0%, rgba(255, 255, 255, .14), transparent 60%), linear-gradient(160deg, var(--d1), var(--d2)); }
 
-@media (min-width: 1024px) {
-  html[data-season] .shop .hdr-in { padding-top: 26px; }
-  html[data-season] .shop .hdr-top { padding-top: 0; }
-}
 /* a wide banner (alone on a computer screen) */
 @container pst (min-width: 880px) {
   .banner-season { min-height: 230px; }

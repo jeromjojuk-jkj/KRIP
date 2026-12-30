@@ -403,6 +403,7 @@
   // ---------- the decorations at the top of the page ----------
   const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const SHOW_SKY = false;
+  const SHOW_TOP = false;
   function skyHtml(kind, t) {
     if (!kind || reduceMotion()) return '';
     const rnd = (a, b) => a + Math.random() * (b - a);
@@ -446,7 +447,7 @@
     const t = THEMES[id];
     root.dataset.season = id;
     const hdr = document.getElementById('hdr');
-    if (hdr && t.garland) {
+    if (hdr && t.garland && SHOW_TOP) { // the owner asked for no lights along the top
       const g = document.createElement('div');
       g.className = `fx-garland fx-k-${t.garland[0]}`;
       g.setAttribute('aria-hidden', 'true');

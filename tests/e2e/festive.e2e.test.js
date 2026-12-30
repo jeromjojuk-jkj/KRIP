@@ -38,7 +38,7 @@ test('festival look: decorations and greeting, the owner\'s offer on the banner,
   await page.keyboard.press('Escape');
   await page.waitForSelector('html[data-season="pongal"] #festBlock .banner-season');
   assert.match(await page.innerText('#festBlock'), /Happy Pongal[\s\S]*இனிய பொங்கல் நல்வாழ்த்துகள்/);
-  assert.equal(await page.locator('#hdr .fx-garland').count(), 1, 'a garland along the top');
+  assert.equal(await page.locator('.fx-garland').count(), 0, 'no lights along the top');
   assert.equal(await page.locator('.fx-sky').count(), 0, 'no falling pieces when the customer asks for less motion');
 
   // a festival offer keeps its own name on the festival banner
