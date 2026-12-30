@@ -76,7 +76,7 @@ The shop changes its look by the date (India time), with no work from the owner:
 | Navaratri & Ayudha Pooja | the nine nights, Ayudha Pooja and Vijayadasami, each with its own greeting |
 | Deepavali | the four days before, the day and the day after |
 
-- **What changes:** the home banner (festival picture, greeting and one line about what to buy, keeping the fresh fruit and vegetables), a garland or string of lights along the top, the bottom bar's colour, and a few slow animations: snow for Christmas, confetti for New Year, petals, sparkles or lamps' glow for the others. On phones there are fewer of them.
+- **What changes:** the home banner (festival picture, greeting and one line about what to buy, keeping the fresh fruit and vegetables), a garland or string of lights along the top, the bottom bar's colour, and a few slow animations on the banner (swinging decorations, lamps' glow). Nothing falls down the page and there are no confetti poppers.
 - **No festival, no theme:** outside these dates the shop has its normal fresh look and the owner's own banner from **Shop text**.
 - **Calm by design:** the animations stop for anyone whose phone or computer asks for reduced motion, and they never cover buttons or prices.
 - **Moving festivals** (Pongal, Holi, Ramzan, Navaratri, Deepavali and others) use a list of dates up to 2030. For a year that is not listed, or if a date is wrong, the owner picks the date in the admin.

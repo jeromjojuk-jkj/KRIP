@@ -287,8 +287,6 @@
       store: { kicker: 'New Year party', title: 'Party Starters', sub: 'Snacks, cold drinks and fresh fruit', cats: ['munchies', 'drinks', 'fruits', 'icecream', 'biscuits', 'sweets'] },
       tabs: ['munchies', 'fruits'],
       art: s => ({
-        top: piece(burst('#f5c84c'), 'width:46%;margin-top:6%', 'fx-burst') + piece(burst('#ff8fa3', 12), 'width:30%;margin-top:30%', 'fx-burst d2')
-          + piece(burst('#dfe7fd', 10), 'width:24%;margin-top:2%', 'fx-burst d3'),
         back: piece(yearText(s.year, '#f5c84c'), 'right:2%;top:30%;width:52%;opacity:.14'),
         pics: 3,
       }),
@@ -404,6 +402,7 @@
 
   // ---------- the decorations at the top of the page ----------
   const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const SHOW_SKY = false;
   function skyHtml(kind, t) {
     if (!kind || reduceMotion()) return '';
     const rnd = (a, b) => a + Math.random() * (b - a);
@@ -454,7 +453,7 @@
       g.innerHTML = garland(t.garland[0], t.garland[1]);
       hdr.prepend(g);
     }
-    const sky = skyHtml(t.sky, t);
+    const sky = SHOW_SKY ? skyHtml(t.sky, t) : ''; // the owner asked for no falling pieces or poppers
     if (sky) {
       const s = document.createElement('div');
       s.className = `fx-sky fx-sky-${t.sky}`;
