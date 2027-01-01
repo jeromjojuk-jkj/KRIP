@@ -332,7 +332,10 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }
 
   /** Cash on delivery: on unless the owner turned it off, and always on when there is no online payment. */
-  const codOn = s => !payments || s.cod !== false;
+  // Cash on delivery is paused for now (the owner's request): with online payment set up, customers pay online only.
+  // Set KRIP_COD_PAUSED=0 to let the admin's "Cash on delivery" switch decide again.
+  const codPaused = process.env.KRIP_COD_PAUSED !== '0';
+  const codOn = s => !payments || (!codPaused && s.cod !== false);
 
   // ---------- public: storefront ----------
   route('GET', '/api/config', async ({ req, query }) => {

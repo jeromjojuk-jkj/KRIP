@@ -190,6 +190,20 @@ test('backup: everything as one file, without passwords or two-step secrets', as
   assert.doesNotMatch(r.text, /"(hash|salt|mfaPending)"/);
 });
 
+test('while cash on delivery is paused, the shop takes online payment only, whatever the switch says', async () => {
+  process.env.KRIP_COD_PAUSED = '1';
+  const p = await startServer();
+  try {
+    assert.equal((await p.get('/api/config')).data.payments.cod, false);
+    const cod = await p.post('/api/orders', orderBody({ payment: 'cod' }));
+    assert.equal(cod.status, 400);
+    assert.match(cod.data.error, /Cash on delivery is not available/);
+  } finally {
+    process.env.KRIP_COD_PAUSED = '0';
+    await p.close();
+  }
+});
+
 test('cash on delivery can be turned off: the shop offers online payment only', async () => {
   assert.equal((await s.get('/api/config')).data.payments.cod, true);
   const off = await s.put('/api/staff/settings', { cod: false }, { as: 'owner' });

@@ -48,7 +48,7 @@ There are no npm dependencies and no build step. The storefront is green and whi
   Customers can also search areas by name, including alternate names such as "T Nagar".
 - **Install as an app:** on Android and computers (Chrome, Edge, Samsung Internet) an **Install** bar appears; on iPhone the same button shows the Share → Add to Home Screen steps. The admin and seller portals can be installed from the browser menu too. Prices, stock and orders always load fresh; offline, the app shows a "You're offline" screen.
 - **Cart:** one combined **Delivery charge** line (see below), worked out by the server, plus a savings banner and a bill summary
-- **Payment:** online (UPI, cards, net banking and wallets through Cashfree) or **cash on delivery**. A failed or cancelled online payment can be retried from the order.
+- **Payment:** online (UPI, cards, net banking and wallets through Cashfree) or **cash on delivery**. **Cash on delivery is paused for now**: while online payment is set up, customers pay online only, whatever the admin's switch says. Set `KRIP_COD_PAUSED=0` in Vercel's environment variables (and redeploy) to let the switch decide again. A failed or cancelled online payment can be retried from the order.
 - **Login:** phone number → 4-digit OTP → name (first time only), then an account menu with My Orders, Saved Address and Log Out
 - **Order tracking:** order placed → packed → on the way to you → delivered, with the rider's name and a Call button once the staff send the order out
 - **My Orders:** orders placed on this device, with **Track** and one-click **Reorder**

@@ -806,11 +806,8 @@ const waLink = n => `https://wa.me/${esc(String(n).replace(/[^0-9]/g, '').replac
 
 /** The end of the home page: what shopping here gives you, in four cards. */
 function renderStoreLine() {
-  const t = CONFIG.freeDeliveryThreshold;
   const cards = [
     ['scooter', 'Delivered by bike', 'From local shops near you, straight to your door.'],
-    ['gift', t ? 'Free delivery' : 'Low delivery charge', t ? `On orders of ${inr(t)} or more.` : 'One small charge per order, shown before you pay.'],
-    ['wallet', PAYS().both ? 'Pay your way' : PAYS().on ? 'Easy online payment' : 'Cash on delivery', PAYS().both ? 'UPI, cards and net banking, or cash on delivery.' : PAYS().on ? 'UPI, cards and net banking.' : 'Pay the rider by cash or UPI.'],
     ['headset', 'Help when you need it', 'Call, WhatsApp or email us about any order.', 'data-act="help"'],
   ];
   $('#promiseGrid').innerHTML = cards.map(([ic, title, sub, act]) => `<${act ? `button type="button" ${act}` : 'div'} class="promise-card">
