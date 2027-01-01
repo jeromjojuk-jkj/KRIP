@@ -200,7 +200,7 @@ Pricing follows `data/Chennai_Delivery_Estimates.xlsx`, and is implemented in `p
 | Store fee | **₹20** per paid delivery |
 | **Delivery charge (what the customer sees)** | delivery cost + store fee, shown as **one line**. The store fee is never shown separately. |
 | Free delivery | off by default. The owner sets a threshold in **Settings**. When the item total reaches it (exact match counts), the delivery charge is ₹0, store fee included. |
-| Delivery time | packing and pickup (**18 min** by default) + **3 min per road km**, rounded up to 5 min. The owner sets both in **Delivery & charges**. It is shown as an estimate, not a promise. |
+| Delivery time | packing and pickup (**18 min** by default) + **3 min per road km**, rounded up to 5 min, and **never under 35 min** (deliveries go with a booked bike partner, whose pickup time varies). Customers see it as a 5-minute window, e.g. **35–40 mins**. The owner sets both in **Delivery & charges**. It is shown as an estimate, not a promise. |
 
 Example: Porur is 4.31 road km away, so ₹43.10 + ₹20 = **₹63.10** delivery charge.
 

@@ -180,10 +180,13 @@ const etaMins = (a = area) => {
   if (!a) return null;
   if (a === area && quote && !quote.error && Number.isFinite(quote.etaMinutes)) return quote.etaMinutes;
   const e = CONFIG.eta || {};
-  return Math.max(10, Math.ceil(((Number.isFinite(e.base) ? e.base : 18) + a.km * (Number.isFinite(e.perKm) ? e.perKm : 3)) / 5) * 5);
+  return Math.max(35, Math.ceil(((Number.isFinite(e.base) ? e.base : 18) + a.km * (Number.isFinite(e.perKm) ? e.perKm : 3)) / 5) * 5);
 };
-const fmtEta = m => (m < 60 ? `${m} mins` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}`);
-const fmtEtaLong = m => (m < 60 ? `${m} minutes` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}`);
+// shown as a 5-minute window ("35–40 mins"): the booked delivery partner's pickup time varies
+const fmtEta = m => (m < 60 ? `${m}–${m + 5} mins` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}`);
+// short, for the small label on a poster: "35–40 min delivery"
+const etaKick = m => (m < 60 ? `${m}–${m + 5} min delivery` : `Delivery in ${fmtEta(m)}`);
+const fmtEtaLong = m => (m < 60 ? `${m}–${m + 5} minutes` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}`);
 const zoneLabel = a => (a.insideGcc ? `${a.zone} · Ward ${a.ward}` : 'Near Chennai');
 
 // ---------- What the home page shows for each section tab ----------
@@ -575,7 +578,7 @@ function posterList(mins) {
     const fresh = freshTab();
     out.push(posterHtml({
       theme: 'lime', cls: 'banner-fresh', go: fresh ? `data-tab="${fresh}"` : 'data-nav="cats"',
-      kicker: esc(b.kicker || (mins ? `Delivery in ${fmtEta(mins)}` : 'Delivered across Chennai')),
+      kicker: esc(b.kicker || (mins ? etaKick(mins) : 'Delivered across Chennai')),
       head: br(b.headline), sub: b.sub ? esc(b.sub) : '', cta: b.cta,
       art: pPics(['fruits', 'exotics', 'veg'].filter(has), 'lime'),
     }));
@@ -744,7 +747,7 @@ function renderPromos() {
   if (SEASON && window.KripFestive) {
     const lead = window.KripFestive.tabs(SEASON.id).find(id => deptById[id] && byDept[id].length) || freshTab();
     slides.push(window.KripFestive.banner(SEASON, {
-      kicker: mins ? `Delivery in ${fmtEta(mins)}` : 'Delivered across Chennai',
+      kicker: mins ? etaKick(mins) : 'Delivered across Chennai',
       tabAttr: f ? 'data-tab="offers"' : lead ? `data-tab="${esc(lead)}"` : 'data-nav="cats"',
       pics: ['veg', 'fruits', 'dairy'].map(id => deptById[id]?.img).filter(Boolean),
       cta: f ? 'See offers' : 'Shop now',

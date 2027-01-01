@@ -4,6 +4,8 @@
 const P = require('../pricing.js');
 
 // The delivery time: packing and handing over, then the ride (the owner sets both in Delivery & charges).
+// Deliveries go out with a booked bike delivery partner, which takes time to arrive: no promise is shorter than this.
+const MIN_ETA = 35;
 function etaRule(settings) {
   const e = settings.eta || {};
   return { packMinutes: Number.isFinite(e.base) ? e.base : 18, minutesPerKm: Number.isFinite(e.perKm) ? e.perKm : 3 };
@@ -21,7 +23,7 @@ function createQuoter({ catalog, getSettings }) {
     return {
       ...q,
       area: { id: area.id, name: area.name, km: dist },
-      etaMinutes: P.etaMinutes(dist, etaRule(settings)),
+      etaMinutes: Math.max(MIN_ETA, P.etaMinutes(dist, etaRule(settings))),
       amountToFreeDelivery: P.amountToFreeDelivery(merchandise, settings.pricing),
     };
   }

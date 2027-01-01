@@ -85,7 +85,7 @@ test('checkout (cash on delivery): address detected, one delivery charge, sent o
   const { page, errors } = await newPage();
   await page.goto(server.base + '/');
   await acceptDetectedAddress(page);
-  assert.equal(await page.textContent('#locEta'), '25 mins');
+  assert.equal(await page.textContent('#locEta'), '35–40 mins');
   assert.equal(await page.textContent('#addrArea'), 'Mugalivakkam');
 
   // Cart: a packaged item × 2 and 500 g of a loose vegetable.
