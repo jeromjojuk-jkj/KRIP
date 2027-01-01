@@ -905,3 +905,6 @@ button.promise-card:hover { border-color: var(--brand); }
   .pst-track { transition: none; }
   .pst-dot.on i { animation: none; transform: scaleX(1); }
 }
+
+/* the business's legal name, for customers and payment checks */
+.legal-line { text-align: center; font-size: 13px; color: var(--muted, #5f6b63); margin: 20px auto 28px; padding: 0 16px; }
