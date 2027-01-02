@@ -937,3 +937,15 @@ button.todo:hover { background: var(--canvas); }
     font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
   .season-table .st-show::before { content: attr(data-label); font-size: 12px; font-weight: 700; color: var(--muted); }
 }
+
+/* New order ringing (seller portal): a bar at the bottom until the order is accepted or silenced */
+.ring-bar {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 60;
+  width: min(560px, calc(100% - 24px)); display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px; border-radius: 14px; background: #fff7e6; border: 2px solid #f0a500;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .18); color: #15191d; font-size: 14px; line-height: 1.35;
+}
+.ring-bar .ring-text { flex: 1; min-width: 0; }
+.ring-bar .ring-bell { font-size: 24px; animation: ring-shake 1s ease-in-out infinite; }
+@keyframes ring-shake { 0%, 60%, 100% { transform: rotate(0); } 10%, 30%, 50% { transform: rotate(-16deg); } 20%, 40% { transform: rotate(16deg); } }
+@media (prefers-reduced-motion: reduce) { .ring-bar .ring-bell { animation: none; } }

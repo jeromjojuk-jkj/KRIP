@@ -23,12 +23,24 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let m = {};
   try { m = e.data ? e.data.json() : {}; } catch { m = { body: e.data && e.data.text() }; }
-  e.waitUntil(self.registration.showNotification(m.title || 'New Kripfresh order', {
+  const tag = m.tag || 'krip-order';
+  const show = () => self.registration.showNotification(m.title || 'New Kripfresh order', {
     body: m.body || 'Open the seller portal to accept it.',
-    tag: m.tag || 'krip-order', renotify: true, requireInteraction: true,
-    vibrate: [500, 200, 500, 200, 500, 200, 500],
+    tag, renotify: true, requireInteraction: true,
+    vibrate: [800, 250, 800, 250, 800, 250, 800],
     icon: 'assets/brand/app-192.png', badge: 'assets/brand/mark-192.png',
-  }));
+  });
+  // Ring like a phone call: sound and vibrate again every 7 seconds, 4 times in all, until it's tapped or swiped away.
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  e.waitUntil((async () => {
+    await show();
+    for (let i = 0; i < 3; i += 1) {
+      await wait(7000);
+      const still = await self.registration.getNotifications({ tag });
+      if (!still.length) return;
+      await show();
+    }
+  })());
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();

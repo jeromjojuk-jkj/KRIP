@@ -1654,24 +1654,80 @@ if ($('#signupView')) {
 let alertTimer = null;
 let alertKnown = null;
 let audioCtx = null;
+/** One loud "trrring-trrring", like a phone ringing: two bright tones, warbling, through a compressor for volume. */
 function ring() {
   try {
     audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
-    const t0 = audioCtx.currentTime;
-    for (let i = 0; i < 3; i += 1) {
-      const o = audioCtx.createOscillator();
-      const g = audioCtx.createGain();
-      o.type = 'square';
-      o.frequency.value = i % 2 ? 660 : 880;
-      g.gain.setValueAtTime(0.0001, t0 + i * 0.35);
-      g.gain.exponentialRampToValueAtTime(0.4, t0 + i * 0.35 + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.35 + 0.3);
-      o.connect(g).connect(audioCtx.destination);
-      o.start(t0 + i * 0.35);
-      o.stop(t0 + i * 0.35 + 0.32);
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    const t0 = audioCtx.currentTime + 0.02;
+    const comp = audioCtx.createDynamicsCompressor();
+    comp.threshold.value = -20; comp.knee.value = 6; comp.ratio.value = 8;
+    const out = audioCtx.createGain();
+    out.gain.value = 2.2; // loud, the compressor keeps it from clipping
+    comp.connect(out).connect(audioCtx.destination);
+    for (const start of [0, 0.55]) { // two rings, then the pause comes from the loop
+      const env = audioCtx.createGain();
+      env.gain.setValueAtTime(0, t0 + start);
+      for (let k = 0; k < 14; k += 1) { // the bell's warble: on/off 32 times a second
+        const at = t0 + start + k / 32;
+        env.gain.setValueAtTime(k % 2 ? 0.15 : 1, at);
+      }
+      env.gain.setValueAtTime(0, t0 + start + 14 / 32);
+      env.connect(comp);
+      for (const [f, type] of [[880, 'square'], [1320, 'square'], [1760, 'triangle']]) {
+        const o = audioCtx.createOscillator();
+        o.type = type; o.frequency.value = f;
+        o.connect(env);
+        o.start(t0 + start); o.stop(t0 + start + 0.46);
+      }
     }
-  } catch { /* no sound on this device */ }
-  try { navigator.vibrate?.([300, 150, 300, 150, 300]); } catch { /* no vibration */ }
+    return true;
+  } catch { return false; }
+}
+
+// Keeps ringing, every 3 seconds, while an order is waiting to be accepted (like an incoming call), for up to
+// 5 minutes, until the store accepts it or taps Silence.
+let ringLoop = null;
+let ringStarted = 0;
+const silenced = new Set();
+function waitingOrders(orders) {
+  return orders.filter(o => o.status === 'placed' && !o.accepted && !o.payment?.unpaid && !silenced.has(o.id));
+}
+function updateRinging(orders) {
+  const waiting = waitingOrders(orders);
+  if (!waiting.length || !alertsOn()) return stopRinging();
+  showRingBar(waiting);
+  if (ringLoop) return;
+  ringStarted = Date.now();
+  const tick = () => {
+    if (Date.now() - ringStarted > 5 * 60000) return stopRinging();
+    ring();
+    try { navigator.vibrate?.([700, 250, 700]); } catch { /* no vibration */ }
+  };
+  tick();
+  ringLoop = setInterval(tick, 3000);
+}
+function stopRinging() {
+  clearInterval(ringLoop);
+  ringLoop = null;
+  $('#ringBar')?.remove();
+}
+function showRingBar(waiting) {
+  let bar = $('#ringBar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'ringBar';
+    bar.className = 'ring-bar';
+    bar.setAttribute('role', 'alert');
+    document.body.append(bar);
+    bar.addEventListener('click', e => {
+      if (e.target.closest('[data-ring="open"]')) { show('sorders'); return; }
+      if (e.target.closest('[data-ring="silence"]')) { for (const o of waitingOrders(sellerOrders || [])) silenced.add(o.id); for (const id of (bar.dataset.ids || '').split(',')) silenced.add(id); stopRinging(); }
+    });
+  }
+  bar.dataset.ids = waiting.map(o => o.id).join(',');
+  bar.innerHTML = `<span class="ring-bell" aria-hidden="true">🔔</span><span class="ring-text"><b>${waiting.length === 1 ? 'New order waiting' : `${waiting.length} new orders waiting`}</b><br>${waiting.length === 1 ? esc(waiting[0].id) + ': accept it to stop the ringing' : 'Accept them to stop the ringing'}</span>
+    <button type="button" class="btn btn-primary btn-sm" data-ring="open">Open</button><button type="button" class="btn btn-secondary btn-sm" data-ring="silence">Silence</button>`;
 }
 function alertsOn() { return Boolean(audioCtx) || (typeof Notification !== 'undefined' && Notification.permission === 'granted'); }
 function paintAlertBtn() {
@@ -1721,7 +1777,7 @@ async function checkNewOrders() {
     if (alertKnown) {
       const fresh = open.filter(o => !alertKnown.has(o.id));
       if (fresh.length) {
-        ring();
+        if (!waitingOrders(fresh).length) ring(); // waiting orders ring in the loop below
         const text = fresh.length === 1 ? `New order ${fresh[0].id}: ${fresh[0].items.length} item${fresh[0].items.length === 1 ? '' : 's'}` : `${fresh.length} new orders`;
         toast(text);
         document.title = `🔔 ${text} · Kripfresh`;
@@ -1733,6 +1789,7 @@ async function checkNewOrders() {
       }
     }
     alertKnown = ids;
+    updateRinging(orders);
   } catch { /* try again next time */ }
 }
 $('#lowAtForm')?.addEventListener('submit', async e => {
@@ -2051,6 +2108,7 @@ if ($('#sordersView')) {
     if (acc) {
       acc.disabled = true;
       try { await api(`/api/seller/orders/${encodeURIComponent(acc.dataset.saccept)}/accept`, { method: 'POST', body: {} }); toast('Order accepted. Start packing.'); } catch (err) { toast(err.message); }
+      checkNewOrders(); // stops the ringing once nothing is waiting
       return loadSellerOrders();
     }
     const dec = e.target.closest('[data-sdecline]');
