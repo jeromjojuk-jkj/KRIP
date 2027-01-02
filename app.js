@@ -1585,7 +1585,7 @@ function renderCart() {
       <div class="bill-row"><span>${icon('receipt')}Item total</span><span>${t.mrp > t.subtotal ? `<s>${inr(t.mrp)}</s> ` : ''}${inr(t.subtotal)}</span></div>
       ${q?.discount?.festival ? `<div class="bill-row disc"><span>${icon('offer')}${esc(q.discount.festival.name)} (${q.discount.festival.pct}% off)</span><span>−${inr(q.discount.festival.amount)}</span></div>` : ''}
       ${q?.discount?.coupon ? `<div class="bill-row disc"><span>${icon('offer')}Coupon ${esc(q.discount.coupon.code)}</span><span>−${inr(q.discount.coupon.amount)}</span></div>` : ''}
-      <div class="bill-row"><span>${icon('scooter')}Delivery fee</span>${deliveryCell}</div>
+      <div class="bill-row"><span>${icon('scooter')}Delivery &amp; platform fee</span>${deliveryCell}</div>
       ${q && CONFIG.referral?.friend && store.get('krip.ref', '') && !myOrders.length ? `<div class="bill-row ref-row"><span>Friend's invite ${esc(store.get('krip.ref', ''))}</span><span>${inr(CONFIG.referral.friend)} after delivery</span></div>` : ''}
       ${q && wallet?.balance > 0 && user() && wallet.phone === user().phone ? `<label class="bill-row wallet-row"><span><input type="checkbox" data-act="wallet-toggle" ${useWallet ? 'checked' : ''} />Kripfresh wallet <small>(${inr(wallet.balance)})</small></span><span>${useWallet ? `−${inr(walletFor(t.total))}` : ''}</span></label>` : ''}
       <div class="bill-row total"><span>To pay</span><span>${inr(round2(t.total - (q ? walletFor(t.total) : 0)))}</span></div>
@@ -1825,7 +1825,7 @@ function trackingHtml(o) {
       ${o.items.map(i => `<div class="bill-row"><span>${esc(i.name)} × ${esc(i.qtyText)}</span><span>${inr(i.total)}</span></div>`).join('')}
       ${o.discount?.festival ? `<div class="bill-row disc"><span>${esc(o.discount.festival.name)}</span><span>−${inr(o.discount.festival.amount)}</span></div>` : ''}
       ${o.discount?.coupon ? `<div class="bill-row disc"><span>Coupon ${esc(o.discount.coupon.code)}</span><span>−${inr(o.discount.coupon.amount)}</span></div>` : ''}
-      <div class="bill-row"><span>Delivery charge</span><span>${o.deliveryFree ? '<span class="free">FREE</span>' : inr(o.deliveryCharge)}</span></div>
+      <div class="bill-row"><span>Delivery &amp; platform fee</span><span>${o.deliveryFree ? '<span class="free">FREE</span>' : inr(o.deliveryCharge)}</span></div>
       ${o.tip ? `<div class="bill-row"><span>Delivery partner tip</span><span>${inr(o.tip)}</span></div>` : ''}
       ${o.walletUsed ? `<div class="bill-row disc"><span>Paid from Kripfresh wallet</span><span>−${inr(o.walletUsed)}</span></div>` : ''}
       <div class="bill-row total"><span>${o.payment.status === 'paid' || o.payment.wallet ? 'Order total' : 'To pay'}</span><span>${o.originalTotal ? `<s>${inr(o.originalTotal)}</s>` : ''}${inr(o.total)}</span></div>
@@ -2768,7 +2768,7 @@ async function renderAreaQuote() {
       method: 'POST',
       body: { areaId: a.id, pin: /^6\d{5}$/.test(pin) ? pin : '', lat: detected?.lat, lon: detected?.lon, items: cartItems().map(x => ({ id: x.p.id, qty: x.qty })) },
     });
-    if (seq === areaQuoteSeq && pickedArea === a) box.innerHTML = `${base} · Delivery charge ${q.free ? 'FREE' : inr(q.deliveryCharge)}</span>`;
+    if (seq === areaQuoteSeq && pickedArea === a) box.innerHTML = `${base} · Delivery &amp; platform fee ${q.free ? 'FREE' : inr(q.deliveryCharge)}</span>`;
   } catch { /* the estimate line is enough */ }
 }
 
@@ -3016,7 +3016,7 @@ function showFreeRules() {
   if (!t) return;
   $('#rulesBody').innerHTML = `
     <p>Delivery is <b>free</b> when the items in your cart add up to <b>${inr(t)}</b> or more.</p>
-    <p>Below that, one delivery charge is added at checkout. It depends on how far you are from the shop, and you see the exact amount in your cart before you pay.</p>`;
+    <p>Below that, one delivery &amp; platform fee is added at checkout. It depends on how far you are from the store, how heavy your cart is and the time of day (late nights and busy hours cost a little more). You see the exact amount in your cart before you pay.</p>`;
   $('#rulesDialog').showModal();
 }
 

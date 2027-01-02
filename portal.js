@@ -212,7 +212,7 @@ function economics(o) {
   return `
     <div class="econ">
       <div><span>Delivery charge paid by customer</span><b>${inr(e.deliveryCharge)}</b></div>
-      <div><span>of which store fee</span><b>${inr(e.storeFee)}</b></div>
+      <div><span>of which platform fee</span><b>${inr(e.storeFee)}</b></div>
       <div><span>Delivery cost</span><b>${inr(e.deliveryCost ?? e.courierEstimate)}</b></div>
       <div><span>Delivery margin</span><b class="${e.contribution < 0 ? 'neg' : 'pos'}">${inr(e.contribution)}</b></div>
     </div>`;
@@ -2492,7 +2492,9 @@ if (PORTAL === 'admin') {
       await api('/api/staff/settings', {
         method: 'PUT',
         body: {
-          pricing: { freeDeliveryThreshold: val('setFree'), storeFee: val('setStoreFee'), ratePerKm: val('setRate'), courierMinimum: val('setMin') },
+          pricing: { model: 'slab', freeDeliveryThreshold: val('setFree'), storeFee: val('setStoreFee'), ratePerKm: val('setRate'), courierMinimum: val('setMin'),
+            baseFare: val('setBase'), longRatePerKm: val('setRateLong'), partnerFee: val('setPartnerFee'), nightPct: val('setNight'), peakPct: val('setPeak'),
+            rainPct: val('setRainPct'), raining: $('#setRain').checked, freeKg: val('setFreeKg'), perExtraKg: val('setPerKg') },
           sellerFees: { small: val('setFeeSmall'), medium: val('setFeeMedium'), large: val('setFeeLarge') },
           radiusKm: val('setRadius'),
           acceptMins: val('setAccept'), slots: $('#setSlots').checked, minOrder: val('setMinOrder'),
@@ -2543,6 +2545,9 @@ async function loadSettings() {
     $('#setStoreFee').value = s.pricing.storeFee ?? '';
     $('#setRate').value = s.pricing.ratePerKm ?? '';
     $('#setMin').value = s.pricing.courierMinimum ?? '';
+    for (const [id, k] of [['setBase', 'baseFare'], ['setRateLong', 'longRatePerKm'], ['setPartnerFee', 'partnerFee'], ['setNight', 'nightPct'],
+      ['setPeak', 'peakPct'], ['setRainPct', 'rainPct'], ['setFreeKg', 'freeKg'], ['setPerKg', 'perExtraKg']]) $('#' + id).value = s.pricing[k] ?? '';
+    $('#setRain').checked = !!s.pricing.raining;
     const fees = { small: 1000, medium: 2500, large: 5000, ...(s.sellerFees || {}) };
     $('#setFeeSmall').value = fees.small; $('#setFeeMedium').value = fees.medium; $('#setFeeLarge').value = fees.large;
     $('#setRadius').value = s.radiusKm || 3;

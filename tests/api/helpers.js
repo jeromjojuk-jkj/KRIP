@@ -10,6 +10,7 @@ const { startFakeUpstash } = require('./fake-upstash');
 
 // Cash on delivery is paused on the live shop; the tests check the admin's switch, so they run with it unpaused.
 if (process.env.KRIP_COD_PAUSED === undefined) process.env.KRIP_COD_PAUSED = '0';
+if (process.env.KRIP_RATE_CARD === undefined) process.env.KRIP_RATE_CARD = '0'; // tests use the fixed km rules unless a test saves the rate card
 
 const PASSWORDS = { owner: 'owner-pass-1', shop: 'shop-pass-1' };
 const MUGALIVAKKAM = 'node/294073614'; // 1.09 road km from the shop → ₹10.90 delivery cost + ₹20 store fee = ₹30.90

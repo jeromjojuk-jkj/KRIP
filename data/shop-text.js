@@ -31,7 +31,7 @@
       faqs: [
         { q: 'Where is my order?', a: "Open Your orders and tap Track. You see each step, from packing to the rider at your door, and the rider's number once they leave the shop." },
         { q: 'Can I cancel my order?', a: 'Yes, until the shop starts packing it. Open the order and tap Cancel order. If you paid online, the money goes back to the same payment method.' },
-        { q: 'How much is delivery?', a: 'One delivery fee is added, which depends on how far you are from the shop. It is free on orders of {free} or more. You see it in your cart before you pay.' },
+        { q: 'How much is delivery?', a: 'One delivery & platform fee is added. It depends on how far you are from the store, how heavy your cart is and the time of day (late nights and busy hours cost a little more). It is free on orders of {free} or more. You see it in your cart before you pay.' },
         { q: 'How can I pay?', a: 'Online with UPI, a card or net banking, or cash on delivery (cash or UPI to the rider).' },
         { q: 'An item was missing or damaged', a: 'Call or WhatsApp us with your order number. We will send the item again or refund it.' },
         { q: 'Which areas do you deliver to?', a: 'Areas across Chennai. Set your address at the top of the shop to see the delivery time for your area.' },

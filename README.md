@@ -47,7 +47,7 @@ There are no npm dependencies and no build step. The storefront is green and whi
 
   Customers can also search areas by name, including alternate names such as "T Nagar".
 - **Install as an app:** on Android and computers (Chrome, Edge, Samsung Internet) an **Install** bar appears; on iPhone the same button shows the Share → Add to Home Screen steps. The admin and seller portals can be installed from the browser menu too. Prices, stock and orders always load fresh; offline, the app shows a "You're offline" screen.
-- **Cart:** one combined **Delivery charge** line (see below), worked out by the server, plus a savings banner and a bill summary
+- **Cart:** one combined **Delivery & platform fee** line (see below), worked out by the server, plus a savings banner and a bill summary
 - **Payment:** online (UPI, cards, net banking and wallets through Cashfree) or **cash on delivery**. **Cash on delivery is paused for now**: while online payment is set up, customers pay online only, whatever the admin's switch says. Set `KRIP_COD_PAUSED=0` in Vercel's environment variables (and redeploy) to let the switch decide again. A failed or cancelled online payment can be retried from the order.
 - **Login:** phone number → 4-digit OTP → name (first time only), then an account menu with My Orders, Saved Address and Log Out
 - **Order tracking:** order placed → packed → on the way to you → delivered, with the rider's name and a Call button once the staff send the order out
@@ -192,19 +192,22 @@ The names, short names and sections are in `data/products.js` (`groups` and `dep
 
 ## Delivery pricing
 
-Pricing follows `data/Chennai_Delivery_Estimates.xlsx`, and is implemented in `pricing.js`. It runs **on the server**, so customers' browsers never receive the store fee or delivery costs:
+Pricing follows the Chennai bike-parcel rate card (the delivery partner's published Chennai rates) and is implemented in `pricing.js`. It runs **on the server**, so customers' browsers never receive the parts, only the total:
 
 | Part | Rule |
 |---|---|
-| Delivery cost | road km from the shop × **₹10/km** (set in Settings), or the minimum delivery cost if higher: what a delivery costs the shop |
-| Store fee | **₹20** per paid delivery |
-| **Delivery charge (what the customer sees)** | delivery cost + store fee, shown as **one line**. The store fee is never shown separately. |
-| Free delivery | off by default. The owner sets a threshold in **Settings**. When the item total reaches it (exact match counts), the delivery charge is ₹0, store fee included. |
+| Fare | base **₹25** + **₹11/km** for the first 5 road km + **₹9/km** after, plus the partner's **₹1** fee per order. Distance is from the store serving the order (the farthest store of a split order) to the customer's location. |
+| Time of day | **+40%** on the fare late at night (11 pm–5 am), **+20%** in busy hours (8–11 am, 5–9 pm), Chennai time |
+| Rain | **+20%** on the fare while the owner has **It's raining now** switched on |
+| Weight | the first **5 kg** free, then **₹5** for each kg or part above |
+| Platform fee | **₹25** per order, Kripfresh's own |
+| **Delivery & platform fee (what the customer sees)** | all of the above added and rounded up to whole rupees, shown as **one line**, with no breakdown. Bill: item total + delivery & platform fee = to pay. |
+| Free delivery | off by default. When the item total reaches the owner's threshold, the whole fee is ₹0. |
 | Delivery time | packing and pickup (**18 min** by default) + **3 min per road km**, rounded up to 5 min, and **never under 35 min** (deliveries go with a booked bike partner, whose pickup time varies). Customers see it as a 5-minute window, e.g. **35–40 mins**. The owner sets both in **Delivery & charges**. It is shown as an estimate, not a promise. |
 
-Example: Porur is 4.31 road km away, so ₹43.10 + ₹20 = **₹63.10** delivery charge.
+Example: a store 2 km away at 2 pm, 3 kg cart: ₹25 + ₹22 + ₹1 = ₹48, + ₹25 platform fee = **₹73**. The same order at 9:30 am: ₹47 × 1.2 + ₹1 = ₹57.40, + ₹25 = **₹83**.
 
-The area distances are **planning estimates**. Change the ₹/km and the minimum in **Settings** to match what your riders cost.
+Every number is set in **Delivery & charges**. Settings saved before the rate card move onto it on their own (the free-delivery threshold is kept). The old fixed ₹/km rules (`data/Chennai_Delivery_Estimates.xlsx`) stay in `pricing.js` for the tests, which run with `KRIP_RATE_CARD=0`.
 
 ### Updating areas or prices
 
@@ -250,7 +253,7 @@ Online orders can only be sent out once the payment is confirmed.
 
 ## How an order flows
 
-1. **The customer orders** from the nearest store that has the items. They pay the item prices plus one delivery charge (a fixed charge per order plus an amount per road km from the store, set in Delivery & charges). No commission is added for the customer. Online payments go to the Cashfree account.
+1. **The customer orders** from the nearest store that has the items. They pay the item prices plus one delivery & platform fee (the delivery partner's rate card by distance, time of day and weight, plus the platform fee; set in Delivery & charges). No commission is added for the customer. Online payments go to the Cashfree account.
 2. **The store gets the order** in the seller portal (with an alert), taps **Accept** and packs it. When every store on the order has packed, the customer sees **Packed**.
 3. **The store chooses how it goes**, per order:
    - **Our own rider**: the store's own riders (seller portal → **Riders** → add a rider) see it in the rider app at `/rider/`, take it ("Delivery partner assigned"), tap **I have picked up the order** at the store ("On the way to you") and **Delivered** at the door. Their live location shows on the customer's map.
@@ -307,7 +310,7 @@ The admin portal has a dark sidebar with collapsible groups (**« Collapse** shr
 | | **Offer tiles** | Coloured tiles on the shop's home page that open a category or the offers page. |
 | Storefront | **Store & footer** | An announcement strip at the top of the shop, and the tagline, phone, WhatsApp, email, hours, address and social links in the footer and Contact. |
 | Storefront | **Shop text** | The words in the shop: the home banner (the owner's poster in the slider), the search chip, the bottom bar names, which home sections show, the Help & Support page (heading, tiles, Ask and Suggest texts), the FAQ and the policies. Questions and policies can be added, edited, moved and deleted; **Reset to default** puts the original words back. The defaults are in `data/shop-text.js`. |
-| Finance | **Delivery & charges** | Free-delivery threshold, store fee, ₹/km delivery cost, minimum delivery cost, the delivery time shown to customers (packing minutes and minutes per km), seller fee, **Cash on delivery** on or off (off = online payment only; it stays on until online payment is set up), pickup address. |
+| Finance | **Delivery & charges** | Free-delivery threshold, platform fee, the delivery rate card (base fare, ₹/km slabs, partner fee, minimum, night, busy-hour and rain charges, free weight and ₹ per extra kg), the rain switch, the delivery time shown to customers (packing minutes and minutes per km), seller fee, **Cash on delivery** on or off (off = online payment only; it stays on until online payment is set up), pickup address. |
 | System | **Staff & roles** | The **admin team**: people who help run the shop from this portal, each with their own password and only the areas you tick (orders, products, inventory, sellers, customers, marketing, storefront, finance; or a preset). Also what each role can do, the links to share, shop staff accounts (add, reset password, remove), and your own password. |
 | | **Security** | For every admin account: change your password, turn on **two-step sign-in** (a 6-digit code from an authenticator app such as Google Authenticator), and the sign-in history (who, when, from which device and address, and failed tries). |
 | | **Audit log** | Every change made in the admin and vendor portals: who, what and when (the last 1,000). |

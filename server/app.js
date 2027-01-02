@@ -14,7 +14,7 @@ const { HttpError, ProviderError } = require('./errors');
 const { createStore } = require('./store');
 const { loadCatalog, imageOf } = require('./catalog');
 const { ensureStaff, createSessions, createLimits, checkPassword, hashPassword, ROLES } = require('./auth');
-const { createQuoter, customerView: quoteForCustomer } = require('./quote');
+const { createQuoter, customerView: quoteForCustomer, pricingOf } = require('./quote');
 const { createPayments } = require('./payments');
 const { createGeocoder } = require('./geocode');
 const O = require('./orders');
@@ -433,7 +433,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const items = Array.isArray(body.items) && body.items.length
       ? O.pricedItems(routeCart(body.items, area, new Set(await outIds())).routed, catalog) : [];
     const merchandise = items.length ? merchandiseOf(items) : Math.max(0, Number(body.merchandise) || 0);
-    const q = await quoter.quote({ areaId: area.id, merchandise, km: items.length ? deliveryKm(items, area) : undefined });
+    const q = await quoter.quote({ areaId: area.id, merchandise, km: items.length ? deliveryKm(items, area) : undefined, weightKg: items.length ? weightOf(items) : 0 });
     const phone = String(body.phone || '').replace(/\D/g, '').slice(-10);
     const { discount, couponError } = await discountOn(merchandise, body.coupon, phone);
     return { merchandise, ...quoteForCustomer(q), discount, ...(couponError ? { couponError } : {}) };
@@ -576,7 +576,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     const merchandise = merchandiseOf(items);
     const weightKg = weightOf(items);
     const km = deliveryKm(items, area);
-    const q = await quoter.quote({ areaId: address.areaId, merchandise, km });
+    const q = await quoter.quote({ areaId: address.areaId, merchandise, km, weightKg });
     const { discount, couponError } = await discountOn(merchandise, body.coupon, customer.phone);
     if (couponError) throw new HttpError(400, couponError, { couponError });
     const fullTotal = P.round2(merchandise - discount.total + q.deliveryCharge + tip);
@@ -607,7 +607,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       ...(referral ? { referral } : {}),
       delivery: {
         charge: q.deliveryCharge, paidDelivery: q.paidDelivery, free: q.free, courierCost: q.courierCost,
-        storeFee: q.storeFee, km: q.area.km,
+        storeFee: q.storeFee, km: q.area.km, ...(q.weightCharge ? { weightCharge: q.weightCharge } : {}), ...(q.timeBand ? { timeBand: q.timeBand } : {}),
         stores: [...new Set(items.map(i => i.seller))].map(u => ({ user: u, name: items.find(i => i.seller === u).sellerName || u, km: market.reach(u, area).km })),
       },
       payment: method === 'wallet' ? { method: 'cod', status: 'cod_collected', collectedAt: now, collectedBy: 'wallet', handedAt: now, wallet: true }
@@ -2097,12 +2097,12 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
   }, { staff: 'owner' });
 
   // ---------- admin portal only ----------
-  route('GET', '/api/staff/settings', async () => ({ settings: await settings(), payments: payments ? (payments.mode === 'sandbox' ? 'cashfree-test' : payments.name) : 'none' }), { staff: 'owner' });
+  route('GET', '/api/staff/settings', async () => ({ settings: { ...(await settings()), pricing: pricingOf(await settings()) }, payments: payments ? (payments.mode === 'sandbox' ? 'cashfree-test' : payments.name) : 'none' }), { staff: 'owner' });
 
   route('PUT', '/api/staff/settings', async ({ body }) => {
     const s = await store.getSettings();
     const p = body.pricing || {};
-    const pricing = P.settings({ ...s.pricing, ...p }); // validates; blank threshold = free delivery off
+    const pricing = P.settings({ ...pricingOf(s), ...p }); // validates; blank threshold = free delivery off
     const pickup = { ...s.pickup };
     const pk = body.pickup || {};
     for (const k of ['name', 'address', 'phone', 'email']) {

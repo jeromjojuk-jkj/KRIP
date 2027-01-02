@@ -544,23 +544,49 @@
       <form id="settingsForm" class="panel settings" novalidate>
         <div class="set-section">
           <div class="set-intro">
-            <h2>Delivery charge</h2>
-            <p class="muted">Customers see one delivery charge: your delivery cost plus your store fee. The store fee is never shown on its own.</p>
+            <h2>Delivery &amp; platform fee</h2>
+            <p class="muted">Customers see one line, "Delivery &amp; platform fee": the delivery partner's fare worked out from the rate card below, an extra for heavy carts, and your platform fee, added together. It's worked out automatically from the customer's location, the cart's weight and the time of order.</p>
           </div>
           <div class="set-fields">
+            <label class="field"><span class="field-label">Platform fee per order (₹)</span>
+              <input id="setStoreFee" class="input" inputmode="decimal" />
+              <span class="hint-text">Kripfresh's own fee. It's never shown on its own; it's inside the one fee line.</span>
+            </label>
             <label class="field"><span class="field-label">Free delivery for orders of (₹)</span>
               <input id="setFree" class="input" inputmode="decimal" placeholder="Leave blank to turn off" />
-              <span class="hint-text">Item totals at or above this pay no delivery charge, store fee included. The shop shows a free-delivery bar.</span>
+              <span class="hint-text">Item totals at or above this pay nothing for delivery and platform fee. The shop shows a free-delivery bar.</span>
             </label>
-            <label class="field"><span class="field-label">Fixed delivery charge per order (₹)</span>
-              <input id="setStoreFee" class="input" inputmode="decimal" />
+            <label class="field"><span class="field-label">Base fare per order (₹)</span>
+              <input id="setBase" class="input" inputmode="decimal" />
             </label>
-            <label class="field"><span class="field-label">Extra per road km (₹)</span>
+            <label class="field"><span class="field-label">Per km, first 5 km (₹)</span>
               <input id="setRate" class="input" inputmode="decimal" />
             </label>
-            <label class="field"><span class="field-label">Minimum for the km part (₹)</span>
+            <label class="field"><span class="field-label">Per km after 5 km (₹)</span>
+              <input id="setRateLong" class="input" inputmode="decimal" />
+            </label>
+            <label class="field"><span class="field-label">Delivery partner's fee per order (₹)</span>
+              <input id="setPartnerFee" class="input" inputmode="decimal" />
+            </label>
+            <label class="field"><span class="field-label">Minimum fare (₹)</span>
               <input id="setMin" class="input" inputmode="decimal" placeholder="Optional" />
-              <span class="hint-text">The per-km part is at least this much on short trips. Customers pay: fixed charge + km part, shown as one delivery charge. Nothing else is added for them.</span>
+            </label>
+            <label class="field"><span class="field-label">Late night, 11 pm–5 am (+% on the fare)</span>
+              <input id="setNight" class="input" inputmode="decimal" />
+            </label>
+            <label class="field"><span class="field-label">Busy hours, 8–11 am and 5–9 pm (+% on the fare)</span>
+              <input id="setPeak" class="input" inputmode="decimal" />
+            </label>
+            <label class="field"><span class="field-label">Rain (+% on the fare)</span>
+              <input id="setRainPct" class="input" inputmode="decimal" />
+            </label>
+            <label class="fd-check"><input type="checkbox" id="setRain" /><span><b>It's raining now</b><br /><span class="muted small" style="font-weight:400">Adds the rain charge to every order until you switch it off.</span></span></label>
+            <label class="field"><span class="field-label">Free weight per order (kg)</span>
+              <input id="setFreeKg" class="input" inputmode="decimal" />
+            </label>
+            <label class="field"><span class="field-label">Per extra kg above that (₹)</span>
+              <input id="setPerKg" class="input" inputmode="decimal" />
+              <span class="hint-text">Bike deliveries usually take up to 5–10 kg.</span>
             </label>
           </div>
         </div>

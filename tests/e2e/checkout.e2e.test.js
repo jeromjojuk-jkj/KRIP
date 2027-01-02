@@ -103,7 +103,7 @@ test('checkout (cash on delivery): address detected, one delivery charge, sent o
   const items = round2(pack.price * 2 + loose.price * 0.5);
   const total = round2(items + 30.9); // Mugalivakkam: ₹10.90 delivery cost + ₹20 store fee, shown as one charge
   await page.click('#cartBtn');
-  await page.waitForFunction(() => /Delivery fee\s+₹30\.90/.test(document.querySelector('.bill').innerText));
+  await page.waitForFunction(() => /Delivery & platform fee\s+₹30\.90/.test(document.querySelector('.bill').innerText));
   assert.match(await page.innerText('.bill'), rx(`To pay\n${inr(total)}`));
   assert.doesNotMatch(await page.innerText('#drawer'), /store fee|handling|courier cost/i);
 
@@ -221,12 +221,15 @@ test('owner sets free delivery in the dashboard; the cart shows FREE delivery at
     await page.waitForFunction(() => /to get FREE delivery/.test(document.querySelector('#drawerBody').innerText));
     assert.match(await page.innerText('.hint'), rx(`Add ${inr(round2(100 - item.price))} more to get FREE delivery`));
     await page.click(`#drawerBody [data-inc="${item.id}"]`); // now at or over ₹100
-    await page.waitForFunction(() => /Delivery fee\s+₹30\.90\s*FREE/.test(document.querySelector('.bill').innerText));
+    // Saving the dashboard's settings switches on the rate card; with these test numbers ₹30.90 rounds up to ₹31.
+    await page.waitForFunction(() => /Delivery & platform fee\s+₹31\s*FREE/.test(document.querySelector('.bill').innerText));
     assert.match(await page.innerText('#dealBar'), /FREE delivery unlocked/);
     assert.deepEqual(errors, []);
   } finally {
     await owner.page.fill('#setFree', '');
     await owner.page.click('#settingsForm button[type=submit]');
+    await owner.page.waitForFunction(() => /Settings saved/.test(document.querySelector('#toast').textContent));
+    await server.put('/api/staff/settings', { pricing: { model: null, ratePerKm: 10, storeFee: 20 } }, { as: 'owner' }); // back to the fixed km rules
   }
 });
 
@@ -272,7 +275,7 @@ test('phone screen: checkout works without sideways scrolling', { skip }, async 
   await acceptDetectedAddress(page);
   await page.click('#shelves [data-inc] >> nth=0');
   await page.click('#cartBar');
-  await page.waitForFunction(() => /Delivery fee\s+₹[\d.]+/.test(document.querySelector('.bill').innerText));
+  await page.waitForFunction(() => /Delivery & platform fee\s+₹[\d.]+/.test(document.querySelector('.bill').innerText));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   assert.deepEqual(errors, []);
 });
@@ -331,6 +334,8 @@ test('home screen: section tabs, featured tiles, category pictures, free-deliver
   } finally {
     await owner.page.fill('#setFree', '');
     await owner.page.click('#settingsForm button[type=submit]');
+    await owner.page.waitForFunction(() => /Settings saved/.test(document.querySelector('#toast').textContent));
+    await server.put('/api/staff/settings', { pricing: { model: null, ratePerKm: 10, storeFee: 20 } }, { as: 'owner' }); // back to the fixed km rules
   }
 });
 

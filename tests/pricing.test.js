@@ -123,3 +123,61 @@ test('delivery time estimate: packing + ~3 min per km, rounded up to 5', () => {
   assert.equal(P.etaMinutes(41.36), 135);
   assert.equal(P.etaMinutes(undefined), null);
 });
+
+// ---------- Rate card (bike delivery partner, Chennai): base fare, km slabs, night/peak/rain, weight, platform fee ----------
+const CARD = P.RATE_CARD;
+const OFF_PEAK = '2027-01-02T08:30:00Z'; // 2 pm in Chennai
+const PEAK = '2027-01-02T04:00:00Z';     // 9:30 am
+const NIGHT = '2027-01-02T19:00:00Z';    // 00:30
+
+test('time bands follow Chennai time: night 11 pm–5 am, busy 8–11 am and 5–9 pm', () => {
+  assert.equal(P.timeBand(OFF_PEAK), null);
+  assert.equal(P.timeBand(PEAK), 'peak');
+  assert.equal(P.timeBand('2027-01-02T12:30:00Z'), 'peak'); // 6 pm
+  assert.equal(P.timeBand(NIGHT), 'night');
+  assert.equal(P.timeBand('2027-01-02T17:29:00Z'), null); // 10:59 pm
+  assert.equal(P.timeBand('2027-01-02T17:30:00Z'), 'night'); // 11 pm
+});
+
+test('rate card: base ₹25 + ₹11/km to 5 km + ₹9/km after + ₹1, then the platform fee, rounded up to whole rupees', () => {
+  const two = P.deliveryQuote({ km: 2, merchandise: 100, weightKg: 3, at: OFF_PEAK }, CARD);
+  assert.equal(two.courierCost, 48); // 25 + 22 + 1
+  assert.equal(two.deliveryCharge, 73); // + ₹25 platform fee
+  assert.equal(100 + two.deliveryCharge, 173);
+  const seven = P.deliveryQuote({ km: 7, merchandise: 100, weightKg: 3, at: OFF_PEAK }, CARD);
+  assert.equal(seven.courierCost, 99); // 25 + 55 + 18 + 1
+  assert.equal(seven.deliveryCharge, 124);
+  assert.equal(P.deliveryQuote({ km: 1.09, merchandise: 100, at: OFF_PEAK }, CARD).deliveryCharge, 63); // 62.99 → 63
+});
+
+test('rate card: +20% in busy hours, +40% late at night, rain on top when switched on', () => {
+  assert.equal(P.deliveryQuote({ km: 4, merchandise: 100, at: PEAK }, CARD).courierCost, 83.8); // 69 × 1.2 + 1
+  assert.equal(P.deliveryQuote({ km: 4, merchandise: 100, at: NIGHT }, CARD).courierCost, 97.6); // 69 × 1.4 + 1
+  const wet = P.deliveryQuote({ km: 4, merchandise: 100, at: OFF_PEAK }, { ...CARD, raining: true });
+  assert.equal(wet.courierCost, 83.8); // 69 × 1.2 + 1
+  assert.equal(P.deliveryQuote({ km: 4, merchandise: 100, at: PEAK }, { ...CARD, raining: true }).courierCost, 97.6); // busy + rain: 69 × 1.4 + 1
+});
+
+test('rate card: ₹5 for each kg (or part) above 5 kg; free delivery still waives the whole fee', () => {
+  const heavy = P.deliveryQuote({ km: 2, merchandise: 100, weightKg: 7.5, at: OFF_PEAK }, CARD);
+  assert.equal(heavy.weightCharge, 15);
+  assert.equal(heavy.deliveryCharge, 88);
+  assert.equal(P.deliveryQuote({ km: 2, merchandise: 100, weightKg: 5, at: OFF_PEAK }, CARD).weightCharge, 0);
+  const free = P.deliveryQuote({ km: 2, merchandise: 500, weightKg: 7.5, at: PEAK }, { ...CARD, freeDeliveryThreshold: 499 });
+  assert.equal(free.deliveryCharge, 0);
+  assert.ok(free.courierCost > 0);
+});
+
+test('saved settings without the rate card move onto it, keeping free delivery', () => {
+  const { pricingOf } = require('../server/quote.js');
+  const was = process.env.KRIP_RATE_CARD; delete process.env.KRIP_RATE_CARD;
+  try {
+    const p = pricingOf({ pricing: { ratePerKm: 10, storeFee: 20, freeDeliveryThreshold: 499, courierMinimum: null } });
+    assert.equal(p.model, 'slab');
+    assert.equal(p.storeFee, 25);
+    assert.equal(p.baseFare, 25);
+    assert.equal(p.freeDeliveryThreshold, 499);
+    const saved = { model: 'slab', ...CARD, storeFee: 30 };
+    assert.equal(pricingOf({ pricing: saved }), saved);
+  } finally { if (was !== undefined) process.env.KRIP_RATE_CARD = was; }
+});

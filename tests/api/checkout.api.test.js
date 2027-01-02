@@ -199,3 +199,22 @@ test('the shop can change item quantities on a new order with − / +', async t 
   assert.equal((await s.post(`/api/staff/orders/${id}/pack`, {}, { as: 'shop' })).status, 200);
   assert.equal((await edit(PICKLE.id, 1)).status, 409, 'locked once packed');
 });
+
+test('the owner can switch on the rate card: one "delivery & platform fee", heavy carts cost more', async () => {
+  const card = { model: 'slab', baseFare: 25, ratePerKm: 11, longRatePerKm: 9, partnerFee: 1, storeFee: 25, nightPct: 0, peakPct: 0, rainPct: 0, freeKg: 5, perExtraKg: 5 };
+  const put = await s.put('/api/staff/settings', { pricing: card }, { as: 'owner' });
+  assert.equal(put.status, 200, JSON.stringify(put.data));
+  try {
+    const got = await s.get('/api/staff/settings', { as: 'owner' });
+    assert.equal(got.data.settings.pricing.model, 'slab');
+    const q = await s.post('/api/quote', { areaId: MUGALIVAKKAM, items: [{ id: PICKLE.id, qty: 2 }] });
+    assert.equal(q.data.deliveryCharge, 63); // ₹25 + 1.09 km × ₹11 + ₹1, then ₹25 platform fee: ₹62.99 → ₹63
+    assert.doesNotMatch(q.text, PRIVATE_KEYS);
+    assert.doesNotMatch(q.text, /weightCharge|timeBand|baseFare|partnerFee/);
+    const r = await s.post('/api/orders', orderBody({ items: [{ id: PICKLE.id, qty: 2 }] }));
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    assert.equal(r.data.order.total, 68 + 63);
+  } finally {
+    await s.put('/api/staff/settings', { pricing: { model: null, ratePerKm: 10, storeFee: 20 } }, { as: 'owner' });
+  }
+});
