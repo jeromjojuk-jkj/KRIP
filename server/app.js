@@ -17,6 +17,7 @@ const { ensureStaff, createSessions, createLimits, checkPassword, hashPassword, 
 const { createQuoter, customerView: quoteForCustomer, pricingOf } = require('./quote');
 const { createPayments } = require('./payments');
 const { createGeocoder } = require('./geocode');
+const { createWebPush, validSubscription } = require('./webpush');
 const O = require('./orders');
 const OF = require('./offers');
 const FEST = require('./festivals');
@@ -85,6 +86,23 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     cachedSettings = { at: Date.now(), value };
   }
   const quoter = createQuoter({ catalog, getSettings: settings });
+
+  // New-order notifications on the stores' phones, even with the seller portal closed (web push).
+  const webpush = createWebPush({ store });
+  /** Tells each store with items in this new order, once per store (a store that gets items later is told then). */
+  async function announceOrder(o) {
+    if (o.status !== 'placed') return;
+    const sellers = [...new Set(o.items.filter(i => i.qty > 0).map(i => i.seller || SHOP_SELLER))];
+    const fresh = sellers.filter(u => !(o.alerted || []).includes(u));
+    if (!fresh.length) return;
+    o.alerted = [...(o.alerted || []), ...fresh];
+    await Promise.all(fresh.map(u => {
+      const n = o.items.filter(i => (i.seller || SHOP_SELLER) === u && i.qty > 0).length;
+      return webpush.notify([u], {
+        title: 'New Kripfresh order', body: `Order ${o.id}: ${n} item${n === 1 ? '' : 's'} for ${o.address.areaName}. Tap to accept.`, tag: `order-${o.id}`,
+      }).catch(() => 0);
+    }));
+  }
 
   // Seller products live in the database; every copy of the server re-reads them at least this often.
   let productsAt = 0;
@@ -617,6 +635,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     let payment = null;
     if (method === 'online') payment = await startOnlinePayment(o, req);
     if (walletUsed) await walletMove(customer.phone, -walletUsed, 'Used for an order', { order: o.id });
+    await announceOrder(o);
     await store.putOrder(o);
     await moveStock(o.items, -1, { reason: 'Sold', order: o.id });
     if (discount.coupon) { // count the use (for the usage limit and the admin's numbers)
@@ -670,6 +689,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         : 'We could not confirm this payment. If money was taken, it will be refunded automatically.');
     }
     markPaid(o, result.paymentId, 'checkout');
+    await announceOrder(o);
     await store.putOrder(o);
     return { order: O.customerView(o), paid: true };
   });
@@ -808,7 +828,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
       return { ok: true, matched: true, seller: user };
     }
     const amountOk = ev.amountPaise === undefined || o.payment.amountPaise === undefined || ev.amountPaise === o.payment.amountPaise;
-    if (ev.status === 'paid' && amountOk) markPaid(o, ev.paymentId, 'webhook');
+    if (ev.status === 'paid' && amountOk && markPaid(o, ev.paymentId, 'webhook')) await announceOrder(o);
     if (ev.status === 'failed' && o.payment.status === 'pending') o.payment.lastError = ev.error || 'Payment failed';
     await store.putOrder(o);
     return { ok: true, matched: true };
@@ -1655,8 +1675,22 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
     if (!o.items.some(i => i.seller === staff.user && i.qty > 0)) throw new HttpError(409, 'This order has moved to another store');
     if (o.status !== 'placed' || o.ready?.[staff.user] || o.handoffs?.[staff.user]) throw new HttpError(409, 'This order is already being prepared. Call the shop to change it.');
     const moved = await reroutePart(o, staff.user, 'declined');
+    await announceOrder(o); // the store that takes the items over
     await store.putOrder(o);
     return { moved, left: o.items.filter(i => i.seller === staff.user && i.qty > 0).length };
+  }, { staff: 'seller' });
+
+  // The store's phones sign up for new-order notifications (the portal does it when alerts are turned on).
+  route('GET', '/api/seller/push', async () => ({ key: await webpush.publicKey() }), { staff: 'seller' });
+  route('POST', '/api/seller/push', async ({ body, staff }) => {
+    const sub = validSubscription(body.subscription);
+    if (!sub) throw new HttpError(400, 'This phone could not sign up for notifications');
+    await webpush.subscribe(staff.user, sub);
+    return { ok: true };
+  }, { staff: 'seller' });
+  route('DELETE', '/api/seller/push', async ({ body, staff }) => {
+    await webpush.unsubscribe(staff.user, String(body.endpoint || ''));
+    return { ok: true };
   }, { staff: 'seller' });
 
   route('POST', '/api/seller/orders/:id/ready', async ({ params, staff }) => {
@@ -2336,7 +2370,7 @@ function createApp(config, { fetchImpl = fetch, log = console.log } = {}) {
         await reroutePart(o, user, 'not accepted in time');
         changed = true;
       }
-      if (changed) await store.putOrder(o);
+      if (changed) { await announceOrder(o); await store.putOrder(o); }
     }
   }
 

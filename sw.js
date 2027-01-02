@@ -18,3 +18,24 @@ self.addEventListener('fetch', e => {
   if (e.request.mode !== 'navigate') return; // files and the API go straight to the network
   e.respondWith(fetch(e.request).catch(() => new Response(OFFLINE, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })));
 });
+
+// New-order notifications for stores (web push): shown even when the seller portal is closed.
+self.addEventListener('push', e => {
+  let m = {};
+  try { m = e.data ? e.data.json() : {}; } catch { m = { body: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(m.title || 'New Kripfresh order', {
+    body: m.body || 'Open the seller portal to accept it.',
+    tag: m.tag || 'krip-order', renotify: true, requireInteraction: true,
+    vibrate: [500, 200, 500, 200, 500, 200, 500],
+    icon: 'assets/brand/app-192.png', badge: 'assets/brand/mark-192.png',
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const open = wins.find(w => w.url.startsWith(self.registration.scope));
+    if (open) { await open.focus(); open.postMessage({ type: 'krip-refresh' }); return; }
+    await self.clients.openWindow(self.registration.scope);
+  })());
+});

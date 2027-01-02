@@ -135,6 +135,13 @@ $('#loginForm').addEventListener('submit', async e => {
 });
 
 $('#signOut').addEventListener('click', async () => {
+  if (me?.role === 'seller') { // this phone stops getting the store's order notifications
+    try {
+      const reg = await Promise.race([navigator.serviceWorker?.ready, new Promise(r => setTimeout(r, 1500))]);
+      const sub = await reg?.pushManager?.getSubscription();
+      if (sub) { await api('/api/seller/push', { method: 'DELETE', body: { endpoint: sub.endpoint } }); await sub.unsubscribe(); }
+    } catch { /* signing out still works */ }
+  }
   await api('/api/staff/logout', { method: 'POST', body: {} }).catch(() => {});
   showLogin();
 });
@@ -1679,8 +1686,32 @@ $('#alertBtn')?.addEventListener('click', async () => {
   if (typeof Notification !== 'undefined' && Notification.permission === 'default') await Notification.requestPermission().catch(() => {});
   ring();
   paintAlertBtn();
-  toast('Order alerts are on. Keep this page open (or add it to your home screen) to hear new orders.');
+  const pushed = await pushSignup();
+  toast(pushed ? 'Order alerts are on. New orders now ring on this phone even when the portal is closed.'
+    : 'Order alerts are on. Keep this page open (or add it to your home screen) to hear new orders.');
 });
+
+/** Signs this phone up for new-order notifications that come even when the portal is closed (web push). */
+function keyBytes(b64u) {
+  const s = atob(b64u.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64u.length + 3) % 4));
+  return Uint8Array.from(s, c => c.charCodeAt(0));
+}
+async function pushSignup() {
+  if (!me || me.role !== 'seller' || !('serviceWorker' in navigator) || !('PushManager' in window)) return false;
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
+  try {
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(r, 5000))]);
+    if (!reg) return false;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const { key } = await api('/api/seller/push');
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
+    }
+    await api('/api/seller/push', { method: 'POST', body: { subscription: sub.toJSON() } });
+    return true;
+  } catch { return false; }
+}
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type === 'krip-refresh') checkNewOrders(); });
 async function checkNewOrders() {
   if (!me || me.role !== 'seller') return;
   try {
@@ -1746,6 +1777,7 @@ function startOrderAlerts() {
   clearInterval(alertTimer);
   alertKnown = null;
   paintAlertBtn();
+  pushSignup(); // already allowed on this phone: keep the sign-up fresh
   checkNewOrders();
   alertTimer = setInterval(checkNewOrders, 20000);
 }
