@@ -112,8 +112,10 @@ test('checkout (cash on delivery): address detected, one delivery charge, sent o
   await login(page);
   await page.waitForFunction(() => /Place order/.test(document.querySelector('#drawerFoot .pay')?.innerText || ''));
 
-  // Delivery instructions, and the note the customer will pay with so the rider brings change.
-  await page.click('[data-drop="call"]');
+  // A note for the rider (no drop-off choices), and the note the customer will pay with so the rider brings change.
+  assert.equal(await page.$('[data-drop]'), null);
+  assert.doesNotMatch(await page.innerText('#drawerBody'), /Delivery instructions/);
+  assert.match(await page.innerText('#drawerBody'), /Note for the rider[\s\S]*If an item is not available/);
   await page.fill('#riderNote', 'Blue gate');
   const note = Number(await page.getAttribute('[data-cash]:not([data-cash="0"])', 'data-cash'));
   await page.click(`[data-cash="${note}"]`);

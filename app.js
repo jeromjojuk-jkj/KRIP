@@ -820,14 +820,13 @@ function renderStoreLine() {
 
 // ---------- Delivery instructions ----------
 
-// Delivery preferences at checkout: drop-off, a note for the rider, and change for a cash note.
-let dropOff = store.get('krip.dropOff', '');
+// Delivery preferences at checkout: a note for the rider, what to do if an item is out, and change for a cash note.
+const dropOff = ''; // no drop-off choices at checkout; the rider note covers it
 let riderNote = store.get('krip.riderNote', '');
 let cashFor = 0;
 let ifMissing = store.get('krip.ifMissing', 'call');
 let slotId = 'now';
 const MISSING_OPTS = [['call', 'Call me'], ['similar', 'Send a similar item'], ['remove', 'Leave it out and refund']];
-const DROP_OPTS = [['', 'Hand it to me'], ['call', 'Call when you arrive'], ['door', 'Leave at the door'], ['security', 'Leave with security'], ['no_bell', "Don't ring the bell"]];
 const CASH_NOTES = [100, 200, 500, 2000];
 
 /** When to deliver (only when the shop turned on delivery slots): as soon as possible, or a 2-hour slot. */
@@ -848,9 +847,6 @@ function slotSection() {
 function prefsSection() {
   return `
     <section class="sec">
-      <h3 class="sec-title">Delivery instructions</h3>
-      <div class="chips">${DROP_OPTS.map(([v, l]) =>
-        `<button type="button" class="chip ${dropOff === v ? 'on' : ''}" data-drop="${v}" aria-pressed="${dropOff === v}">${esc(l)}</button>`).join('')}</div>
       <label class="field rider-note"><span class="field-label">Note for the rider (optional)</span>
         <input id="riderNote" class="input" maxlength="140" placeholder="e.g. Blue gate, second floor" value="${esc(riderNote)}"></label>
       <p class="field-label if-missing">If an item is not available</p>
@@ -3238,7 +3234,6 @@ document.addEventListener('click', e => {
     syncSearchHint();
     setTab(d.tab);
   }
-  else if (d.drop !== undefined) { dropOff = d.drop; store.set('krip.dropOff', dropOff); renderCart(); }
   else if (d.cash !== undefined) { cashFor = +d.cash; renderCart(); }
   else if (d.slot) { slotId = d.slot; renderCart(); }
   else if (d.missing) { ifMissing = d.missing; store.set('krip.ifMissing', ifMissing); renderCart(); }
