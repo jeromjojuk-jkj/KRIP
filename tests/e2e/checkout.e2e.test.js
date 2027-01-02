@@ -112,14 +112,13 @@ test('checkout (cash on delivery): address detected, one delivery charge, sent o
   await login(page);
   await page.waitForFunction(() => /Place order/.test(document.querySelector('#drawerFoot .pay')?.innerText || ''));
 
-  // A note for the rider (no drop-off choices), and the note the customer will pay with so the rider brings change.
+  // A note for the rider (no drop-off choices and no cash-note box).
   assert.equal(await page.$('[data-drop]'), null);
   assert.doesNotMatch(await page.innerText('#drawerBody'), /Delivery instructions/);
   assert.match(await page.innerText('#drawerBody'), /Note for the rider[\s\S]*If an item is not available/);
   await page.fill('#riderNote', 'Blue gate');
-  const note = Number(await page.getAttribute('[data-cash]:not([data-cash="0"])', 'data-cash'));
-  await page.click(`[data-cash="${note}"]`);
-  assert.match(await page.innerText('.cash-change'), rx(inr(round2(note - total))));
+  assert.equal(await page.$('[data-cash]'), null);
+  await page.click('[data-missing="similar"]');
   assert.equal(await page.inputValue('#riderNote'), 'Blue gate', 'the note survives the cart redrawing');
 
   await page.click('#drawerFoot .pay');           // Place order
@@ -130,7 +129,6 @@ test('checkout (cash on delivery): address detected, one delivery charge, sent o
 
   // Shopkeeper sends it out with a rider from the dashboard.
   const staff = await staffDashboard('shop');
-  assert.match(await staff.page.innerText('#orderList'), rx(`Change for ${inr(note)}`));
   await staff.page.click(`[data-act="out"][data-id="${orderId}"]`);
   await staff.page.fill(`[data-rider="name"][data-id="${orderId}"]`, 'Ravi');
   await staff.page.fill(`[data-rider="phone"][data-id="${orderId}"]`, '9840012345');

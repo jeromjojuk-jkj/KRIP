@@ -820,14 +820,12 @@ function renderStoreLine() {
 
 // ---------- Delivery instructions ----------
 
-// Delivery preferences at checkout: a note for the rider, what to do if an item is out, and change for a cash note.
+// Delivery preferences at checkout: a note for the rider and what to do if an item is out.
 const dropOff = ''; // no drop-off choices at checkout; the rider note covers it
 let riderNote = store.get('krip.riderNote', '');
-let cashFor = 0;
 let ifMissing = store.get('krip.ifMissing', 'call');
 let slotId = 'now';
 const MISSING_OPTS = [['call', 'Call me'], ['similar', 'Send a similar item'], ['remove', 'Leave it out and refund']];
-const CASH_NOTES = [100, 200, 500, 2000];
 
 /** When to deliver (only when the shop turned on delivery slots): as soon as possible, or a 2-hour slot. */
 function slotSection() {
@@ -853,20 +851,6 @@ function prefsSection() {
       <div class="chips">${MISSING_OPTS.map(([v, l]) =>
         `<button type="button" class="chip ${ifMissing === v ? 'on' : ''}" data-missing="${v}" aria-pressed="${ifMissing === v}">${esc(l)}</button>`).join('')}</div>
     </section>`;
-}
-
-function cashChips(total) {
-  const notes = CASH_NOTES.filter(n => n >= total);
-  if (cashFor && !notes.includes(cashFor)) cashFor = 0;
-  return `
-    <div class="cash-for">
-      <p class="field-label">Paying in cash? Tell the rider which note, so they bring change</p>
-      <div class="chips">
-        <button type="button" class="chip ${!cashFor ? 'on' : ''}" data-cash="0" aria-pressed="${!cashFor}">Exact amount / UPI</button>
-        ${notes.map(n => `<button type="button" class="chip ${cashFor === n ? 'on' : ''}" data-cash="${n}" aria-pressed="${cashFor === n}">${inr(n)} note</button>`).join('')}
-      </div>
-      ${cashFor ? `<p class="cash-change">The rider will bring <b>${inr(round2(cashFor - total))}</b> change.</p>` : ''}
-    </div>`;
 }
 
 // ---------- Search ----------
@@ -1599,7 +1583,6 @@ function renderCart() {
           ${icon('cash')}<span><b>Cash on delivery</b><small>Pay the rider by cash or UPI</small></span></label>`
       : online ? `<p class="pay-only">${icon('card')}<span><b>Pay online</b><small>UPI, cards or net banking</small></span></p>`
       : '<p class="muted">Cash on delivery. Pay the rider when your order arrives.</p>'}
-      ${payMethod === 'cod' && q ? cashChips(t.total) : ''}
     </section>
     <section class="sec">
       <h3 class="sec-title">Cancellation policy</h3>
@@ -1661,7 +1644,6 @@ async function placeOrder() {
         ...(couponCode ? { coupon: couponCode } : {}),
         dropOff, riderNote, ifMissing,
         ...(slotId !== 'now' ? { slot: slotId } : {}),
-        ...(payMethod === 'cod' && cashFor ? { cashFor } : {}),
       },
     });
     myOrders = [{ id: res.order.id, token: res.token }, ...myOrders.filter(o => o.id !== res.order.id)].slice(0, 30);
@@ -1671,7 +1653,6 @@ async function placeOrder() {
     bought = [...new Set([...t.items.map(x => x.p.id), ...bought])].slice(0, 60);
     store.set('krip.bought', bought);
     cart = {};
-    cashFor = 0;
     quote = null;
     couponCode = '';
     store.set('krip.coupon', '');
@@ -3234,7 +3215,6 @@ document.addEventListener('click', e => {
     syncSearchHint();
     setTab(d.tab);
   }
-  else if (d.cash !== undefined) { cashFor = +d.cash; renderCart(); }
   else if (d.slot) { slotId = d.slot; renderCart(); }
   else if (d.missing) { ifMissing = d.missing; store.set('krip.ifMissing', ifMissing); renderCart(); }
   else if (d.rstar) {
